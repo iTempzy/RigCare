@@ -6,6 +6,8 @@ HOW TO USE
 2. Double-click it and click "Yes" when Windows asks for admin rights.
    If Windows shows a warning first, click "More info" > "Run anyway"
    (or "Run"). It shows up because the file came from the internet.
+   Some antivirus apps also warn about any script that asks for admin
+   rights: open the file in Notepad to read every line it runs.
 3. Press a number in the menu. Nothing changes until you say yes.
 
 WHAT IT DOES
@@ -13,25 +15,38 @@ WHAT IT DOES
     Temp files, browser / Discord / Steam / launcher caches, crash dumps,
     Windows Update leftovers and old driver installer files.
     It shows you what it found and asks before deleting anything.
+    Files from the last 24 hours in temp folders are kept.
+    Apps that are open keep their caches: press C to let it close them
+    first. It warns you about unsaved work, downloads and Discord calls,
+    asks again before forcing an app in the tray to close, and never
+    closes Windows, anti-cheat or its own window.
     Fortnite auto-saved replays, the Recycle Bin and the deep Windows
     Update cleanup are each asked about separately.
 
 [2] Shader Cleanup
-    Removes GPU shader cache files (NVIDIA, AMD, Intel) that no game has
-    used for 30+ days. Games you play keep theirs, so they load the same.
+    Removes GPU shader cache files (NVIDIA, AMD, Intel) your games stopped
+    using. Every file a game opened in the last 30 days stays. If Windows
+    does not record when files are opened, it goes by when each file last
+    changed, with a safer 90-day limit.
 
 [3] Speed Tweaks
     First a PC check: RAM speed (is XMP / EXPO on?), single RAM stick,
     monitor refresh rate (is your 144 Hz screen stuck at 60 Hz?), old
-    graphics driver, page file, almost-full C: drive.
-    Then gaming tweaks you tick one by one: High performance power plan,
-    Game Mode, Xbox background recording off, mouse acceleration off,
-    Sticky Keys popup off, Windows telemetry off, GPU scheduling (HAGS),
-    animations off (for slower PCs).
+    graphics driver, days since the last restart, drive health, page
+    file, almost-full C: drive.
+    Then gaming tweaks you tick one by one: Game Mode, Xbox background
+    recording off, mouse acceleration off, Sticky Keys popup off, Windows
+    telemetry off, GPU scheduling (HAGS), optimizations for windowed games
+    (Windows 11), animations off (for slower PCs), and the High performance
+    power plan (not ticked: it means more heat and power at idle).
     Before anything is applied it shows exactly what changes
-    (for example "Game Mode: off -> on"). The old settings are saved
-    first: if you don't notice a difference, open Speed Tweaks and
-    press R to revert everything.
+    (for example "Game Mode: off -> on") and offers a System Restore
+    point. The old settings are saved first: if you don't notice a
+    difference, open Speed Tweaks and press R to revert everything.
+    G = GPU guide: the best driver settings for your graphics card, and a
+        shortcut to the NVIDIA App or AMD Software. It changes nothing.
+    D = PC report: a text file on your Desktop with your hardware and
+        settings, to paste when you ask for help. No names or files in it.
 
 [4] Startup Apps
     Turn apps on or off at Windows startup (the same switch as Task
@@ -46,17 +61,21 @@ WHAT IT DOES
     Photos, Paint, Notepad, Calculator or Windows Security.
 
 [6] Tips
-    What to run, and when.
+    What to run, and when. U = list app updates (installs nothing).
+
+Long lists come in pages: use the Left / Right arrow keys.
 
 WHEN
 - PC Cleanup: once a month.
 - Shader Cleanup: every 3 months, or after a big graphics driver update.
 - Speed Tweaks and Bloatware: once, and again after a big Windows update.
+- Restart your PC about once a week (Restart, not Shut down).
 The menu reminds you when it's time.
 
 BEFORE YOU CLEAN
-Close your browser, Discord, Steam and games (also from the tray next to
-the clock). Caches of open apps are skipped.
+Save your work. Open apps keep their caches locked: let PC Cleanup close
+them (C), or close your browser, Discord, Steam and games yourself (also
+from the tray next to the clock).
 
 IT NEVER TOUCHES
 Your files (Desktop, Documents, Downloads, Pictures, Videos), game saves,

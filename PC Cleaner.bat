@@ -28,26 +28,35 @@ exit /b
 #
 #  [1] PC Cleanup      temp files, browser and app caches, crash dumps,
 #                      Windows Update leftovers, old installer files.
-#                      Shows what it found and asks before deleting.
-#  [2] Shader Cleanup  GPU shader cache files no game has used for 30+ days.
-#  [3] Speed Tweaks    PC check (RAM speed, refresh rate, drivers...) plus
-#                      safe gaming tweaks you pick one by one. The old values
-#                      are saved first, so "Revert" puts them all back.
+#                      Shows what it found and asks before deleting. Can
+#                      close open apps first (it asks, and warns you).
+#  [2] Shader Cleanup  GPU shader cache files your games stopped using: kept
+#                      if used in the last 30 days (90 days, by last change,
+#                      when Windows does not record when files are opened).
+#  [3] Speed Tweaks    PC check (RAM speed, refresh rate, drivers, restarts,
+#                      drive health...) plus safe gaming tweaks you pick one
+#                      by one, a GPU guide for your card and a PC report.
+#                      The old values are saved first, so "Revert" puts them
+#                      all back. A System Restore point is offered too.
 #  [4] Startup Apps    choose what starts with Windows (same switch as
 #                      Task Manager > Startup apps).
 #  [5] Bloatware       removes preinstalled apps you tick. "Restore" puts
 #                      them back.
-#  [6] Tips            what to run, and when.
+#  [6] Tips            what to run and when, and an app update check.
 #
 #  Never touched: your own files, game saves, passwords, logins, browser
-#  history and bookmarks, Spotify songs. Caches of open apps are skipped,
-#  files in use are skipped, and folder links are never followed.
+#  history and bookmarks, Spotify songs. Caches of open apps are skipped
+#  (unless you let it close them), files in use are skipped, files newer than
+#  24 hours in temp folders are kept, and folder links are never followed.
 # =============================================================================
 
+# Many checks below expect missing folders, apps or settings, so errors are
+# quiet by default. Every change is checked after it is made (each tweak is
+# read back, each deleted file is counted), so a failure is shown, not hidden.
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference    = 'SilentlyContinue'
 
-$script:Version = '1.1'
+$script:Version = '1.2'
 $script:IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 $script:Files = 0
@@ -183,6 +192,8 @@ function Read-Key {
     $k = [Console]::ReadKey($true)
     if ($k.Key -eq [ConsoleKey]::Escape) { return 'esc' }
     if ($k.Key -eq [ConsoleKey]::Enter) { return 'enter' }
+    if ($k.Key -eq [ConsoleKey]::LeftArrow -or $k.Key -eq [ConsoleKey]::PageUp) { return 'left' }
+    if ($k.Key -eq [ConsoleKey]::RightArrow -or $k.Key -eq [ConsoleKey]::PageDown) { return 'right' }
     return ([string]$k.KeyChar).ToLower()
 }
 
@@ -239,8 +250,8 @@ function Get-Drives {
 function Get-TargetUser {
     $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $sid = $me
+    $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
     try {
-        $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
         $explorer = @(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | Where-Object { $_.SessionId -eq $session })[0]
         if ($explorer) {
             $owner = Invoke-CimMethod -InputObject $explorer -MethodName GetOwnerSid
@@ -256,12 +267,14 @@ function Get-TargetUser {
             try { $sf = Get-ItemProperty -LiteralPath "$hive\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders" -ErrorAction Stop } catch {}
             $local = if ($sf -and $sf.'Local AppData') { $sf.'Local AppData' } else { Join-Path $prof 'AppData\Local' }
             $roam = if ($sf -and $sf.AppData) { $sf.AppData } else { Join-Path $prof 'AppData\Roaming' }
-            return [pscustomobject]@{ Sid = $sid; Profile = $prof; Local = $local; Roaming = $roam
-                                      Temp = (Join-Path $local 'Temp'); Reg = $hive; Other = $true }
+            $desk = if ($sf -and $sf.Desktop) { $sf.Desktop } else { Join-Path $prof 'Desktop' }
+            return [pscustomobject]@{ Sid = $sid; Profile = $prof; Local = $local; Roaming = $roam; Desktop = $desk
+                                      Temp = (Join-Path $local 'Temp'); Reg = $hive; Other = $true; Session = $session }
         }
     }
     return [pscustomobject]@{ Sid = $me; Profile = $env:USERPROFILE; Local = $env:LOCALAPPDATA; Roaming = $env:APPDATA
-                              Temp = $env:TEMP; Reg = 'HKCU:'; Other = $false }
+                              Desktop = [Environment]::GetFolderPath('Desktop')
+                              Temp = $env:TEMP; Reg = 'HKCU:'; Other = $false; Session = $session }
 }
 
 # Remembers when each cleanup last ran, for the reminders in the menu.
@@ -320,14 +333,23 @@ function Get-FilesSafe([IO.DirectoryInfo]$Dir) {
 
 # Measures (or deletes) a file or folder tree and returns its size in bytes.
 # A folder link is removed as a link only, never followed.
-function Invoke-Tree([IO.FileSystemInfo]$Item, [bool]$Delete) {
+# With a cutoff time, every single file and folder made or changed after it is
+# kept (an app may still need it), however deep it sits: a folder's own date
+# does not always change when a file inside it changes.
+function Invoke-Tree([IO.FileSystemInfo]$Item, [bool]$Delete, $Cutoff = $null) {
+    if ($null -ne $Cutoff) {
+        if ($Item.CreationTime -gt $Cutoff) { return 0.0 }                                  # made recently (a new folder too)
+        if ($Item -is [IO.FileInfo] -and $Item.LastWriteTime -gt $Cutoff) { return 0.0 }   # changed recently
+    }
     if ($Item -is [IO.DirectoryInfo]) {
         $bytes = 0.0
         if (-not ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
             $kids = @()
             try { $kids = $Item.GetFileSystemInfos() } catch {}
-            foreach ($c in $kids) { $bytes += Invoke-Tree $c $Delete }
+            foreach ($c in $kids) { $bytes += Invoke-Tree $c $Delete $Cutoff }
         }
+        # Delete() without "recursive" only removes an EMPTY folder: a folder
+        # that still holds a kept or locked file stays where it is.
         if ($Delete) { try { $Item.Delete() } catch {} }
         return $bytes
     }
@@ -346,10 +368,10 @@ function Invoke-Tree([IO.FileSystemInfo]$Item, [bool]$Delete) {
 function New-Target {
     param([string]$Group, [string]$Name, [string[]]$Paths = @(), [string[]]$Procs = @(), [double]$MinAge = 0,
           [string[]]$Exclude = @(), [string]$Filter = '*', [string]$App = '', [string]$Special = '',
-          [switch]$Admin, [switch]$Optional)
+          [switch]$Admin, [switch]$Optional, [switch]$Game)
     if (-not $App) { $App = $Name }
     [pscustomobject]@{ Group = $Group; Name = $Name; Paths = $Paths; Procs = $Procs; MinAge = $MinAge
-                       Exclude = $Exclude; Filter = $Filter; App = $App; Special = $Special
+                       Exclude = $Exclude; Filter = $Filter; App = $App; Special = $Special; Game = [bool]$Game
                        Admin = [bool]$Admin; Optional = [bool]$Optional; Bytes = 0.0; Files = 0; Freed = 0.0; Open = $null }
 }
 
@@ -360,6 +382,8 @@ function Get-CleanupTargets {
     $list = @()
 
     # Windows. Temp files newer than 24 hours are left alone (an app may still need them).
+    # The "claude" folder holds the live work files of the Claude desktop app and
+    # Claude Code (AI assistants); it is skipped so a running session never breaks.
     $list += New-Target 'Temporary files' 'Temp files (your account)' @($script:U.Temp) -MinAge 24 -Exclude @('claude')
     $list += New-Target 'Temporary files' 'Temp files (Windows)' @("$W\Temp") -MinAge 24 -Admin
     $list += New-Target 'Temporary files' 'Installer temp files' @("$L\SquirrelTemp")
@@ -406,8 +430,8 @@ function Get-CleanupTargets {
     if ($steam) { $steam = $steam -replace '/', '\'; $sp += @("$steam\appcache\httpcache", "$steam\logs", "$steam\dumps") }
     $list += New-Target 'Game and launcher caches' 'Steam web cache and logs' $sp -Procs @('steam', 'steamwebhelper') -App 'Steam'
     $list += New-Target 'Game and launcher caches' 'Epic Games web cache' @("$L\EpicGamesLauncher\Saved\webcache*") -Procs @('EpicGamesLauncher', 'EpicWebHelper') -App 'Epic Games'
-    $list += New-Target 'Game and launcher caches' 'Roblox update downloads' @("$L\Roblox\Downloads") -Procs @('RobloxPlayerBeta', 'RobloxStudioBeta') -App 'Roblox'
-    $list += New-Target 'Game and launcher caches' 'Minecraft launcher web cache' @("$R\.minecraft\webcache2") -Procs @('MinecraftLauncher', 'Minecraft') -App 'Minecraft Launcher'
+    $list += New-Target 'Game and launcher caches' 'Roblox update downloads' @("$L\Roblox\Downloads") -Procs @('RobloxPlayerBeta', 'RobloxStudioBeta') -App 'Roblox' -Game
+    $list += New-Target 'Game and launcher caches' 'Minecraft launcher web cache' @("$R\.minecraft\webcache2") -Procs @('MinecraftLauncher', 'Minecraft') -App 'Minecraft Launcher' -Game
     $list += New-Target 'Game and launcher caches' 'Medal cache' @("$R\Medal\Cache", "$R\Medal\Code Cache", "$R\Medal\GPUCache") -Procs @('Medal*') -App 'Medal'
     $list += New-Target 'Game and launcher caches' 'Overwolf cache' @("$L\Overwolf\CefBrowserCache") -Procs @('Overwolf*') -App 'Overwolf'
 
@@ -416,18 +440,124 @@ function Get-CleanupTargets {
     # Installers that already finished
     $list += New-Target 'Leftover installers' 'LM Studio update files' @("$L\lm-studio-updater\pending", "$L\lm-studio-updater\installer.exe") -Procs @('LM Studio') -App 'LM Studio'
     $list += New-Target 'Leftover installers' 'CurseForge update files' @("$L\curseforge-updater\pending", "$L\curseforge-updater\installer.exe") -Procs @('CurseForge') -App 'CurseForge'
-    $list += New-Target 'Leftover installers' 'AMD driver installer files' @("$env:SystemDrive\AMD") -Admin
-    $list += New-Target 'Leftover installers' 'NVIDIA driver installer files' @("$env:SystemDrive\NVIDIA") -Admin
+    # Driver packages unpacked in the last 24 hours are kept: the install may not be finished
+    $list += New-Target 'Leftover installers' 'AMD driver installer files' @("$env:SystemDrive\AMD") -MinAge 24 -Admin
+    $list += New-Target 'Leftover installers' 'NVIDIA driver installer files' @("$env:SystemDrive\NVIDIA") -MinAge 24 -Admin
 
     # Asked separately
-    $list += New-Target 'Fortnite' 'Fortnite auto-saved replays' @("$L\FortniteGame\Saved\Demos") -Filter 'UnsavedReplay-*' -Procs @('FortniteClient*', 'FortniteLauncher') -App 'Fortnite' -Special 'fortnite' -Optional
+    $list += New-Target 'Fortnite' 'Fortnite auto-saved replays' @("$L\FortniteGame\Saved\Demos") -Filter 'UnsavedReplay-*' -Procs @('FortniteClient*', 'FortniteLauncher') -App 'Fortnite' -Special 'fortnite' -Optional -Game
     return $list
 }
 
+# Never closed by this tool, whatever a cleanup target lists: Windows itself,
+# consoles (this window runs in one) and game anti-cheat.
+$script:NeverClose = @('explorer', 'dwm', 'csrss', 'winlogon', 'lsass', 'services', 'svchost', 'sihost', 'ctfmon',
+                       'powershell', 'pwsh', 'cmd', 'conhost', 'WindowsTerminal', 'OpenConsole',
+                       'vgc', 'vgtray', 'EasyAntiCheat', 'EasyAntiCheat_EOS', 'BEService', 'FACEIT', 'faceitservice')
+
+# The processes of a cleanup target that run on THIS desktop (the signed-in person's session)
+function Get-AppProcs($Target) {
+    if (@($Target.Procs).Count -eq 0) { return @() }
+    @(Get-Process -Name $Target.Procs -ErrorAction SilentlyContinue |
+      Where-Object { $_.SessionId -eq $script:U.Session -and $script:NeverClose -notcontains $_.ProcessName })
+}
+
 function Get-OpenApp($Target) {
-    if (@($Target.Procs).Count -eq 0) { return $null }
-    if (@(Get-Process -Name $Target.Procs -ErrorAction SilentlyContinue).Count -gt 0) { return $Target.App }
+    if (@(Get-AppProcs $Target).Count -gt 0) { return $Target.App }
     return $null
+}
+
+# This window and every program that started it (a terminal, VS Code...): never closed
+function Get-ProtectedIds {
+    $parent = @{}
+    foreach ($p in @(Get-CimInstance Win32_Process)) { $parent[[int]$p.ProcessId] = [int]$p.ParentProcessId }
+    $ids = @()
+    $id = [int]$PID
+    while ($id -gt 0 -and $ids -notcontains $id -and $ids.Count -lt 32) {
+        $ids += $id
+        if (-not $parent.ContainsKey($id)) { break }
+        $id = $parent[$id]
+    }
+    return , $ids
+}
+
+# Closes the apps that kept caches from being cleaned: politely first, then
+# (only if you say yes) by force for apps that stay in the tray. Returns the
+# targets whose apps are closed now. Each step asks first.
+function Close-OpenApps($Open) {
+    Show-Screen 'CLOSE OPEN APPS'
+    $protect = Get-ProtectedIds
+    $todo = @(); $kept = @()
+    foreach ($t in $Open) {
+        $procs = @(Get-AppProcs $t)
+        if (@($procs | Where-Object { $protect -contains $_.Id }).Count -gt 0) { $kept += $t.App } else { $todo += $t }
+    }
+    $apps = @($todo | Where-Object { -not $_.Game } | ForEach-Object { $_.App } | Select-Object -Unique)
+    $games = @($todo | Where-Object { $_.Game } | ForEach-Object { $_.App } | Select-Object -Unique)
+    if ($kept.Count -gt 0) {
+        Say ('   Staying open: ' + (($kept | Select-Object -Unique) -join ', ') + ' (this PC Cleaner window runs inside it).') DarkGray
+        Say ''
+    }
+    if ($apps.Count + $games.Count -eq 0) {
+        Say '   Nothing else to close.' Green
+        Wait-Back
+        return @()
+    }
+    Say '   These apps are open, so their caches were skipped:' White
+    Say ('      ' + (@($apps) + @($games) -join ', ')) Cyan
+    Say ''
+    Say '   Closing an app can lose work you have not saved (in a browser or an' Yellow
+    Say '   editor), stop downloads and updates (Steam, Epic) and end Discord calls.' Yellow
+    Say '   Save your work first.' Yellow
+    if ($games.Count -gt 0) {
+        Say ''
+        Say ('   ' + ($games -join ', ') + ' is running: closing it ends your match or session.') Red
+    }
+    $chosen = @()
+    if ($apps.Count -gt 0 -and (Ask-YesNo ('Close ' + ($apps -join ', ') + ' now?'))) {
+        $chosen += @($todo | Where-Object { -not $_.Game })
+    }
+    if ($games.Count -gt 0 -and (Ask-YesNo ('Close ' + ($games -join ', ') + ' too? A match in progress ends.'))) {
+        $chosen += @($todo | Where-Object { $_.Game })
+    }
+    if ($chosen.Count -eq 0) { return @() }
+
+    # 1. Ask each app to close, like clicking its X (it can still ask to save)
+    Say ''
+    Say '   Asking the apps to close...' DarkGray
+    $until = (Get-Date).AddSeconds(6)
+    while ((Get-Date) -lt $until) {
+        $left = @($chosen | Where-Object { @(Get-AppProcs $_).Count -gt 0 })
+        if ($left.Count -eq 0) { break }
+        foreach ($t in $left) {
+            foreach ($p in @(Get-AppProcs $t)) {
+                if ($protect -notcontains $p.Id -and $p.MainWindowHandle -ne [IntPtr]::Zero) { try { [void]$p.CloseMainWindow() } catch {} }
+            }
+        }
+        Start-Sleep -Milliseconds 700
+    }
+
+    # 2. Apps that only went to the tray: force them, if you say yes
+    $left = @($chosen | Where-Object { @(Get-AppProcs $_).Count -gt 0 })
+    if ($left.Count -gt 0) {
+        Say ('   Still running (often in the tray next to the clock): ' + (($left | ForEach-Object { $_.App } | Select-Object -Unique) -join ', ')) Yellow
+        if (Ask-YesNo 'Force them to close? Anything unsaved in them is lost.') {
+            foreach ($t in $left) {
+                foreach ($p in @(Get-AppProcs $t)) {
+                    if ($protect -notcontains $p.Id) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch {} }
+                }
+            }
+        }
+    }
+    Start-Sleep -Seconds 2    # lets Windows release the files they had open
+
+    $closed = @($chosen | Where-Object { @(Get-AppProcs $_).Count -eq 0 })
+    $still = @($chosen | Where-Object { @(Get-AppProcs $_).Count -gt 0 } | ForEach-Object { $_.App } | Select-Object -Unique)
+    $names = @($closed | ForEach-Object { $_.App } | Select-Object -Unique)
+    $script:CloseNote = ''
+    if ($names.Count -gt 0) { $script:CloseNote = 'Closed: ' + ($names -join ', ') + '. Their caches are counted below now.' }
+    if ($still.Count -gt 0) { $script:CloseNote += ' Still open, so still skipped: ' + ($still -join ', ') + '.' }
+    return $closed
 }
 
 # Clears the CONTENTS of each folder (the folder itself stays), or a single file.
@@ -444,7 +574,8 @@ function Invoke-Target($Target, [bool]$Delete) {
         return [math]::Max(0.0, $b - $after)
     }
     $filter = if ($Target.Filter) { $Target.Filter } else { '*' }
-    $cutoff = (Get-Date).AddHours(-[double]$Target.MinAge)
+    $cutoff = $null
+    if ([double]$Target.MinAge -gt 0) { $cutoff = (Get-Date).AddHours(-[double]$Target.MinAge) }
     $bytes = 0.0
     foreach ($pattern in @($Target.Paths)) {
         if (-not $pattern) { continue }
@@ -457,11 +588,10 @@ function Invoke-Target($Target, [bool]$Delete) {
                 try { $kids = $it.GetFileSystemInfos($filter) } catch {}
                 foreach ($c in $kids) {
                     if ($Target.Exclude -contains $c.Name) { continue }
-                    if ($Target.MinAge -gt 0 -and $c.LastWriteTime -gt $cutoff) { continue }
-                    $bytes += Invoke-Tree $c $Delete
+                    $bytes += Invoke-Tree $c $Delete $cutoff
                 }
             } else {
-                $bytes += Invoke-Tree $it $Delete
+                $bytes += Invoke-Tree $it $Delete $cutoff
             }
         }
     }
@@ -514,7 +644,24 @@ function Show-Groups($Items, [string]$Prop) {
 
 # ------------------------------------------------------------- [1] cleanup --
 
+# Measures each target (or notes that its app is open), with a progress bar
+function Measure-Targets($List, [string]$Verb = 'Scanning') {
+    $i = 0
+    foreach ($t in $List) {
+        $i++
+        Show-Progress $i @($List).Count ($Verb + ': ' + $t.Name)
+        $t.Bytes = 0.0; $t.Files = 0; $t.Open = $null
+        if ($t.Admin -and -not $script:IsAdmin) { continue }
+        $t.Open = Get-OpenApp $t
+        if ($t.Open) { continue }
+        $script:Files = 0
+        $t.Bytes = Invoke-Target $t $false
+        $t.Files = $script:Files
+    }
+}
+
 function Invoke-PcCleanup {
+    $targets = $null; $rbBytes = 0.0; $script:CloseNote = ''
     while ($true) {
         Show-Screen 'PC CLEANUP'
         Say '   Cleans temp files, browser and app caches, crash dumps, Windows Update'
@@ -522,20 +669,12 @@ function Invoke-PcCleanup {
         Say '   Your files, game saves, passwords, logins and history are never touched.' DarkGray
         Say ''
 
-        $targets = @(Get-CleanupTargets)
-        $i = 0
-        foreach ($t in $targets) {
-            $i++
-            Show-Progress $i $targets.Count ('Scanning: ' + $t.Name)
-            if ($t.Admin -and -not $script:IsAdmin) { continue }
-            $t.Open = Get-OpenApp $t
-            if ($t.Open) { continue }
-            $script:Files = 0
-            $t.Bytes = Invoke-Target $t $false
-            $t.Files = $script:Files
+        if ($null -eq $targets) {
+            $targets = @(Get-CleanupTargets)
+            Measure-Targets $targets
+            $rbBytes = Get-RecycleBytes
+            Clear-ProgressLine
         }
-        $rbBytes = Get-RecycleBytes
-        Clear-ProgressLine
 
         $main = @($targets | Where-Object { -not $_.Optional })
         $fort = @($targets | Where-Object { $_.Special -eq 'fortnite' })[0]
@@ -559,22 +698,41 @@ function Invoke-PcCleanup {
             if ($rbBytes -gt 0) { Show-Row 'Recycle Bin' (Format-Col $rbBytes) }
             if ($deepDue) { Show-Row 'Deep Windows Update cleanup' ('{0,9}' -f '5-15 min') }
         }
+        if ($script:CloseNote) {
+            Say ''
+            Say ('   ' + $script:CloseNote) Green
+            $script:CloseNote = ''
+        }
         if ($openApps.Count -gt 0) {
             Say ''
             Say ('   Open right now, so skipped: ' + ($openApps -join ', ')) Yellow
-            Say '   Close them (also from the tray next to the clock) and press R.' Yellow
+            Say '   Press C to close them first (it asks before closing anything),' Yellow
+            Say '   or Y to clean everything else.' Yellow
         }
         Say ''
+        $keys = @('r', 'n', 'esc')
+        if ($openApps.Count -gt 0) { $keys += 'c' }
         if ($total -le 0 -and -not $hasFort -and $rbBytes -le 0 -and -not $deepDue) {
-            Say '   Already clean. Nothing to delete right now.' Green
-            Say ''
-            Show-Keys 'R' 'Scan again' 'N' 'Back'
-            if ((Read-Choice @('r', 'n', 'esc')) -eq 'r') { continue }
-            return
+            if ($openApps.Count -eq 0) { Say '   Already clean. Nothing to delete right now.' Green; Say '' }
+            if ($openApps.Count -gt 0) { Show-Keys 'C' 'Close open apps' 'R' 'Scan again' 'N' 'Back' }
+            else { Show-Keys 'R' 'Scan again' 'N' 'Back' }
+        } else {
+            $keys += 'y'
+            if ($openApps.Count -gt 0) { Show-Keys 'Y' 'Clean now' 'C' 'Close open apps' 'R' 'Scan again' 'N' 'Back' }
+            else { Show-Keys 'Y' 'Clean now' 'R' 'Scan again' 'N' 'Back' }
         }
-        Show-Keys 'Y' 'Clean now' 'R' 'Scan again' 'N' 'Back'
-        $k = Read-Choice @('y', 'r', 'n', 'esc')
-        if ($k -eq 'r') { continue }
+        $k = Read-Choice $keys
+        if ($k -eq 'r') { $targets = $null; continue }
+        if ($k -eq 'c') {
+            $closed = @(Close-OpenApps @($targets | Where-Object { $_.Open }))
+            if ($closed.Count -gt 0) {
+                # Only the apps that were just closed are scanned again
+                Show-Screen 'PC CLEANUP'
+                Measure-Targets $closed 'Scanning again'
+                Clear-ProgressLine
+            }
+            continue
+        }
         if ($k -ne 'y') { return }
         break
     }
@@ -606,7 +764,6 @@ function Invoke-PcCleanup {
         $rbFreed = [math]::Max(0.0, $rbBytes - (Get-RecycleBytes))
         $freed += $rbFreed
     }
-    if ($script:IsAdmin) { try { Clear-DnsClientCache } catch {} }
     Clear-ProgressLine
 
     $deepFreed = 0.0
@@ -927,6 +1084,37 @@ function Get-PcChecks($Pc) {
     if ($sys -and ([double]$sys.FreeSpace / [double]$sys.Size) -lt 0.15) {
         $c += New-Check 'warn' ('{0} is almost full ({1} free).' -f $env:SystemDrive, (Format-Size ([double]$sys.FreeSpace))) 'Run PC Cleanup, and keep big games on another drive.'
     }
+    # Restarts: with Fast Startup on, "Shut down" does not reset Windows, only Restart does
+    try {
+        $days = [int][math]::Floor(((Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime).TotalDays)
+        $fast = (Get-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' 'HiberbootEnabled') -eq 1
+        if ($days -gt 7) {
+            $hint = 'Use Restart (not Shut down) about once a week.'
+            if ($fast) { $hint += ' Fast Startup is on: Shut down does not reset Windows.' }
+            $c += New-Check 'warn' ('Windows has run for {0} days without a restart.' -f $days) $hint
+        } else {
+            $when = if ($days -le 0) { 'today' } elseif ($days -eq 1) { 'yesterday' } else { "$days days ago" }
+            $c += New-Check 'ok' ('Windows restarted ' + $when)
+        }
+    } catch {}
+    # Drive health, as the drives report it themselves (S.M.A.R.T.)
+    foreach ($d in @(Get-PhysicalDisk -ErrorAction SilentlyContinue | Sort-Object DeviceId)) {
+        $name = ([string]$d.FriendlyName).Trim()
+        $health = [string]$d.HealthStatus
+        $rel = $null
+        try { $rel = $d | Get-StorageReliabilityCounter -ErrorAction Stop } catch {}
+        $wear = if ($rel -and $null -ne $rel.Wear) { [int]$rel.Wear } else { 0 }
+        $extra = @()
+        if ($wear -gt 0) { $extra += ('{0}% of its rated life used' -f $wear) }
+        if ($rel -and [int]$rel.Temperature -gt 0) { $extra += ('{0} C' -f [int]$rel.Temperature) }
+        $text = ('Drive {0}: {1}' -f $name, $health.ToLower()) + $(if ($extra.Count) { ', ' + ($extra -join ', ') } else { '' })
+        if ($health -eq 'Healthy' -and $wear -lt 80) { $c += New-Check 'ok' $text }
+        elseif ($health -eq 'Healthy') { $c += New-Check 'warn' $text 'This SSD is near the end of its rated life: back up your files and plan a new one.' }
+        elseif ($health -eq 'Unknown' -or -not $health) { $c += New-Check 'info' ('Drive {0}: health not reported' -f $name) }
+        else { $c += New-Check 'warn' $text 'Windows reports a problem with this drive: back up your files from it soon.' }
+    }
+    $tier = Get-GpuTier $Pc
+    if ($tier) { $c += New-Check 'info' ('Best driver settings for your {0}: press G for the GPU guide.' -f $script:TierNames[$tier]) }
     if (-not $Pc.Laptop -and $Pc.Cpu -match 'X3D' -and $Pc.Cores -gt 8) {
         $c += New-Check 'info' 'Power plan stays on Balanced: your X3D CPU needs it to pick the right cores.'
     }
@@ -981,6 +1169,7 @@ function Test-Tweak([string]$Id) {
             return [bool]($s -and [string]$s.StartType -eq 'Disabled')
         }
         'hags' { return ((Get-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' 'HwSchMode') -eq 2) }
+        'windowed' { return ((Get-DxSettings)['SwapEffectUpgradeEnable'] -eq '1') }
         'animations' {
             return ((Get-RegValue "$HK\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" 'EnableTransparency') -eq 0 -and
                     (Get-RegValue "$HK\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" 'TaskbarAnimations') -eq 0)
@@ -1004,6 +1193,11 @@ function Get-TweakChange([string]$Id) {
             return ('Service "Connected User Experiences and Telemetry": ' + [string]$s.StartType + $a + 'Disabled')
         }
         'hags' { return ('Hardware-accelerated GPU scheduling: off' + $a + 'on') }
+        'windowed' {
+            $v = (Get-DxSettings)['SwapEffectUpgradeEnable']
+            $now = if ($null -eq $v) { 'Windows default' } elseif ($v -eq '0') { 'off' } else { $v }
+            return ('Optimizations for windowed games: ' + $now + $a + 'on')
+        }
         'animations' { return ('Transparency, taskbar and window animations: on' + $a + 'off') }
         'pagefile' { return ('Page file: off' + $a + 'managed by Windows') }
     }
@@ -1019,18 +1213,22 @@ function Get-Tweaks($Pc) {
     $weak = ($Pc.RamGB -gt 0 -and $Pc.RamGB -le 8) -or $dgpu.Count -eq 0
     $t = @()
     if (-not $Pc.Laptop -and -not ($Pc.Cpu -match 'X3D' -and $Pc.Cores -gt 8)) {
-        $t += New-Tweak 'power' 'High performance power plan' 'CPU stays at full speed: steadier FPS' 'already on' $true $false
+        # Not ticked by default: on most modern desktops Balanced games just as well
+        $t += New-Tweak 'power' 'High performance power plan' 'steadier clocks, more heat and power at idle' 'already on' $false $false
     }
     $t += New-Tweak 'gamemode' 'Game Mode on' 'Windows gives the game priority' 'already on' $true $false
     $t += New-Tweak 'recording' 'Xbox background recording off' 'more FPS (keep it if you clip with Win+Alt+G)' 'already off' $true $false
     $t += New-Tweak 'mouse' 'Mouse acceleration off' 'same hand move = same aim, every time' 'already off' $true $false
     $t += New-Tweak 'sticky' 'Sticky Keys popup off' 'no popup when you spam Shift in a game' 'already off' $true $true
     if (Get-Service -Name DiagTrack -ErrorAction SilentlyContinue) {
-        $t += New-Tweak 'telemetry' 'Windows telemetry service off' 'less background activity' 'already off' $true $false
+        $t += New-Tweak 'telemetry' 'Windows telemetry service off' 'less background activity, not more FPS' 'already off' $true $false
     }
     if (@($Pc.Gpus | Where-Object { $_.Name -match 'RTX|GTX 1[06]\d\d|Radeon RX [5-9]\d{3}|Arc\(TM\) [AB]\d' }).Count -gt 0) {
         $fg = @($Pc.Gpus | Where-Object { $_.Name -match 'RTX [45]0\d\d' }).Count -gt 0
         $t += New-Tweak 'hags' 'GPU scheduling on (HAGS)' 'needed for DLSS Frame Generation' 'already on' $fg $true
+    }
+    if ([Environment]::OSVersion.Version.Build -ge 22000) {
+        $t += New-Tweak 'windowed' 'Optimizations for windowed games' 'lower lag in windowed and borderless games' 'already on' $true $false
     }
     $t += New-Tweak 'animations' 'Animations and transparency off' 'helps slower PCs; Windows looks plainer' 'already off' $weak $true
     if ($script:PagefileOff) {
@@ -1079,8 +1277,29 @@ function Set-Reg([string]$Path, [string]$Name, $Value, [string]$Type) {
         } catch {}
         $script:Backup[$key] = [pscustomobject]@{ Key = $key; Kind = 'reg'; Path = $Path; Name = $Name; Existed = $existed; Type = $kind; Value = $old }
     }
-    if (-not (Test-Path -LiteralPath $Path)) { [void](New-Item -Path $Path -Force) }
-    [void](New-ItemProperty -LiteralPath $Path -Name $Name -Value $Value -PropertyType $Type -Force)
+    if (-not (Test-Path -LiteralPath $Path)) { [void](New-Item -Path $Path -Force -ErrorAction Stop) }
+    [void](New-ItemProperty -LiteralPath $Path -Name $Name -Value $Value -PropertyType $Type -Force -ErrorAction Stop)
+}
+
+# "Optimizations for windowed games" lives in one text value shared with other
+# Windows graphics settings ("Key=Value;Key=Value;"). Read it as a list so a
+# change keeps every other setting in it (Auto HDR, VRR...).
+function Get-DxSettings {
+    $raw = Get-RegValue "$($script:U.Reg)\Software\Microsoft\DirectX\UserGpuPreferences" 'DirectXUserGlobalSettings'
+    $map = [ordered]@{}
+    foreach ($part in ([string]$raw -split ';')) {
+        $kv = $part.Split([char[]]@('='), 2)
+        if ($kv.Count -eq 2 -and $kv[0].Trim()) { $map[$kv[0].Trim()] = $kv[1].Trim() }
+    }
+    return $map
+}
+
+function Set-DxSetting([string]$Name, [string]$Value) {
+    $map = Get-DxSettings
+    $map[$Name] = $Value
+    $text = (@($map.Keys | ForEach-Object { $_ + '=' + $map[$_] }) -join ';') + ';'
+    # Set-Reg saves the exact old text (or that there was none), so Revert puts it back as it was
+    Set-Reg "$($script:U.Reg)\Software\Microsoft\DirectX\UserGpuPreferences" 'DirectXUserGlobalSettings' $text 'String'
 }
 
 function Update-MouseNow {
@@ -1129,9 +1348,10 @@ function Invoke-Tweak($Tweak) {
             Save-Original 'svc|DiagTrack' ([pscustomobject]@{ Key = 'svc|DiagTrack'; Kind = 'svc'; Name = 'DiagTrack'
                                                               StartType = [string]$s.StartType; Running = ([string]$s.Status -eq 'Running') })
             Stop-Service -Name DiagTrack -Force -ErrorAction SilentlyContinue
-            Set-Service -Name DiagTrack -StartupType Disabled
+            Set-Service -Name DiagTrack -StartupType Disabled -ErrorAction Stop
         }
         'hags' { Set-Reg 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' 'HwSchMode' 2 'DWord' }
+        'windowed' { Set-DxSetting 'SwapEffectUpgradeEnable' '1' }
         'animations' {
             Set-Reg "$HK\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" 'EnableTransparency' 0 'DWord'
             Set-Reg "$HK\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" 'TaskbarAnimations' 0 'DWord'
@@ -1140,7 +1360,7 @@ function Invoke-Tweak($Tweak) {
         'pagefile' {
             $cs = Get-CimInstance Win32_ComputerSystem
             Save-Original 'pagefile' ([pscustomobject]@{ Key = 'pagefile'; Kind = 'pagefile'; Auto = [bool]$cs.AutomaticManagedPagefile })
-            Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = $true }
+            Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = $true } -ErrorAction Stop
         }
     }
 }
@@ -1177,10 +1397,15 @@ function Invoke-Revert {
 }
 
 function Get-AppliedNames {
-    @($script:Backup.Values | Where-Object { $_.Kind -eq 'tweak' } | ForEach-Object { $_.Name })
+    $names = @($script:Backup.Values | Where-Object { $_.Kind -eq 'tweak' } | ForEach-Object { $_.Name })
+    # Values saved by a tweak that did not fully apply have no name: still say they are there
+    if ($names.Count -eq 0 -and $script:Backup.Count -gt 0) {
+        $names = @('{0} saved setting(s) from tweaks that did not fully apply' -f $script:Backup.Count)
+    }
+    return $names
 }
 
-function Show-TweakList($Pc, $Checks, $Tweaks, [string]$Message) {
+function Show-TweakList($Pc, $Checks, $Tweaks, $Keys, [string]$Message) {
     Show-Screen 'SPEED TWEAKS' $true
     $gpuText = (@($Pc.Gpus | ForEach-Object { Get-ShortGpu $_.Name }) -join ' + ')
     $kind = if ($Pc.Laptop) { 'laptop' } else { 'desktop' }
@@ -1198,7 +1423,7 @@ function Show-TweakList($Pc, $Checks, $Tweaks, [string]$Message) {
     for ($i = 0; $i -lt $Tweaks.Count; $i++) {
         $t = $Tweaks[$i]
         Write-Host '   [' -ForegroundColor DarkGray -NoNewline
-        Write-Host ($i + 1) -ForegroundColor Cyan -NoNewline
+        Write-Host $Keys[$i].ToUpper() -ForegroundColor Cyan -NoNewline
         Write-Host '] ' -ForegroundColor DarkGray -NoNewline
         if ($t.Done) { Write-Host ' ok ' -ForegroundColor Green -NoNewline }
         elseif ($t.Selected) { Write-Host '[x] ' -ForegroundColor Cyan -NoNewline }
@@ -1207,6 +1432,12 @@ function Show-TweakList($Pc, $Checks, $Tweaks, [string]$Message) {
         Write-Host ('{0,-34}' -f $t.Name) -ForegroundColor $nameColor -NoNewline
         $note = if ($t.Done) { $t.DoneText } else { $t.Why }
         Write-Host $note -ForegroundColor DarkGray
+    }
+    if (@($Tweaks | Where-Object { $_.Id -eq 'power' -and -not $_.Done }).Count -gt 0) {
+        Say ''
+        Say '   About the power plan: High performance keeps the CPU awake, so it runs' DarkGray
+        Say '   warmer and uses more power at idle. On most modern desktops, Balanced with' DarkGray
+        Say '   Power mode "Best performance" (Settings > System > Power) games as well.' DarkGray
     }
     $applied = @(Get-AppliedNames)
     if ($applied.Count -gt 0) {
@@ -1223,10 +1454,11 @@ function Invoke-SpeedTweaks {
     $pc = Get-PcInfo
     $checks = @(Get-PcChecks $pc)
     $tweaks = @(Get-Tweaks $pc)
+    $keys = Get-ItemKeys @('a', 'd', 'g', 'n', 'r')
     Read-Backup
     $msg = ''
     while ($true) {
-        Show-TweakList $pc $checks $tweaks $msg
+        Show-TweakList $pc $checks $tweaks $keys $msg
         $msg = ''
         $todo = @($tweaks | Where-Object { $_.Selected -and -not $_.Done })
         $opts = @()
@@ -1234,8 +1466,16 @@ function Invoke-SpeedTweaks {
         if ($script:Backup.Count -gt 0) { $opts += 'R', 'Revert all tweaks' }
         $opts += 'N', 'Back'
         Show-Keys @opts
+        Show-Keys 'G' 'GPU guide for your card' 'D' 'Save a PC report to the Desktop'
         $k = Read-Key
         if ($k -eq 'n' -or $k -eq 'esc') { return }
+        if ($k -eq 'g') { Show-GpuGuide $pc; continue }
+        if ($k -eq 'd') {
+            $path = Save-Report $pc $checks
+            if ($path) { $msg = 'Report saved: ' + $path + '  (no names, passwords or files in it)' }
+            else { $msg = 'The report could not be saved to the Desktop.' }
+            continue
+        }
         if ($k -eq 'a' -and $todo.Count -gt 0) {
             if (Confirm-Tweaks $todo) { Invoke-ApplyTweaks $todo; return }
             continue
@@ -1255,9 +1495,9 @@ function Invoke-SpeedTweaks {
             }
             continue
         }
-        $num = 0
-        if ([int]::TryParse($k, [ref]$num) -and $num -ge 1 -and $num -le $tweaks.Count) {
-            $t = $tweaks[$num - 1]
+        $idx = [array]::IndexOf($keys, $k)
+        if ($idx -ge 0 -and $idx -lt $tweaks.Count) {
+            $t = $tweaks[$idx]
             if ($t.Done) { $msg = '"' + $t.Name + '" is already done on this PC.' }
             else { $t.Selected = -not $t.Selected }
         }
@@ -1273,6 +1513,11 @@ function Confirm-Tweaks($Todo) {
         Write-Host ('   {0,-34}' -f $t.Name) -ForegroundColor White -NoNewline
         Write-Host (Get-TweakChange $t.Id) -ForegroundColor Cyan
     }
+    if (@($Todo | Where-Object { $_.Id -eq 'telemetry' }).Count -gt 0) {
+        Say ''
+        Say '   Telemetry off means less background activity, not more FPS. Feedback Hub' DarkGray
+        Say '   and Windows Insider builds may not work until you Revert it.' DarkGray
+    }
     Say ''
     Say '   The old settings are saved first. If you do not notice a difference,' DarkGray
     Say '   open Speed Tweaks again and press R to revert everything.' DarkGray
@@ -1281,8 +1526,34 @@ function Confirm-Tweaks($Todo) {
     return ((Read-Choice @('y', 'n', 'esc')) -eq 'y')
 }
 
+# A Windows System Restore point. Returns ok, recent (Windows allows one a day) or off.
+function New-RestorePoint {
+    $last = { [int](@(Get-ComputerRestorePoint -ErrorAction SilentlyContinue | ForEach-Object { [int]$_.SequenceNumber }) + 0 | Measure-Object -Maximum).Maximum }
+    $before = & $last
+    $w = @()
+    try {
+        Checkpoint-Computer -Description 'PC Cleaner before tweaks' -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop -WarningAction SilentlyContinue -WarningVariable w
+    } catch { return 'off' }
+    if ((& $last) -gt $before) { return 'ok' }
+    if (@($w).Count -gt 0) { return 'recent' }
+    return 'off'
+}
+
 function Invoke-ApplyTweaks($Todo) {
     Show-Screen 'SPEED TWEAKS' $true
+    Say '   Extra safety: a System Restore point lets Windows undo these changes too,'
+    Say '   even if something else goes wrong later. It takes up to a minute.'
+    if (Ask-YesNo 'Make a System Restore point first?') {
+        Say '   Making the restore point...' DarkGray
+        switch (New-RestorePoint) {
+            'ok' { Say-Parts '   OK  ' Green 'Restore point made: "PC Cleaner before tweaks"' White }
+            'recent' { Say '   Windows made a restore point in the last 24 hours, so it did not make another' Yellow
+                       Say '   (it allows one a day). Revert in Speed Tweaks still works.' Yellow }
+            default { Say '   No restore point: System Restore is off on this PC. Revert in Speed Tweaks' Yellow
+                      Say '   still works, it does not need one.' Yellow }
+        }
+    }
+    Say ''
     Say '   Applying...' White
     Say ''
     Read-Backup
@@ -1310,9 +1581,278 @@ function Invoke-ApplyTweaks($Todo) {
     Wait-Back
 }
 
+# ---- GPU guide: driver settings for each kind of card. Nothing is changed
+# here: the settings live in the vendor's own app, the guide says what to pick.
+
+$script:TierNames = @{ gtx = 'GeForce GTX'; rtx2030 = 'GeForce RTX 20 / 30'; rtx4050 = 'GeForce RTX 40 / 50'
+                       amd = 'AMD Radeon'; intel = 'Intel graphics' }
+
+function Get-GpuTier($Pc) {
+    $names = @($Pc.Gpus | ForEach-Object { [string]$_.Name })
+    if ($names -match 'GeForce RTX\s*[45]0\d\d') { return 'rtx4050' }
+    if ($names -match 'GeForce RTX\s*[23]0\d\d') { return 'rtx2030' }
+    if ($names -match 'GeForce GTX') { return 'gtx' }
+    if ($names -match 'Radeon') { return 'amd' }
+    if ($names -match 'Intel|Arc') { return 'intel' }
+    return ''
+}
+
+# Windows shows NVIDIA drivers as e.g. 32.0.16.2140: the last 5 digits are the version NVIDIA uses (621.40)
+function Get-NvidiaVersion([string]$DriverVersion) {
+    $d = $DriverVersion -replace '\D', ''
+    if ($d.Length -lt 5) { return $DriverVersion }
+    $x = $d.Substring($d.Length - 5)
+    return ($x.Substring(0, 3) + '.' + $x.Substring(3))
+}
+
+function Find-StartShortcut([string[]]$Patterns) {
+    $dirs = @("$env:ProgramData\Microsoft\Windows\Start Menu\Programs", "$($script:U.Roaming)\Microsoft\Windows\Start Menu\Programs")
+    $all = @(Get-ChildItem -LiteralPath $dirs -Recurse -Filter '*.lnk' -ErrorAction SilentlyContinue)
+    foreach ($p in $Patterns) {
+        $hit = @($all | Where-Object { $_.BaseName -like $p })[0]
+        if ($hit) { return $hit.FullName }
+    }
+    return $null
+}
+
+function Get-VendorApp([string]$Tier) {
+    $name = ''; $pats = @()
+    if ($Tier -in @('gtx', 'rtx2030', 'rtx4050')) { $name = 'NVIDIA App'; $pats = @('NVIDIA App') }
+    elseif ($Tier -eq 'amd') { $name = 'AMD Software'; $pats = @('AMD Software*', 'AMD Radeon Software*') }
+    elseif ($Tier -eq 'intel') { $name = 'Intel graphics app'; $pats = @('Intel*Graphics Software*', 'Intel*Arc*', 'Intel*Graphics Command*') }
+    $path = Find-StartShortcut $pats
+    if (-not $path) { return $null }
+    return [pscustomobject]@{ Name = $name; Path = $path }
+}
+
+# Opened through Explorer, so the app runs as you and not as admin
+function Open-ForUser([string]$Target) {
+    try { Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('"' + $Target + '"') -ErrorAction Stop } catch {}
+}
+
+function Show-Set([string]$Name, [string]$Value) { Show-Row $Name $Value 'White' 'Gray' 32 }
+function Say-Note([string]$Text) { Say ('      ' + $Text) DarkGray }
+
+function Write-GpuTier([string]$Tier, [bool]$Mine) {
+    $tag = if ($Mine) { '   (your card)' } else { '' }
+    Say-Parts '   ' White $script:TierNames[$Tier] Cyan $tag Green
+    Say '   Checked December 2026. Drivers change: if a setting moved, search its name.' DarkGray
+    Say ''
+    switch ($Tier) {
+        'gtx' {
+            Say '   WHERE: NVIDIA App > Graphics > Global Settings (with older drivers:'
+            Say '   NVIDIA Control Panel > Manage 3D settings).'
+            Say ''
+            Say '   GTX 900 and GTX 10: the 580 driver series was the last with Game Ready' Yellow
+            Say '   updates. Keep the newest driver NVIDIA offers for your card. GTX 16 is' Yellow
+            Say '   still supported. No DLSS, Frame Generation or Smooth Motion (they need' Yellow
+            Say '   RTX): use FSR or XeSS in your games instead.' Yellow
+            Say ''
+            Show-Set 'Power management mode' 'Normal'
+            Say-Note '"Prefer maximum performance" only on a desktop with stutter: it keeps'
+            Say-Note 'the card at full clocks, so more heat and power at idle.'
+            Show-Set 'Low Latency Mode' 'On'
+            Say-Note 'Ultra only in games without NVIDIA Reflex. Off when a game has Reflex on.'
+            Show-Set 'Shader Cache Size' '10 GB'
+            Say-Note 'Unlimited if your SSD has room. Less stutter in DirectX 12 games.'
+            Show-Set 'Vertical sync' 'Off'
+            Say-Note 'With G-SYNC: On, plus an FPS cap 3 below your refresh rate, in-game V-Sync off.'
+            Show-Set 'Texture filtering - Quality' 'High performance'
+            Say-Note 'A small gain on older cards. Quality if you prefer the looks.'
+            Show-Set 'Threaded optimization' 'Auto'
+            Show-Set 'Triple buffering' 'Off'
+        }
+        'rtx2030' {
+            Say '   WHERE: NVIDIA App > Graphics. NVIDIA retired the old Control Panel in'
+            Say '   driver 610.47 (May 2026): its settings are in the NVIDIA App now.'
+            Say ''
+            Show-Set 'Low Latency Mode' 'On'
+            Say-Note 'Ultra in games without NVIDIA Reflex. In games with Reflex, turn Reflex on.'
+            Show-Set 'Power management mode' 'Normal'
+            Say-Note '"Prefer maximum performance" per game, if a desktop stutters in CPU-heavy'
+            Say-Note 'games. It means more heat and power at idle.'
+            Show-Set 'Shader Cache Size' '10 GB or more'
+            Show-Set 'Auto Shader Compilation' 'On'
+            Say-Note 'Beta. Global Settings > Shader Cache (driver 595.97 or newer). It rebuilds'
+            Say-Note 'DirectX 12 shaders while the PC is idle after a driver update.'
+            Show-Set 'DLSS Super Resolution' 'Preset K'
+            Say-Note 'DLSS Override - Model Presets > Custom. The newer DLSS 4.5 model (Preset M'
+            Say-Note 'or L) looks sharper but costs about 20% FPS or more on RTX 20 / 30.'
+            Show-Set 'DLSS Ray Reconstruction' 'newest model'
+            Say-Note 'DLSS 4.5 Ray Reconstruction works on every RTX card, in ray-traced games that have it.'
+            Show-Set 'HAGS (GPU scheduling)' 'your choice'
+            Say-Note 'Test it per game: RTX 20 / 30 have no DLSS Frame Generation that needs it.'
+            Show-Set 'G-SYNC' 'On (System > Displays)'
+            Say-Note 'Driver V-Sync On, in-game V-Sync Off, FPS cap 3 below your refresh rate.'
+            Say ''
+            Say '   Not on RTX 20 / 30: DLSS Frame Generation and Smooth Motion.' DarkGray
+        }
+        'rtx4050' {
+            Say '   WHERE: NVIDIA App > Graphics. NVIDIA retired the old Control Panel in'
+            Say '   driver 610.47 (May 2026): its settings are in the NVIDIA App now.'
+            Say ''
+            Show-Set 'HAGS (GPU scheduling)' 'On'
+            Say-Note 'DLSS Frame Generation needs it (the HAGS tweak in Speed Tweaks).'
+            Show-Set 'Low Latency Mode' 'On'
+            Say-Note 'In games with NVIDIA Reflex, turn Reflex on: it takes over from this.'
+            Show-Set 'DLSS Super Resolution' 'Recommended'
+            Say-Note 'DLSS 4.5: Preset M for Performance mode, Preset L for Ultra Performance.'
+            Show-Set 'DLSS Frame Generation' 'newest model'
+            Say-Note 'Pick the newest Frame Generation model in DLSS Override (RTX 40 and 50).'
+            Show-Set 'DLSS Ray Reconstruction' 'newest model'
+            Say-Note 'DLSS 4.5 Ray Reconstruction, in ray-traced games that have it.'
+            Show-Set 'Smooth Motion' 'Off, turn on per game'
+            Say-Note 'Driver frame generation for games without their own. Single-player games'
+            Say-Note 'only: it adds lag, so keep it off in competitive shooters.'
+            Show-Set 'Multi Frame Generation (RTX 50)' 'Dynamic, single-player'
+            Say-Note 'Up to 6X, it picks the multiplier to match your screen. Best on high'
+            Say-Note 'refresh rate screens in single-player games. Off in competitive shooters.'
+            Show-Set 'Shader Cache Size' '10 GB or more'
+            Show-Set 'Auto Shader Compilation' 'On'
+            Say-Note 'Beta. Global Settings > Shader Cache (driver 595.97 or newer).'
+            Show-Set 'Power management mode' 'Normal'
+            Show-Set 'G-SYNC' 'On (System > Displays)'
+            Say-Note 'Driver V-Sync On, in-game V-Sync Off, FPS cap 3 below your refresh rate.'
+            Say ''
+            Say '   In a game, Alt+R shows FPS and latency: check what each change does.' DarkGray
+        }
+        'amd' {
+            Say '   WHERE: AMD Software: Adrenalin Edition > Gaming > Graphics. Its Reset'
+            Say '   button puts every setting back if something feels worse.'
+            Say ''
+            Show-Set 'Radeon Anti-Lag' 'On'
+            Say-Note 'Use Anti-Lag 2 in games that support it: the lowest input lag.'
+            Show-Set 'Radeon Chill' 'Off'
+            Show-Set 'Radeon Boost' 'Off'
+            Say-Note 'It lowers the resolution during fast motion.'
+            Show-Set 'Wait for Vertical Refresh' 'Off, unless app specifies'
+            Show-Set 'FreeSync' 'On'
+            Say-Note 'In the monitor menu and in Adrenalin (Display tab). Cap FPS 3 below your'
+            Say-Note 'refresh rate in the game, with in-game V-Sync off.'
+            Show-Set 'Surface Format Optimization' 'On'
+            Show-Set 'Tessellation Mode' 'AMD optimized'
+            Show-Set 'Texture Filtering Quality' 'Standard'
+            Say-Note 'Performance for a few more FPS.'
+            Show-Set 'Radeon Image Sharpening' 'On, to taste'
+            Show-Set 'Radeon Super Resolution' 'Off, turn on per game'
+            Say-Note 'Only for old games without FSR. FSR inside the game looks better.'
+            Show-Set 'HYPR-RX' 'Off for competitive games'
+            Say-Note 'It turns on several features at once (Boost, Super Resolution, Frames).'
+            Show-Set 'Fluid Motion Frames (AFMF)' 'Per game'
+            Say-Note 'Single-player games only: it adds lag.'
+            Show-Set 'FSR 4.1' 'In games that have it'
+            Say-Note 'RX 9000 (driver 26.3.1 or newer) and RX 7000 (26.6.2 or newer).'
+            Say-Note 'Adrenalin can upgrade games with FSR 3.1 to it.'
+            Say ''
+            Say '   BIOS: turn on Smart Access Memory (Resizable BAR) and EXPO / XMP. With' DarkGray
+            Say '   an AMD CPU, get chipset drivers from amd.com, not Windows Update.' DarkGray
+        }
+        'intel' {
+            Say '   WHERE: Intel Graphics Software (Arc cards and new laptops), or Intel'
+            Say '   Graphics Command Center on older laptops.'
+            Say ''
+            Say '   Keep the driver up to date with the Intel Driver & Support Assistant'
+            Say '   app. Use XeSS or FSR in the games that have them.'
+            Say '   Built-in graphics: two RAM sticks (dual channel) make a big difference.'
+            Say '   Laptops with two GPUs: Windows graphics settings (W) can set a game to'
+            Say '   "High performance" so it runs on the stronger GPU.'
+        }
+    }
+    Say ''
+    Say '   Windows: "Optimizations for windowed games" (Windows 11) is a tweak in Speed' DarkGray
+    Say '   Tweaks. Per-game GPU choice: Settings > System > Display > Graphics.' DarkGray
+}
+
+function Show-GpuGuide($Pc) {
+    $mine = Get-GpuTier $Pc
+    $tier = if ($mine) { $mine } else { 'rtx4050' }
+    $picks = @{ '1' = 'gtx'; '2' = 'rtx2030'; '3' = 'rtx4050'; '4' = 'amd'; '5' = 'intel' }
+    while ($true) {
+        Show-Screen 'GPU GUIDE' $true
+        if (-not $mine) { Say '   Your graphics card was not recognized: press 1-5 to pick yours.' Yellow; Say '' }
+        Write-GpuTier $tier ($tier -eq $mine)
+        Say ''
+        Say '   Other cards:  [1] GTX   [2] RTX 20/30   [3] RTX 40/50   [4] AMD Radeon   [5] Intel' DarkGray
+        $app = Get-VendorApp $tier
+        $opts = @()
+        if ($app) { $opts += 'O', ('Open ' + $app.Name) }
+        $opts += 'W', 'Windows graphics settings', 'Esc', 'Back'
+        Show-Keys @opts
+        $k = Read-Key
+        if ($k -eq 'esc' -or $k -eq 'n') { return }
+        if ($picks.ContainsKey($k)) { $tier = $picks[$k] }
+        elseif ($k -eq 'o' -and $app) { Open-ForUser $app.Path }
+        elseif ($k -eq 'w') { Open-ForUser 'ms-settings:display-advancedgraphics' }
+    }
+}
+
+# ---- PC report: hardware and settings in a text file, to paste when asking
+# for help on Discord or Reddit. No names, accounts, passwords or files.
+function Save-Report($Pc, $Checks) {
+    try {
+        $L = New-Object System.Collections.Generic.List[string]
+        $inv = [Globalization.CultureInfo]::InvariantCulture
+        $os = Get-CimInstance Win32_OperatingSystem
+        $cv = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+        $cpu = @(Get-CimInstance Win32_Processor)[0]
+        $days = [int][math]::Floor(((Get-Date) - $os.LastBootUpTime).TotalDays)
+        $fast = if ((Get-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' 'HiberbootEnabled') -eq 1) { 'on' } else { 'off' }
+        $L.Add('PC Cleaner by Temp v' + $script:Version + ' - PC report, ' + (Get-Date).ToString('d MMM yyyy HH:mm', $inv))
+        $L.Add('Hardware and settings only: no names, accounts, passwords or files.')
+        $L.Add('')
+        $L.Add(('Windows    {0} {1} (build {2}.{3}), restarted {4} day(s) ago, Fast Startup {5}' -f ([string]$os.Caption -replace '^Microsoft\s+', ''), $cv.DisplayVersion, $cv.CurrentBuild, $cv.UBR, $days, $fast))
+        $L.Add(('CPU        {0}, {1} cores / {2} threads' -f $Pc.Cpu, $cpu.NumberOfCores, $cpu.NumberOfLogicalProcessors))
+        $mem = @($Pc.Mem)
+        if ($mem.Count -gt 0) {
+            $type = [int]$mem[0].SMBIOSMemoryType
+            $kind = if ($type -eq 26) { 'DDR4' } elseif ($type -eq 34) { 'DDR5' } elseif ($type -eq 24) { 'DDR3' } else { 'RAM' }
+            $cfg = [int](($mem | Measure-Object ConfiguredClockSpeed -Minimum).Minimum)
+            $rated = [int](($mem | Measure-Object Speed -Maximum).Maximum)
+            $L.Add(('RAM        {0} GB {1}, {2} stick(s), running at {3} MT/s (stick rating {4} MT/s)' -f $Pc.RamGB, $kind, $mem.Count, $cfg, $rated))
+        }
+        foreach ($g in @($Pc.Gpus)) {
+            $ver = if ($g.Name -match 'NVIDIA') { Get-NvidiaVersion ([string]$g.DriverVersion) } else { [string]$g.DriverVersion }
+            $date = if ($g.DriverDate) { Get-DateText $g.DriverDate } else { 'unknown date' }
+            $L.Add(('GPU        {0}, driver {1} ({2})' -f (Get-ShortGpu $g.Name), $ver, $date))
+        }
+        if (Initialize-Native) {
+            $n = 0
+            foreach ($line in @([PccNative]::Displays())) {
+                $p = $line -split '\|'
+                if ($p[0] -match 'Parsec|Virtual|Remote|Meta|Citrix|Mirage|Indirect') { continue }
+                $n++
+                $L.Add(('Display {0}  {1} at {2} Hz (best at this size: {3} Hz)' -f $n, $p[1], $p[2], $p[3]))
+            }
+        }
+        foreach ($d in Get-Drives) {
+            $L.Add(('Drive {0}   {1} free of {2}' -f $d.DeviceID, (Format-Size ([double]$d.FreeSpace)), (Format-Size ([double]$d.Size))))
+        }
+        $L.Add(('Power plan {0}' -f (Get-ActivePlanName)))
+        $applied = @(Get-AppliedNames)
+        $L.Add(('Tweaks     ' + $(if ($applied.Count -gt 0) { 'applied by PC Cleaner: ' + ($applied -join ', ') } else { 'none applied by PC Cleaner' })))
+        $L.Add('')
+        $L.Add('PC check')
+        foreach ($c in $Checks) {
+            $mark = if ($c.Kind -eq 'ok') { 'OK ' } elseif ($c.Kind -eq 'warn') { '!  ' } else { 'i  ' }
+            $L.Add('  ' + $mark + $c.Text)
+            if ($c.Hint) { $L.Add('       ' + $c.Hint) }
+        }
+        $path = Join-Path $script:U.Desktop 'PC-Cleaner-Report.txt'
+        [IO.File]::WriteAllText($path, (($L -join "`r`n") + "`r`n"))
+        return $path
+    } catch { return $null }
+}
+
 # ---------------------------------------------------------- [4] startup apps --
 
-$script:ItemKeys = @('1', '2', '3', '4', '5', '6', '7', '8', '9') + @('abcdefghijklmopqrstuvwxyz'.ToCharArray() | ForEach-Object { [string]$_ })
+# Keys for picking items in a list: 1-9, then letters. Each screen leaves out
+# the letters it uses for its own commands (N = back, R = restore...). Longer
+# lists get pages (Left / Right arrow).
+$script:AllKeys = @('1', '2', '3', '4', '5', '6', '7', '8', '9') + @('abcdefghijklmnopqrstuvwxyz'.ToCharArray() | ForEach-Object { [string]$_ })
+
+function Get-ItemKeys([string[]]$Reserved) {
+    return , @($script:AllKeys | Where-Object { $Reserved -notcontains $_ })
+}
 
 function Get-ExePath([string]$Command) {
     if (-not $Command) { return $null }
@@ -1377,18 +1917,45 @@ function Get-StartupEntries {
             if ($n) { New-StartupApp $n ([string]$key.GetValue($n)) $r[1] }
         }
     }
-    $shell = New-Object -ComObject WScript.Shell
     $folders = @(
         @("$($script:U.Roaming)\Microsoft\Windows\Start Menu\Programs\Startup", "$ua\StartupFolder"),
         @("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp", "$ma\StartupFolder"))
-    foreach ($f in $folders) {
-        foreach ($file in @(Get-ChildItem -LiteralPath $f[0] -File -Force -ErrorAction SilentlyContinue)) {
-            if ($file.Name -eq 'desktop.ini') { continue }
-            $target = $file.FullName
-            if ($file.Extension -eq '.lnk') { try { $target = $shell.CreateShortcut($file.FullName).TargetPath } catch {} }
-            New-StartupApp $file.Name ('"' + $target + '"') $f[1] ([IO.Path]::GetFileNameWithoutExtension($file.Name))
+    $shell = $null
+    try {
+        $shell = New-Object -ComObject WScript.Shell
+        foreach ($f in $folders) {
+            foreach ($file in @(Get-ChildItem -LiteralPath $f[0] -File -Force -ErrorAction SilentlyContinue)) {
+                if ($file.Name -eq 'desktop.ini') { continue }
+                $target = $file.FullName
+                if ($file.Extension -eq '.lnk' -and $shell) {
+                    $lnk = $null
+                    try { $lnk = $shell.CreateShortcut($file.FullName); $target = $lnk.TargetPath } catch {}
+                    finally { if ($lnk) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($lnk) } }
+                }
+                New-StartupApp $file.Name ('"' + $target + '"') $f[1] ([IO.Path]::GetFileNameWithoutExtension($file.Name))
+            }
         }
+    } finally {
+        if ($shell) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shell) }
     }
+}
+
+# Draws one page of a long list (Startup Apps, Bloatware). Returns the index
+# of the first item on the page. Left / Right arrow (or Page Up / Down) flip pages.
+function Get-PageStart([int]$Count, [int]$Per, [ref]$Page) {
+    $pages = [math]::Max(1, [int][math]::Ceiling($Count / [double]$Per))
+    if ($Page.Value -ge $pages) { $Page.Value = $pages - 1 }
+    if ($Page.Value -lt 0) { $Page.Value = 0 }
+    return ($Page.Value * $Per)
+}
+
+function Show-PageLine([int]$Count, [int]$Per, [int]$Page, [string]$What) {
+    $pages = [math]::Max(1, [int][math]::Ceiling($Count / [double]$Per))
+    if ($pages -le 1) { return }
+    $from = $Page * $Per + 1
+    $to = [math]::Min($Count, ($Page + 1) * $Per)
+    Say ''
+    Say ('   Page {0} of {1}: {2} {3}-{4} of {5}. Left / Right arrow for the other page(s).' -f ($Page + 1), $pages, $What, $from, $to, $Count) Cyan
 }
 
 function Save-StartupChanges($Changed) {
@@ -1418,7 +1985,9 @@ function Show-StartupApps {
     Show-Screen 'STARTUP APPS' $true
     Say '   Looking for startup apps...' DarkGray
     $apps = @(Get-StartupApps | Sort-Object @{ Expression = { $_.Note -like 'keep*' } }, Display)
-    if ($apps.Count -gt $script:ItemKeys.Count) { $apps = $apps[0..($script:ItemKeys.Count - 1)] }
+    $keys = Get-ItemKeys @('n')
+    $per = [math]::Min($keys.Count, 24)
+    $page = 0
     while ($true) {
         Show-Screen 'STARTUP APPS' $true
         if ($apps.Count -eq 0) { Say '   No startup apps found.' Green; Wait-Back; return }
@@ -1427,10 +1996,12 @@ function Show-StartupApps {
         Say '   and uses RAM in the background. Turning one off does not uninstall it:'
         Say '   you can still open it yourself, and turn it back on here any time.'
         Say ''
-        for ($i = 0; $i -lt $apps.Count; $i++) {
+        $start = Get-PageStart $apps.Count $per ([ref]$page)
+        $end = [math]::Min($apps.Count, $start + $per) - 1
+        for ($i = $start; $i -le $end; $i++) {
             $a = $apps[$i]
             Write-Host '   [' -ForegroundColor DarkGray -NoNewline
-            Write-Host $script:ItemKeys[$i].ToUpper() -ForegroundColor Cyan -NoNewline
+            Write-Host $keys[$i - $start].ToUpper() -ForegroundColor Cyan -NoNewline
             Write-Host '] ' -ForegroundColor DarkGray -NoNewline
             if ($a.New) { Write-Host 'ON ' -ForegroundColor Green -NoNewline } else { Write-Host 'OFF' -ForegroundColor DarkGray -NoNewline }
             $mark = if ($a.New -ne $a.On) { '* ' } else { '  ' }
@@ -1441,6 +2012,7 @@ function Show-StartupApps {
             Write-Host ('{0,-31}' -f $d) -ForegroundColor DarkGray -NoNewline
             Write-Host $a.Note -ForegroundColor DarkYellow
         }
+        Show-PageLine $apps.Count $per $page 'apps'
         $changed = @($apps | Where-Object { $_.New -ne $_.On })
         Say ''
         Say '   Press a number or letter to switch an app ON or OFF.  * = not saved yet' DarkGray
@@ -1454,8 +2026,10 @@ function Show-StartupApps {
             if ($changed.Count -gt 0 -and (Ask-YesNo ('Save your {0} change(s) first?' -f $changed.Count))) { Save-StartupChanges $changed }
             return
         }
-        $idx = [array]::IndexOf($script:ItemKeys, $k)
-        if ($idx -ge 0 -and $idx -lt $apps.Count) { $apps[$idx].New = -not $apps[$idx].New }
+        if ($k -eq 'left') { $page--; continue }
+        if ($k -eq 'right') { $page++; continue }
+        $idx = [array]::IndexOf($keys, $k)
+        if ($idx -ge 0 -and $idx -lt $per -and ($start + $idx) -le $end) { $apps[$start + $idx].New = -not $apps[$start + $idx].New }
     }
 }
 
@@ -1478,17 +2052,19 @@ $script:BloatList = @(
     @('Microsoft.MSPaint', 'Paint 3D', 1), @('Microsoft.OneConnect', 'Mobile Plans', 1),
     @('Microsoft.Wallet', 'Microsoft Pay', 1), @('Microsoft.Messaging', 'Messaging', 1),
     @('MicrosoftCorporationII.MicrosoftFamily', 'Microsoft Family', 1),
-    @('*CandyCrush*', 'Candy Crush', 1), @('*BubbleWitch*', 'Bubble Witch', 1), @('*MarchofEmpires*', 'March of Empires', 1),
-    @('*RoyalRevolt*', 'Royal Revolt', 1), @('*HiddenCity*', 'Hidden City', 1), @('*FarmVille*', 'FarmVille', 1),
-    @('*CaesarsSlots*', 'Caesars Slots', 1),
+    # Store apps are named Publisher.AppName: these match the app name right after
+    # the publisher, so an unrelated app with the same word in it is never picked up.
+    @('king.com.CandyCrush*', 'Candy Crush', 1), @('king.com.BubbleWitch*', 'Bubble Witch', 1), @('*.MarchofEmpires', 'March of Empires', 1),
+    @('*.RoyalRevolt*', 'Royal Revolt', 1), @('*.HiddenCity*', 'Hidden City', 1), @('*.FarmVille*', 'FarmVille', 1),
+    @('*.CaesarsSlots*', 'Caesars Slots', 1),
     @('Microsoft.BingSearch', 'Microsoft Bing', 0), @('Microsoft.GetHelp', 'Get Help', 0),
     @('Microsoft.Todos', 'Microsoft To Do', 0), @('Microsoft.OutlookForWindows', 'Outlook (new)', 0),
     @('MSTeams', 'Teams (work or school)', 0), @('Microsoft.YourPhone', 'Phone Link', 0),
     @('MicrosoftCorporationII.QuickAssist', 'Quick Assist', 0), @('Microsoft.Copilot', 'Copilot', 0),
-    @('*Disney*', 'Disney+', 0), @('*Netflix*', 'Netflix', 0), @('AmazonVideo.PrimeVideo', 'Prime Video', 0),
-    @('*TikTok*', 'TikTok', 0), @('*Facebook*', 'Facebook', 0), @('*Instagram*', 'Instagram', 0),
-    @('*Twitter*', 'Twitter / X', 0), @('7EE7776C.LinkedInforWindows', 'LinkedIn', 0),
-    @('*Duolingo*', 'Duolingo', 0), @('*PicsArt*', 'Picsart', 0), @('*Hulu*', 'Hulu', 0))
+    @('Disney.*', 'Disney+', 0), @('*.Netflix', 'Netflix', 0), @('AmazonVideo.PrimeVideo', 'Prime Video', 0),
+    @('*.TikTok', 'TikTok', 0), @('Facebook.Facebook', 'Facebook', 0), @('Facebook.Instagram*', 'Instagram', 0),
+    @('*.Twitter', 'Twitter / X', 0), @('7EE7776C.LinkedInforWindows', 'LinkedIn', 0),
+    @('*.Duolingo*', 'Duolingo', 0), @('*.PicsArt*', 'Picsart', 0), @('HULULLC.*', 'Hulu', 0))
 
 function Get-UserApps {
     try {
@@ -1497,8 +2073,8 @@ function Get-UserApps {
     } catch { return @() }
 }
 
-function Get-BloatApps {
-    $all = @(Get-UserApps | Where-Object { -not $_.IsFramework -and -not $_.NonRemovable })
+function Get-BloatApps($Installed) {
+    $all = @($Installed | Where-Object { -not $_.IsFramework -and -not $_.NonRemovable })
     foreach ($b in $script:BloatList) {
         $pk = @($all | Where-Object { $_.Name -like $b[0] })
         if ($pk.Count -gt 0) {
@@ -1529,28 +2105,40 @@ function Write-Removed($List) {
 function Show-Bloatware {
     Show-Screen 'REMOVE BLOATWARE' $true
     Say '   Looking for preinstalled apps...' DarkGray
-    $apps = @(Get-BloatApps)
-    if ($apps.Count -gt $script:ItemKeys.Count) { $apps = $apps[0..($script:ItemKeys.Count - 1)] }
+    $installed = @(Get-UserApps)
+    $apps = @(Get-BloatApps $installed)
+    # Apps put back from the Store since they were removed are taken off the "removed" list
+    $names = @($installed | ForEach-Object { $_.Name })
+    $before = @(Read-Removed)
+    $after = @($before | Where-Object { $names -notcontains $_.Pkg })
+    if ($installed.Count -gt 0 -and $after.Count -ne $before.Count) { Write-Removed $after }
+    $keys = Get-ItemKeys @('n', 'r')
+    $per = [math]::Min($keys.Count, 24)
+    $page = 0
     while ($true) {
         $removed = @(Read-Removed)
         $removedNames = @($removed | ForEach-Object { $_.Name } | Select-Object -Unique)
         Show-Screen 'REMOVE BLOATWARE' $true
+        $start = 0; $end = -1
         if ($apps.Count -eq 0) {
             Say '   No bloatware found. This PC is clean.' Green
         } else {
             Say '   Preinstalled apps found on this PC. Ticked = pure junk, the rest is your call.'
             Say '   Nothing is removed until you press Enter and say Yes.' DarkGray
             Say ''
-            for ($i = 0; $i -lt $apps.Count; $i++) {
+            $start = Get-PageStart $apps.Count $per ([ref]$page)
+            $end = [math]::Min($apps.Count, $start + $per) - 1
+            for ($i = $start; $i -le $end; $i++) {
                 $a = $apps[$i]
                 Write-Host '   [' -ForegroundColor DarkGray -NoNewline
-                Write-Host $script:ItemKeys[$i].ToUpper() -ForegroundColor Cyan -NoNewline
+                Write-Host $keys[$i - $start].ToUpper() -ForegroundColor Cyan -NoNewline
                 Write-Host '] ' -ForegroundColor DarkGray -NoNewline
                 if ($a.Selected) { Write-Host '[x] ' -ForegroundColor Cyan -NoNewline } else { Write-Host '[ ] ' -ForegroundColor DarkGray -NoNewline }
                 Write-Host ('{0,-30}' -f $a.Name) -ForegroundColor White -NoNewline
                 $note = if ($a.Junk) { 'preinstalled, nobody needs it' } else { 'remove only if you never use it' }
                 Write-Host $note -ForegroundColor DarkGray
             }
+            Show-PageLine $apps.Count $per $page 'apps'
             Say ''
             Say '   Press a number or letter to tick or untick.' DarkGray
         }
@@ -1581,8 +2169,10 @@ function Show-Bloatware {
             Restore-BloatApps $removed
             return
         }
-        $idx = [array]::IndexOf($script:ItemKeys, $k)
-        if ($idx -ge 0 -and $idx -lt $apps.Count) { $apps[$idx].Selected = -not $apps[$idx].Selected }
+        if ($k -eq 'left') { $page--; continue }
+        if ($k -eq 'right') { $page++; continue }
+        $idx = [array]::IndexOf($keys, $k)
+        if ($idx -ge 0 -and $idx -lt $per -and ($start + $idx) -le $end) { $apps[$start + $idx].Selected = -not $apps[$start + $idx].Selected }
     }
 }
 
@@ -1614,23 +2204,68 @@ function Remove-BloatApps($Sel) {
     Wait-Back
 }
 
+# A bundle (several packages in one) lists its app package for each kind of
+# CPU. The app package Windows installed sits next to the bundle folder, named
+# Name_Version_Arch__PublisherId: that folder holds the AppxManifest.xml.
+function Resolve-BundleManifest([string]$BundleManifest) {
+    try {
+        [xml]$x = [IO.File]::ReadAllText($BundleManifest)
+        $bundleDir = Split-Path -Parent (Split-Path -Parent $BundleManifest)   # ...\Name_Ver_neutral_~_Id
+        $root = Split-Path -Parent $bundleDir
+        $pubId = ((Split-Path -Leaf $bundleDir) -split '_')[-1]
+        $name = [string]$x.Bundle.Identity.Name
+        $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+        $arch = switch ($arch) { 'AMD64' { 'x64' } 'ARM64' { 'arm64' } default { 'x86' } }
+        $pkgs = @($x.Bundle.Packages.Package | Where-Object { $_.Type -eq 'application' } |
+                  Sort-Object @{ Expression = { if ($_.Architecture -eq $arch) { 0 } elseif ($_.Architecture -eq 'neutral') { 1 } else { 2 } } })
+        foreach ($p in $pkgs) {
+            $m = Join-Path $root ('{0}_{1}_{2}__{3}\AppxManifest.xml' -f $name, $p.Version, $p.Architecture, $pubId)
+            if (Test-Path -LiteralPath $m -PathType Leaf) { return $m }
+        }
+    } catch {}
+    return $null
+}
+
+# Windows' own copy of an app can be given as the manifest file, its folder or
+# a bundle manifest: returns the AppxManifest.xml to register, if it exists.
+function Resolve-Manifest([string]$Location) {
+    if (-not $Location) { return $null }
+    $loc = [Environment]::ExpandEnvironmentVariables($Location)
+    if (Test-Path -LiteralPath $loc -PathType Leaf) {
+        $leaf = Split-Path -Leaf $loc
+        if ($leaf -eq 'AppxManifest.xml') { return $loc }
+        if ($leaf -eq 'AppxBundleManifest.xml') { return (Resolve-BundleManifest $loc) }
+        $loc = Split-Path -Parent $loc
+    }
+    if (Test-Path -LiteralPath $loc -PathType Container) {
+        $m = Join-Path $loc 'AppxManifest.xml'
+        if (Test-Path -LiteralPath $m -PathType Leaf) { return $m }
+        $b = Join-Path $loc 'AppxMetadata\AppxBundleManifest.xml'
+        if (Test-Path -LiteralPath $b -PathType Leaf) { return (Resolve-BundleManifest $b) }
+    }
+    return $null
+}
+
 # Puts removed apps back from the copy Windows keeps, or sends you to the Store
 function Restore-BloatApps($Removed) {
     Show-Screen 'REMOVE BLOATWARE' $true
     $installed = @(Get-UserApps | ForEach-Object { $_.Name })
-    $prov = @()
-    try { $prov = @(Get-AppxProvisionedPackage -Online -ErrorAction Stop) } catch {}
     $left = @(); $i = 0
+    if (-not $script:U.Other) {
+        $prov = @()
+        try { $prov = @(Get-AppxProvisionedPackage -Online -ErrorAction Stop) } catch {}
+    }
     foreach ($r in $Removed) {
         $i++
         Show-Progress $i @($Removed).Count ('Restoring: ' + $r.Name)
         $ok = $installed -contains $r.Pkg
+        # Windows puts an app back only for the account that asks. When this window
+        # runs as a separate admin account, that would be the wrong account.
         if (-not $ok -and -not $script:U.Other) {
             $manifests = @()
-            try { $manifests += @(Get-AppxPackage -AllUsers -Name $r.Pkg -ErrorAction Stop | ForEach-Object { Join-Path $_.InstallLocation 'AppxManifest.xml' }) } catch {}
-            $manifests += @($prov | Where-Object { $_.DisplayName -eq $r.Pkg } | ForEach-Object { [Environment]::ExpandEnvironmentVariables([string]$_.InstallLocation) })
-            foreach ($m in $manifests) {
-                if (-not (Test-Path -LiteralPath $m)) { continue }
+            try { $manifests += @(Get-AppxPackage -AllUsers -Name $r.Pkg -ErrorAction Stop | ForEach-Object { Resolve-Manifest ([string]$_.InstallLocation) }) } catch {}
+            $manifests += @($prov | Where-Object { $_.DisplayName -eq $r.Pkg } | ForEach-Object { Resolve-Manifest ([string]$_.InstallLocation) })
+            foreach ($m in @($manifests | Where-Object { $_ } | Select-Object -Unique)) {
                 try { Add-AppxPackage -Register $m -DisableDevelopmentMode -ErrorAction Stop; $ok = $true; break } catch {}
             }
         }
@@ -1642,12 +2277,22 @@ function Restore-BloatApps($Removed) {
     $store = @($left | ForEach-Object { $_.Name } | Select-Object -Unique)
     foreach ($n in $back) { Say-Parts '   OK  ' Green $n White }
     foreach ($n in $store) { Say-Parts '   >>  ' Yellow $n White '   get it from the Microsoft Store' DarkGray }
-    Write-Removed @()
-    Show-Box ('{0} APPS RESTORED' -f $back.Count) 'They are back in the Start menu.' Cyan
+    # Only the apps that are back come off the list: the rest can still be restored later
+    Write-Removed $left
+    $sub = if ($back.Count -gt 0) { 'They are back in the Start menu.' } else { 'See below for the others.' }
+    Show-Box ('{0} APPS RESTORED' -f $back.Count) $sub Cyan
     if ($store.Count -gt 0) {
         Say ''
-        Say '   Windows no longer had a copy of the ones marked >>. Search for them in' DarkGray
-        Say '   the Microsoft Store app and click Get: they install for free.' DarkGray
+        if ($script:U.Other) {
+            Say '   This window runs as the admin account, and Windows only puts an app back' DarkGray
+            Say '   for the account that asks. Sign in to this PC as the person who uses it,' DarkGray
+            Say '   open the Microsoft Store, search for the ones marked >> and click Get.' DarkGray
+        } else {
+            Say '   Windows no longer had a copy of the ones marked >>. Search for them in' DarkGray
+            Say '   the Microsoft Store app and click Get: they install for free.' DarkGray
+        }
+        Say '   Once installed from the Store, they leave this list by themselves.' DarkGray
+        if (Ask-YesNo 'Forget them here instead (the list of removed apps is cleared)?') { Write-Removed @() }
     }
     Wait-Back
 }
@@ -1666,8 +2311,9 @@ function Show-Tips {
     Say '                       Shut down does not fully reset Windows.' DarkGray
     Say ''
     Say '   BEFORE YOU CLEAN' Cyan
-    Say '   Close your browser, Discord, Steam and games, also from the tray'
-    Say '   next to the clock, so their caches can be cleaned too.'
+    Say '   Save your work. Open apps keep their caches locked: PC Cleanup can'
+    Say '   close them for you (press C there), or close them yourself, also from'
+    Say '   the tray next to the clock.'
     Say ''
     Say "   DON'T" Cyan
     Say-Parts '   x  ' Red 'Use "RAM cleaner", "registry cleaner" or "PC booster" apps:' Gray
@@ -1680,6 +2326,30 @@ function Show-Tips {
     Say '   NEVER TOUCHED BY THIS TOOL' Cyan
     Say '   Your files (Desktop, Documents, Downloads, Pictures, Videos), game'
     Say '   saves, passwords, logins, browser history and bookmarks, Spotify songs.'
+    Say ''
+    Show-Keys 'U' 'Check for app updates (only lists them)' 'Esc' 'Back'
+    if ((Read-Choice @('u', 'n', 'esc', 'enter', ' ')) -eq 'u') { Show-AppUpdates }
+}
+
+# Lists app updates with winget (built into Windows 10 and 11). Read-only:
+# nothing is downloaded or installed.
+function Show-AppUpdates {
+    Show-Screen 'APP UPDATES' $true
+    $wg = Get-Command winget.exe -ErrorAction SilentlyContinue
+    if (-not $wg) {
+        Say '   winget is not available for this account. Install "App Installer" from' Yellow
+        Say '   the Microsoft Store, or update apps from inside each app.' Yellow
+        Wait-Back
+        return
+    }
+    Say '   Asking winget which apps have a newer version (this only lists them)...' DarkGray
+    if ($script:U.Other) { Say '   This window runs as the admin account: apps installed only for your own' DarkGray
+                           Say '   account may not show here.' DarkGray }
+    Say ''
+    try { & $wg.Source upgrade --source winget --disable-interactivity } catch { Say '   winget could not check right now.' Yellow }
+    Say ''
+    Say '   Nothing was installed. To update an app: open it and use its own update' DarkGray
+    Say '   button, or type  winget upgrade "App Name"  in a terminal.' DarkGray
     Wait-Back
 }
 
@@ -1734,11 +2404,11 @@ function Show-Menu {
     Show-Line
     Say ''
     Say-Parts '   [' DarkGray '1' Cyan ']  ' DarkGray 'PC Cleanup        ' White 'temp files, caches, crash dumps, leftovers' DarkGray
-    Say-Parts '   [' DarkGray '2' Cyan ']  ' DarkGray 'Shader Cleanup    ' White 'GPU shader files no game used for 30+ days' DarkGray
+    Say-Parts '   [' DarkGray '2' Cyan ']  ' DarkGray 'Shader Cleanup    ' White 'old GPU shader files your games stopped using' DarkGray
     Say-Parts '   [' DarkGray '3' Cyan ']  ' DarkGray 'Speed Tweaks      ' White 'PC check + gaming tweaks (revert any time)' DarkGray
     Say-Parts '   [' DarkGray '4' Cyan ']  ' DarkGray 'Startup Apps      ' White 'choose what starts with Windows' DarkGray
     Say-Parts '   [' DarkGray '5' Cyan ']  ' DarkGray 'Remove Bloatware  ' White 'preinstalled apps you never use' DarkGray
-    Say-Parts '   [' DarkGray '6' Cyan ']  ' DarkGray 'Tips              ' White 'what to run, and when' DarkGray
+    Say-Parts '   [' DarkGray '6' Cyan ']  ' DarkGray 'Tips              ' White 'what to run and when, app update check' DarkGray
     Say-Parts '   [' DarkGray '0' Cyan ']  ' DarkGray 'Exit' White
     Say ''
     Say '   Press a number' DarkGray
