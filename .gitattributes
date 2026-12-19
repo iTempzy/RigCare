@@ -1,0 +1,4 @@
+# Keep the Windows line endings exactly as they are: a .bat file with
+# Unix line endings breaks, so these files are never converted.
+*.bat -text
+*.txt -text

@@ -1,0 +1,66 @@
+PC CLEANER  -  made by Temp
+===========================
+
+HOW TO USE
+1. Extract "PC Cleaner.bat" anywhere (your Desktop is fine).
+2. Double-click it and click "Yes" when Windows asks for admin rights.
+   If Windows shows a warning first, click "More info" > "Run anyway"
+   (or "Run"). It shows up because the file came from the internet.
+3. Press a number in the menu. Nothing changes until you say yes.
+
+WHAT IT DOES
+[1] PC Cleanup
+    Temp files, browser / Discord / Steam / launcher caches, crash dumps,
+    Windows Update leftovers and old driver installer files.
+    It shows you what it found and asks before deleting anything.
+    Fortnite auto-saved replays, the Recycle Bin and the deep Windows
+    Update cleanup are each asked about separately.
+
+[2] Shader Cleanup
+    Removes GPU shader cache files (NVIDIA, AMD, Intel) that no game has
+    used for 30+ days. Games you play keep theirs, so they load the same.
+
+[3] Speed Tweaks
+    First a PC check: RAM speed (is XMP / EXPO on?), single RAM stick,
+    monitor refresh rate (is your 144 Hz screen stuck at 60 Hz?), old
+    graphics driver, page file, almost-full C: drive.
+    Then gaming tweaks you tick one by one: High performance power plan,
+    Game Mode, Xbox background recording off, mouse acceleration off,
+    Sticky Keys popup off, Windows telemetry off, GPU scheduling (HAGS),
+    animations off (for slower PCs).
+    Before anything is applied it shows exactly what changes
+    (for example "Game Mode: off -> on"). The old settings are saved
+    first: if you don't notice a difference, open Speed Tweaks and
+    press R to revert everything.
+
+[4] Startup Apps
+    Turn apps on or off at Windows startup (the same switch as Task
+    Manager > Startup apps). Nothing is uninstalled. Drivers, Windows
+    Security and game anti-cheat are marked "keep on".
+
+[5] Remove Bloatware
+    Lists the preinstalled apps it finds (Candy Crush, News, Weather,
+    Solitaire, Clipchamp, Movies & TV...). Only the ones you tick are
+    removed, after you say yes. Press R there to restore them.
+    Never touches the Microsoft Store, Xbox apps (games need them),
+    Photos, Paint, Notepad, Calculator or Windows Security.
+
+[6] Tips
+    What to run, and when.
+
+WHEN
+- PC Cleanup: once a month.
+- Shader Cleanup: every 3 months, or after a big graphics driver update.
+- Speed Tweaks and Bloatware: once, and again after a big Windows update.
+The menu reminds you when it's time.
+
+BEFORE YOU CLEAN
+Close your browser, Discord, Steam and games (also from the tray next to
+the clock). Caches of open apps are skipped.
+
+IT NEVER TOUCHES
+Your files (Desktop, Documents, Downloads, Pictures, Videos), game saves,
+passwords, logins, browser history and bookmarks, Spotify songs.
+No "FPS boost" registry hacks: only tweaks that really do something.
+
+It's one plain text file: open it in Notepad to read every line it runs.
