@@ -1,13 +1,13 @@
-<# : PC Cleaner - made by Temp
+<# : RigCare - made by Temp
 @echo off
 setlocal
-set "PCC_SELF=%~f0"
-title PC Cleaner - made by Temp
+set "RIGCARE_SELF=%~f0"
+title RigCare - made by Temp
 fltmc >nul 2>&1 || (
     echo.
-    echo   PC Cleaner needs admin rights to clean Windows' own temp folders.
+    echo   RigCare needs admin rights to clean Windows' own temp folders.
     echo   Click "Yes" on the Windows prompt.
-    powershell -NoProfile -Command "try { Start-Process -FilePath $env:PCC_SELF -Verb RunAs -ErrorAction Stop } catch { exit 1 }" || (
+    powershell -NoProfile -Command "try { Start-Process -FilePath $env:RIGCARE_SELF -Verb RunAs -ErrorAction Stop } catch { exit 1 }" || (
         echo.
         echo   Nothing was done, because admin rights were not given.
         echo   Run it again and click "Yes" on the Windows prompt.
@@ -16,20 +16,25 @@ fltmc >nul 2>&1 || (
     )
     exit /b
 )
-powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([ScriptBlock]::Create([IO.File]::ReadAllText($env:PCC_SELF)))"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([ScriptBlock]::Create([IO.File]::ReadAllText($env:RIGCARE_SELF)))"
 exit /b
 #>
 
 # =============================================================================
-#  PC CLEANER  -  made by Temp
+#  RIGCARE  -  made by Temp
+#  Copyright (c) 2026 Temp. All rights reserved. See the LICENSE file.
 #
 #  The lines above only start this file as admin. Everything below is the
 #  PowerShell that does the work. Open the file in Notepad to read all of it.
 #
+#  [Q] Quick Boost     cleanup, old shaders and the recommended tweaks in one
+#                      go. Shows the list first and asks once.
 #  [1] PC Cleanup      temp files, browser and app caches, crash dumps,
 #                      Windows Update leftovers, old installer files.
 #                      Shows what it found and asks before deleting. Can
 #                      close open apps first (it asks, and warns you).
+#                      H runs Windows' own health scan (DISM, then
+#                      sfc /scannow) and then asks: restart now or later?
 #  [2] Shader Cleanup  GPU shader cache files your games stopped using: kept
 #                      if used in the last 30 days (90 days, by last change,
 #                      when Windows does not record when files are opened).
@@ -42,7 +47,17 @@ exit /b
 #                      Task Manager > Startup apps).
 #  [5] Bloatware       removes preinstalled apps you tick. "Restore" puts
 #                      them back.
-#  [6] Tips            what to run and when, and an app update check.
+#  [6] Game Check      what slows your PC down right now (it can close an app,
+#                      after asking), an internet check (ping) and a game
+#                      files check (Visual C++ and DirectX). Its F key
+#                      installs missing Visual C++ from Microsoft with winget,
+#                      after you say yes. DNS: flush it, or pick Automatic,
+#                      Cloudflare, Google or Quad9 (it tests which is fastest).
+#  [7] Tips            what to run and when, and an app update check.
+#
+#  Press ? (or F1) on a screen to see what each item does and its downside.
+#  Internet: once a day it asks GitHub for RigCare's newest version number.
+#  Nothing about you or your PC is sent.
 #
 #  Never touched: your own files, game saves, passwords, logins, browser
 #  history and bookmarks, Spotify songs. Caches of open apps are skipped
@@ -56,7 +71,7 @@ exit /b
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference    = 'SilentlyContinue'
 
-$script:Version = '1.2'
+$script:Version = '1.3'
 $script:IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 $script:Files = 0
@@ -70,13 +85,12 @@ $script:DHL = [string][char]0x2550
 $script:ARW = [string][char]0x2192
 
 $script:Font = @{
-    'P' = @('#### ', '#   #', '#### ', '#    ', '#    ')
-    'C' = @(' ####', '#    ', '#    ', '#    ', ' ####')
-    'L' = @('#    ', '#    ', '#    ', '#    ', '#####')
-    'E' = @('#####', '#    ', '#### ', '#    ', '#####')
-    'A' = @(' ### ', '#   #', '#####', '#   #', '#   #')
-    'N' = @('#   #', '##  #', '# # #', '#  ##', '#   #')
     'R' = @('#### ', '#   #', '#### ', '#  # ', '#   #')
+    'I' = @('#####', '  #  ', '  #  ', '  #  ', '#####')
+    'G' = @(' ####', '#    ', '#  ##', '#   #', ' ####')
+    'C' = @(' ####', '#    ', '#    ', '#    ', ' ####')
+    'A' = @(' ### ', '#   #', '#####', '#   #', '#   #')
+    'E' = @('#####', '#    ', '#### ', '#    ', '#####')
 }
 
 $script:GroupOrder = @(
@@ -104,8 +118,8 @@ function Show-Line([string]$Color = 'DarkGray') {
 function Show-Logo {
     Write-Host ''
     for ($r = 0; $r -lt 5; $r++) {
-        $a = (@('P', 'C') | ForEach-Object { $script:Font[$_][$r] }) -join ' '
-        $b = (@('C', 'L', 'E', 'A', 'N', 'E', 'R') | ForEach-Object { $script:Font[$_][$r] }) -join ' '
+        $a = (@('R', 'I', 'G') | ForEach-Object { $script:Font[$_][$r] }) -join ' '
+        $b = (@('C', 'A', 'R', 'E') | ForEach-Object { $script:Font[$_][$r] }) -join ' '
         Write-Host '  ' -NoNewline
         Write-Host ($a.Replace('#', $script:BLK)) -ForegroundColor Magenta -NoNewline
         Write-Host '   ' -NoNewline
@@ -128,9 +142,9 @@ function Show-Title([string]$Title) {
 # One-line logo, for the screens with long lists
 function Show-SmallLogo {
     Write-Host ''
-    Write-Host '  PC' -ForegroundColor Magenta -NoNewline
-    Write-Host ' CLEANER' -ForegroundColor Cyan -NoNewline
-    $left = '  PC CLEANER  v' + $script:Version
+    Write-Host '  RIG' -ForegroundColor Magenta -NoNewline
+    Write-Host 'CARE' -ForegroundColor Cyan -NoNewline
+    $left = '  RIGCARE  v' + $script:Version
     Write-Host ('  v' + $script:Version + (' ' * (55 - $left.Length - 12))) -ForegroundColor DarkGray -NoNewline
     Write-Host 'made by ' -ForegroundColor Gray -NoNewline
     Write-Host 'Temp' -ForegroundColor Magenta
@@ -164,10 +178,8 @@ function Show-Box([string]$Big, [string]$Small, [string]$Color = 'Green') {
 function Show-Keys {
     Write-Host '   ' -NoNewline
     for ($i = 0; $i -lt $args.Count; $i += 2) {
-        Write-Host '[' -ForegroundColor DarkGray -NoNewline
-        Write-Host $args[$i] -ForegroundColor Cyan -NoNewline
-        Write-Host '] ' -ForegroundColor DarkGray -NoNewline
-        Write-Host ($args[$i + 1] + '     ') -ForegroundColor White -NoNewline
+        Write-Host (' ' + $args[$i] + ' ') -ForegroundColor Black -BackgroundColor DarkCyan -NoNewline
+        Write-Host (' ' + $args[$i + 1] + '   ') -ForegroundColor White -NoNewline
     }
     Write-Host ''
 }
@@ -189,12 +201,27 @@ function Clear-ProgressLine {
 
 function Read-Key {
     try { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } } catch {}
-    $k = [Console]::ReadKey($true)
+    return (Convert-Key ([Console]::ReadKey($true)))
+}
+
+# Turns a key press into the short name the menus use
+function Convert-Key([ConsoleKeyInfo]$k) {
     if ($k.Key -eq [ConsoleKey]::Escape) { return 'esc' }
     if ($k.Key -eq [ConsoleKey]::Enter) { return 'enter' }
     if ($k.Key -eq [ConsoleKey]::LeftArrow -or $k.Key -eq [ConsoleKey]::PageUp) { return 'left' }
     if ($k.Key -eq [ConsoleKey]::RightArrow -or $k.Key -eq [ConsoleKey]::PageDown) { return 'right' }
-    return ([string]$k.KeyChar).ToLower()
+    if ($k.Key -eq [ConsoleKey]::F1) { return '?' }
+    $ch = [string]$k.KeyChar
+    if ($ch -eq '?') { return '?' }
+    if ($ch -match '^[0-9]$') { return $ch }
+    # Number keys also count by the key itself, so they work without Shift on
+    # AZERTY keyboards (where the top row types & e " ' ( first)
+    $code = [int]$k.Key
+    if ($code -ge 48 -and $code -le 57) { return [string]($code - 48) }     # 0-9 above the letters
+    if ($code -ge 96 -and $code -le 105) { return [string]($code - 96) }    # 0-9 on the number pad
+    # Letter keys on non-Latin keyboards (Russian, Greek...): go by the key
+    if ([int][char]$k.KeyChar -gt 127 -and $code -ge 65 -and $code -le 90) { return ([string][char]$code).ToLower() }
+    return $ch.ToLower()
 }
 
 function Read-Choice([string[]]$Keys) {
@@ -214,10 +241,32 @@ function Ask-YesNo([string]$Question) {
     return $false
 }
 
-function Wait-Back {
+function Wait-Back([string]$Text = 'Press any key to go back to the menu') {
     Write-Host ''
-    Write-Host '   Press any key to go back to the menu' -ForegroundColor DarkGray
+    Write-Host ('   ' + $Text) -ForegroundColor DarkGray
     [void](Read-Key)
+}
+
+# After a job: what to expect from it, honestly (no "+50% FPS" promises)
+function Show-Meaning([string[]]$Lines) {
+    $Lines = @($Lines | Where-Object { $_ })
+    if ($Lines.Count -eq 0) { return }
+    Say ''
+    Say '   WHAT THIS MEANS FOR YOU' Cyan
+    foreach ($l in $Lines) { Say ('   ' + $l) }
+}
+
+# A "?" page: each item with what it does, what you notice, and the downside.
+# $Items is a list of string lists: the first string is the title.
+function Show-Help([string]$Title, [string[]]$Intro, $Items) {
+    Show-Screen ('HELP: ' + $Title) $true
+    foreach ($l in @($Intro)) { Say ('   ' + $l) }
+    if (@($Intro).Count -gt 0) { Say '' }
+    foreach ($it in $Items) {
+        Say ('   ' + $it[0]) Cyan
+        for ($i = 1; $i -lt $it.Count; $i++) { Say ('      ' + $it[$i]) }
+    }
+    Wait-Back 'Press any key to go back'
 }
 
 # ----------------------------------------------------------------- helpers --
@@ -278,8 +327,27 @@ function Get-TargetUser {
 }
 
 # Remembers when each cleanup last ran, for the reminders in the menu.
+# Where RigCare keeps its data. Before v1.3 it was called PC Cleaner: that folder
+# is renamed once (nothing deleted), so the saved settings and undo backups come
+# along. Directory.Move renames in one step: it moves everything or changes
+# nothing (Move-Item can leave an empty new folder behind when it fails).
+# If it cannot be renamed (a file in it is open), the old folder is used.
+function Get-DataFolder([string]$Local) {
+    $new = Join-Path $Local 'RigCare by Temp'
+    $old = Join-Path $Local 'PC Cleaner by Temp'
+    if (-not (Test-Path -LiteralPath $old)) { return $new }
+    if (@(Get-ChildItem -LiteralPath $new -Force -ErrorAction SilentlyContinue).Count -gt 0) { return $new }
+    try {
+        # an empty new folder is in the way: Directory.Delete without -Recurse refuses one with files in it
+        if (Test-Path -LiteralPath $new) { [IO.Directory]::Delete($new) }
+        [IO.Directory]::Move($old, $new)
+        return $new
+    } catch { return $old }
+}
+
 function Get-State {
-    $s = [ordered]@{ LastPc = ''; LastShader = ''; LastDeep = ''; LastTweaks = ''; TotalFreed = 0.0 }
+    $s = [ordered]@{ LastPc = ''; LastShader = ''; LastDeep = ''; LastTweaks = ''; TotalFreed = 0.0
+                     LastUpdateCheck = ''; LatestVersion = ''; LastHealth = ''; DnsBackup = '' }
     try {
         $j = [IO.File]::ReadAllText($script:StateFile) | ConvertFrom-Json
         foreach ($k in @($s.Keys)) {
@@ -386,7 +454,7 @@ function Get-CleanupTargets {
     # Claude Code (AI assistants); it is skipped so a running session never breaks.
     $list += New-Target 'Temporary files' 'Temp files (your account)' @($script:U.Temp) -MinAge 24 -Exclude @('claude')
     $list += New-Target 'Temporary files' 'Temp files (Windows)' @("$W\Temp") -MinAge 24 -Admin
-    $list += New-Target 'Temporary files' 'Installer temp files' @("$L\SquirrelTemp")
+    $list += New-Target 'Temporary files' 'Installer temp files' @("$L\SquirrelTemp") -MinAge 24
     $list += New-Target 'Windows Update leftovers' 'Windows Update downloads' @("$W\SoftwareDistribution\Download") -MinAge 24 -Admin
     $list += New-Target 'Windows Update leftovers' 'Delivery Optimization cache' -Special 'do' -Admin
     $list += New-Target 'Crash dumps and error reports' 'Crash dumps and error reports' @(
@@ -438,8 +506,8 @@ function Get-CleanupTargets {
     $list += New-Target 'App caches' 'VS Code cache' @("$R\Code\Cache", "$R\Code\CachedData", "$R\Code\Code Cache", "$R\Code\GPUCache", "$R\Code\CachedExtensionVSIXs", "$R\Code\logs") -Procs @('Code') -App 'VS Code'
 
     # Installers that already finished
-    $list += New-Target 'Leftover installers' 'LM Studio update files' @("$L\lm-studio-updater\pending", "$L\lm-studio-updater\installer.exe") -Procs @('LM Studio') -App 'LM Studio'
-    $list += New-Target 'Leftover installers' 'CurseForge update files' @("$L\curseforge-updater\pending", "$L\curseforge-updater\installer.exe") -Procs @('CurseForge') -App 'CurseForge'
+    $list += New-Target 'Leftover installers' 'LM Studio update files' @("$L\lm-studio-updater\pending", "$L\lm-studio-updater\installer.exe") -MinAge 24 -Procs @('LM Studio') -App 'LM Studio'
+    $list += New-Target 'Leftover installers' 'CurseForge update files' @("$L\curseforge-updater\pending", "$L\curseforge-updater\installer.exe") -MinAge 24 -Procs @('CurseForge') -App 'CurseForge'
     # Driver packages unpacked in the last 24 hours are kept: the install may not be finished
     $list += New-Target 'Leftover installers' 'AMD driver installer files' @("$env:SystemDrive\AMD") -MinAge 24 -Admin
     $list += New-Target 'Leftover installers' 'NVIDIA driver installer files' @("$env:SystemDrive\NVIDIA") -MinAge 24 -Admin
@@ -452,7 +520,7 @@ function Get-CleanupTargets {
 # Never closed by this tool, whatever a cleanup target lists: Windows itself,
 # consoles (this window runs in one) and game anti-cheat.
 $script:NeverClose = @('explorer', 'dwm', 'csrss', 'winlogon', 'lsass', 'services', 'svchost', 'sihost', 'ctfmon',
-                       'powershell', 'pwsh', 'cmd', 'conhost', 'WindowsTerminal', 'OpenConsole',
+                       'powershell', 'pwsh', 'cmd', 'conhost', 'WindowsTerminal', 'OpenConsole', 'msedgewebview2',
                        'vgc', 'vgtray', 'EasyAntiCheat', 'EasyAntiCheat_EOS', 'BEService', 'FACEIT', 'faceitservice')
 
 # The processes of a cleanup target that run on THIS desktop (the signed-in person's session)
@@ -495,7 +563,7 @@ function Close-OpenApps($Open) {
     $apps = @($todo | Where-Object { -not $_.Game } | ForEach-Object { $_.App } | Select-Object -Unique)
     $games = @($todo | Where-Object { $_.Game } | ForEach-Object { $_.App } | Select-Object -Unique)
     if ($kept.Count -gt 0) {
-        Say ('   Staying open: ' + (($kept | Select-Object -Unique) -join ', ') + ' (this PC Cleaner window runs inside it).') DarkGray
+        Say ('   Staying open: ' + (($kept | Select-Object -Unique) -join ', ') + ' (this RigCare window runs inside it).') DarkGray
         Say ''
     }
     if ($apps.Count + $games.Count -eq 0) {
@@ -644,6 +712,43 @@ function Show-Groups($Items, [string]$Prop) {
 
 # ------------------------------------------------------------- [1] cleanup --
 
+function Show-CleanupHelp {
+    Show-Help 'PC CLEANUP' @('Each kind of file it cleans, and what happens after.') @(
+        @('Temporary files', 'Files Windows and apps leave behind while they install or work.',
+          'Files from the last 24 hours are kept, in case an app still needs them.',
+          'Downside: none. Apps make new ones when they need them.'),
+        @('Windows Update leftovers', 'Update files Windows already installed, and its copies for sharing',
+          'updates with other PCs. Downside: none, Windows gets what it needs again.'),
+        @('Crash dumps and error reports', 'Reports Windows saved after an app or Windows crashed.',
+          'Downside: those old reports can no longer be sent to Microsoft.'),
+        @('Browser and Discord caches', 'Copies of pictures, videos and website code, kept to load faster.',
+          'Logins, passwords, history, bookmarks, tabs and messages all stay.',
+          'Downside: sites and chats load a little slower the first time.'),
+        @('Game, launcher and app caches', 'Web pages, logs and update downloads of Steam, Epic, Roblox and',
+          'other launchers. Your games, saves, clips and logins stay.'),
+        @('Leftover installers', 'Installer files of updates that already finished. Files from the last',
+          '24 hours are kept. Downside: to reinstall that version, download it again.'),
+        @('Asked one by one', 'Fortnite auto-saved replays, the Recycle Bin (its files cannot come',
+          'back after) and the deep Windows Update cleanup (5-15 minutes).'),
+        @('Open apps', 'An open app is using its cache, so it is skipped. Press C to close',
+          'apps first: it warns you about unsaved work and asks before closing.'))
+}
+
+# Honest notes for after a cleanup
+function Get-CleanMeaning([double]$Freed) {
+    $l = @()
+    if ($Freed -gt 0) { $l += 'More free space: Windows needs room for updates and its page file.' }
+    $l += 'Cleaning does not raise FPS by itself. Browsers and apps can open a little'
+    $l += 'slower the first time, while they rebuild their caches.'
+    try {
+        $d = New-Object IO.DriveInfo $env:SystemDrive
+        if ($d.TotalSize -gt 0 -and ([double]$d.TotalFreeSpace / [double]$d.TotalSize) -lt 0.15) {
+            $l += ('{0} is still almost full: move big games or videos to another drive.' -f $env:SystemDrive)
+        }
+    } catch {}
+    return $l
+}
+
 # Measures each target (or notes that its app is open), with a progress bar
 function Measure-Targets($List, [string]$Verb = 'Scanning') {
     $i = 0
@@ -710,18 +815,22 @@ function Invoke-PcCleanup {
             Say '   or Y to clean everything else.' Yellow
         }
         Say ''
-        $keys = @('r', 'n', 'esc')
-        if ($openApps.Count -gt 0) { $keys += 'c' }
+        Say-Parts '   Windows crashing or acting strange? ' DarkGray 'H' Cyan ' runs Windows'' own health scan (SFC + DISM).' DarkGray
+        Say ''
+        $keys = @('r', 'h', 'n', 'esc', '?')
+        $opts = @()
         if ($total -le 0 -and -not $hasFort -and $rbBytes -le 0 -and -not $deepDue) {
             if ($openApps.Count -eq 0) { Say '   Already clean. Nothing to delete right now.' Green; Say '' }
-            if ($openApps.Count -gt 0) { Show-Keys 'C' 'Close open apps' 'R' 'Scan again' 'N' 'Back' }
-            else { Show-Keys 'R' 'Scan again' 'N' 'Back' }
         } else {
             $keys += 'y'
-            if ($openApps.Count -gt 0) { Show-Keys 'Y' 'Clean now' 'C' 'Close open apps' 'R' 'Scan again' 'N' 'Back' }
-            else { Show-Keys 'Y' 'Clean now' 'R' 'Scan again' 'N' 'Back' }
+            $opts += 'Y', 'Clean now'
         }
+        if ($openApps.Count -gt 0) { $keys += 'c'; $opts += 'C', 'Close open apps' }
+        $opts += 'H', 'Health scan', 'R', 'Scan again', '?', 'What gets cleaned?', 'N', 'Back'
+        Show-Keys @opts
         $k = Read-Choice $keys
+        if ($k -eq '?') { Show-CleanupHelp; continue }
+        if ($k -eq 'h') { Invoke-HealthScan; continue }
         if ($k -eq 'r') { $targets = $null; continue }
         if ($k -eq 'c') {
             $closed = @(Close-OpenApps @($targets | Where-Object { $_.Open }))
@@ -794,6 +903,7 @@ function Invoke-PcCleanup {
         Say '   10-30 GB. Remove it in Settings > System > Storage > Temporary files >' Yellow
         Say '   "Previous Windows installation(s)".' Yellow
     }
+    Show-Meaning (Get-CleanMeaning $freed)
     Say ''
     Say-Parts '   Next PC Cleanup: ' White ('around ' + (Get-DateText ((Get-Date).AddDays(30)))) Cyan '   (once a month is perfect)' DarkGray
 
@@ -834,6 +944,64 @@ function Get-ShaderFolders {
     }
 }
 
+# Finds the shader files games stopped using. Kept: every file used in the
+# last 30 days (90, by last change, when Windows does not record file use).
+function Get-OldShaders {
+    $track = Test-AccessTracking
+    $days = if ($track) { 30 } else { 90 }
+    $scan = [pscustomobject]@{ Track = $track; Days = $days; Cut = (Get-Date).AddDays(-$days)
+                               Old = (New-Object System.Collections.Generic.List[IO.FileInfo])
+                               OldBytes = 0.0; KeepFiles = 0; KeepBytes = 0.0; Rows = @(); Folders = 0 }
+    $folders = @(Get-ShaderFolders)
+    $scan.Folders = $folders.Count
+    $i = 0
+    foreach ($f in $folders) {
+        $i++
+        Show-Progress $i $folders.Count ('Scanning: ' + $f.Name)
+        $files = Get-FilesSafe (Get-Item -LiteralPath $f.Path -Force)
+        $fb = 0.0
+        foreach ($x in $files) {
+            $fb += $x.Length
+            $used = $x.LastWriteTime
+            if ($track -and $x.LastAccessTime -gt $used) { $used = $x.LastAccessTime }
+            if ($used -lt $scan.Cut) { $scan.Old.Add($x); $scan.OldBytes += $x.Length }
+            else { $scan.KeepFiles++; $scan.KeepBytes += $x.Length }
+        }
+        $scan.Rows += [pscustomobject]@{ Name = $f.Name; Files = @($files).Count; Bytes = $fb }
+    }
+    return $scan
+}
+
+# Deletes the files Get-OldShaders found. Each file is checked again first:
+# if a game used it in the meantime, it stays. Files in use are skipped.
+function Remove-OldShaders($Scan) {
+    $res = [pscustomobject]@{ Files = 0; Bytes = 0.0; Busy = 0 }
+    $total = $Scan.Old.Count
+    $i = 0
+    foreach ($x in $Scan.Old) {
+        $i++
+        if ($i % 20 -eq 0 -or $i -eq $total) { Show-Progress $i $total 'Removing old shader files' }
+        try {
+            $x.Refresh()
+            if (-not $x.Exists) { continue }
+            $used = $x.LastWriteTime
+            if ($Scan.Track -and $x.LastAccessTime -gt $used) { $used = $x.LastAccessTime }
+            if ($used -ge $Scan.Cut) { continue }
+            $len = [double]$x.Length
+            if ($x.Attributes -band [IO.FileAttributes]::ReadOnly) { $x.Attributes = [IO.FileAttributes]::Normal }
+            $x.Delete()
+            $res.Files++; $res.Bytes += $len
+        } catch { $res.Busy++ }
+    }
+    return $res
+}
+
+function Get-ShaderMeaning {
+    @('Games you played lately keep their shaders, so they load the same.',
+      'A game you have not played for a while can stutter a little in its first',
+      'minutes while it builds them again. It does not raise FPS by itself.')
+}
+
 function Invoke-ShaderCleanup {
     $track = Test-AccessTracking
     $days = if ($track) { 30 } else { 90 }
@@ -849,41 +1017,22 @@ function Invoke-ShaderCleanup {
     }
     Say ''
 
-    $folders = @(Get-ShaderFolders)
-    if ($folders.Count -eq 0) {
+    if (@(Get-ShaderFolders).Count -eq 0) {
         Say '   No GPU shader caches found on this PC.' Yellow
         Wait-Back
         return
     }
-
-    $cut = (Get-Date).AddDays(-$days)
-    $old = New-Object System.Collections.Generic.List[IO.FileInfo]
-    $oldB = 0.0; $keepN = 0; $keepB = 0.0
-    $rows = @()
-    $i = 0
-    foreach ($f in $folders) {
-        $i++
-        Show-Progress $i $folders.Count ('Scanning: ' + $f.Name)
-        $files = Get-FilesSafe (Get-Item -LiteralPath $f.Path -Force)
-        $fb = 0.0
-        foreach ($x in $files) {
-            $fb += $x.Length
-            $used = $x.LastWriteTime
-            if ($track -and $x.LastAccessTime -gt $used) { $used = $x.LastAccessTime }
-            if ($used -lt $cut) { $old.Add($x); $oldB += $x.Length } else { $keepN++; $keepB += $x.Length }
-        }
-        $rows += [pscustomobject]@{ Name = $f.Name; Files = $files.Count; Bytes = $fb }
-    }
+    $scan = Get-OldShaders
     Clear-ProgressLine
 
     Say '   Found on this PC' White
-    foreach ($r in $rows) { Show-Row $r.Name ('{0,6} files {1}' -f $r.Files, (Format-Col $r.Bytes)) }
+    foreach ($r in $scan.Rows) { Show-Row $r.Name ('{0,6} files {1}' -f $r.Files, (Format-Col $r.Bytes)) }
     Show-Line
-    Show-Row ('Keep: used in the last {0} days' -f $days) ('{0,6} files {1}' -f $keepN, (Format-Col $keepB)) Green
-    Show-Row ('Remove: not used for {0}+ days' -f $days) ('{0,6} files {1}' -f $old.Count, (Format-Col $oldB)) Yellow
+    Show-Row ('Keep: used in the last {0} days' -f $days) ('{0,6} files {1}' -f $scan.KeepFiles, (Format-Col $scan.KeepBytes)) Green
+    Show-Row ('Remove: not used for {0}+ days' -f $days) ('{0,6} files {1}' -f $scan.Old.Count, (Format-Col $scan.OldBytes)) Yellow
 
     $state = Get-State
-    if ($old.Count -eq 0) {
+    if ($scan.Old.Count -eq 0) {
         Say ''
         Say '   Nothing to remove: your games used all of these recently.' Green
         $state.LastShader = (Get-Date).ToString('s')
@@ -898,34 +1047,20 @@ function Invoke-ShaderCleanup {
     if ((Read-Choice @('y', 'n', 'esc')) -ne 'y') { return }
 
     Show-Screen 'SHADER CLEANUP'
-    $n = 0; $b = 0.0; $busy = 0; $i = 0
-    foreach ($x in $old) {
-        $i++
-        if ($i % 20 -eq 0 -or $i -eq $old.Count) { Show-Progress $i $old.Count 'Removing old shader files' }
-        try {
-            $x.Refresh()
-            if (-not $x.Exists) { continue }
-            $used = $x.LastWriteTime
-            if ($track -and $x.LastAccessTime -gt $used) { $used = $x.LastAccessTime }
-            if ($used -ge $cut) { continue }    # a game used it in the meantime: keep
-            $len = [double]$x.Length
-            if ($x.Attributes -band [IO.FileAttributes]::ReadOnly) { $x.Attributes = [IO.FileAttributes]::Normal }
-            $x.Delete()
-            $n++; $b += $len
-        } catch { $busy++ }
-    }
+    $res = Remove-OldShaders $scan
     Clear-ProgressLine
 
     Show-Screen 'SHADER CLEANUP DONE'
-    Show-Row 'Old shader files removed' ('{0,6} files {1}' -f $n, (Format-Col $b)) Green
-    Show-Row 'Kept, used by your games' ('{0,6} files {1}' -f $keepN, (Format-Col $keepB)) White
-    if ($busy -gt 0) { Show-Row 'In use right now, kept' ('{0,6} files' -f $busy) DarkYellow }
-    Show-Box ('FREED ' + (Format-Size $b)) ('{0} now has {1} free' -f $env:SystemDrive, (Format-Size (Get-FreeBytes)))
+    Show-Row 'Old shader files removed' ('{0,6} files {1}' -f $res.Files, (Format-Col $res.Bytes)) Green
+    Show-Row 'Kept, used by your games' ('{0,6} files {1}' -f $scan.KeepFiles, (Format-Col $scan.KeepBytes)) White
+    if ($res.Busy -gt 0) { Show-Row 'In use right now, kept' ('{0,6} files' -f $res.Busy) DarkYellow }
+    Show-Box ('FREED ' + (Format-Size $res.Bytes)) ('{0} now has {1} free' -f $env:SystemDrive, (Format-Size (Get-FreeBytes)))
+    Show-Meaning (Get-ShaderMeaning)
     Say ''
     Say-Parts '   Next Shader Cleanup: ' White ('around ' + (Get-DateText ((Get-Date).AddDays(90)))) Cyan '   (or after a big GPU driver update)' DarkGray
 
     $state.LastShader = (Get-Date).ToString('s')
-    $state.TotalFreed = [double]$state.TotalFreed + $b
+    $state.TotalFreed = [double]$state.TotalFreed + $res.Bytes
     Save-State $state
     Wait-Back
 }
@@ -1025,6 +1160,13 @@ function Get-PcInfo {
 
 function Get-ShortGpu([string]$Name) { ($Name -replace '\(R\)|\(TM\)', '' -replace '\s{2,}', ' ').Trim() }
 
+function Test-PagefileOff {
+    try {
+        $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop
+        return (-not $cs.AutomaticManagedPagefile -and @(Get-CimInstance Win32_PageFileUsage).Count -eq 0)
+    } catch { return $false }
+}
+
 function New-Check([string]$Kind, [string]$Text, [string]$Hint = '') {
     [pscustomobject]@{ Kind = $Kind; Text = $Text; Hint = $Hint }
 }
@@ -1072,14 +1214,10 @@ function Get-PcChecks($Pc) {
             $c += New-Check 'warn' ('{0} driver is from {1}, over 6 months old.' -f $short, (Get-DateText $d)) $how
         } else { $c += New-Check 'ok' ('{0} driver: {1}' -f $short, (Get-DateText $d)) }
     }
-    $script:PagefileOff = $false
-    try {
-        $cs = Get-CimInstance Win32_ComputerSystem
-        if (-not $cs.AutomaticManagedPagefile -and @(Get-CimInstance Win32_PageFileUsage).Count -eq 0) {
-            $script:PagefileOff = $true
-            $c += New-Check 'warn' 'The page file is off, so games can crash when RAM fills up.' 'The "Page file back on" tweak below fixes it.'
-        }
-    } catch {}
+    $script:PagefileOff = Test-PagefileOff
+    if ($script:PagefileOff) {
+        $c += New-Check 'warn' 'The page file is off, so games can crash when RAM fills up.' 'The "Page file back on" tweak below fixes it.'
+    }
     $sys = @(Get-Drives | Where-Object { $_.DeviceID -eq $env:SystemDrive })[0]
     if ($sys -and ([double]$sys.FreeSpace / [double]$sys.Size) -lt 0.15) {
         $c += New-Check 'warn' ('{0} is almost full ({1} free).' -f $env:SystemDrive, (Format-Size ([double]$sys.FreeSpace))) 'Run PC Cleanup, and keep big games on another drive.'
@@ -1202,6 +1340,72 @@ function Get-TweakChange([string]$Id) {
         'pagefile' { return ('Page file: off' + $a + 'managed by Windows') }
     }
     return ''
+}
+
+# What each tweak does, what you notice, and the downside (the "?" page)
+$script:TweakHelp = @{
+    power      = @('Does: switches to the High performance power plan, so the CPU stays at',
+                   'higher speeds instead of slowing down to save power.',
+                   'You notice: steadier FPS in some CPU-heavy games. On many modern PCs,',
+                   'no difference at all.',
+                   'Downside: more heat, fan noise and power use when the PC is idle.')
+    gamemode   = @('Does: turns on Windows Game Mode. While a game runs, Windows gives it',
+                   'priority and holds back updates and background work.',
+                   'You notice: fewer random stutters from Windows working in the background.',
+                   'Downside: none. It is already on for most PCs.')
+    recording  = @('Does: turns off Xbox Game Bar captures, including the background',
+                   'recording that keeps the last minutes of your game.',
+                   'You notice: a few more FPS, mostly on weaker PCs.',
+                   'Downside: Game Bar cannot record clips until you undo it. NVIDIA, AMD',
+                   'and Medal clipping still work.')
+    mouse      = @('Does: turns off "Enhance pointer precision", which moves the pointer',
+                   'farther when you move the mouse faster.',
+                   'You notice: aim feels the same every time: the same hand move always',
+                   'moves the same distance.',
+                   'Downside: the pointer can feel slower on the desktop at first.')
+    sticky     = @('Does: turns off the shortcuts that open Sticky Keys, Filter Keys and',
+                   'Toggle Keys (Shift 5 times, holding Shift, holding Num Lock).',
+                   'You notice: no popup in the middle of a game when you spam Shift.',
+                   'Downside: none for most people. The features still work from',
+                   'Settings > Accessibility > Keyboard.')
+    telemetry  = @('Does: stops the "Connected User Experiences and Telemetry" service,',
+                   'which sends usage data to Microsoft.',
+                   'You notice: a bit less background activity. It does not add FPS.',
+                   'Downside: Feedback Hub and Windows Insider builds may not work until',
+                   'you undo it.')
+    hags       = @('Does: turns on Hardware-accelerated GPU scheduling: the graphics card',
+                   'manages its own work instead of Windows doing it.',
+                   'You notice: RTX 40 and 50 need it for DLSS Frame Generation. Other',
+                   'cards: little difference, sometimes a bit less lag.',
+                   'Downside: needs a restart. If a game or recording app acts up after,',
+                   'undo it.')
+    windowed   = @('Does: turns on "Optimizations for windowed games" (Windows 11), so',
+                   'windowed and borderless games use the fast full-screen path.',
+                   'You notice: less input lag in windowed and borderless games.',
+                   'Downside: none for most games. Other DirectX settings are kept.')
+    animations = @('Does: turns off transparency and window and taskbar animations.',
+                   'You notice: Windows feels quicker on slower PCs.',
+                   'Downside: Windows looks plainer. Needs a restart to fully apply.')
+    pagefile   = @('Does: turns the page file back on, sized by Windows. It is extra memory',
+                   'on your drive that Windows uses when RAM is full.',
+                   'You notice: games stop crashing or closing when RAM fills up.',
+                   'Downside: uses some drive space. Needs a restart.')
+}
+
+function Show-TweakHelp($Tweaks) {
+    $items = @(foreach ($t in $Tweaks) { , (@($t.Name) + @($script:TweakHelp[$t.Id])) })
+    Show-Help 'SPEED TWEAKS' @('Each tweak on this PC. Speed Tweaks > R puts back every setting it changed.') $items
+}
+
+# Honest notes for after tweaks are applied
+function Get-TweakMeaning($Done) {
+    $l = @()
+    foreach ($t in @($Done)) { $l += ('- ' + $t.Name + ': ' + $t.Why) }
+    if ($l.Count -gt 0) {
+        $l += 'Each tweak is a small gain. The big wins are in the PC check: RAM speed'
+        $l += '(XMP / EXPO), the right refresh rate and an up-to-date graphics driver.'
+    }
+    return $l
 }
 
 function New-Tweak([string]$Id, [string]$Name, [string]$Why, [string]$DoneText, [bool]$Default, [bool]$Restart) {
@@ -1466,9 +1670,10 @@ function Invoke-SpeedTweaks {
         if ($script:Backup.Count -gt 0) { $opts += 'R', 'Revert all tweaks' }
         $opts += 'N', 'Back'
         Show-Keys @opts
-        Show-Keys 'G' 'GPU guide for your card' 'D' 'Save a PC report to the Desktop'
+        Show-Keys 'G' 'GPU guide for your card' 'D' 'Save a PC report to the Desktop' '?' 'What each tweak does'
         $k = Read-Key
         if ($k -eq 'n' -or $k -eq 'esc') { return }
+        if ($k -eq '?') { Show-TweakHelp $tweaks; continue }
         if ($k -eq 'g') { Show-GpuGuide $pc; continue }
         if ($k -eq 'd') {
             $path = Save-Report $pc $checks
@@ -1532,38 +1737,36 @@ function New-RestorePoint {
     $before = & $last
     $w = @()
     try {
-        Checkpoint-Computer -Description 'PC Cleaner before tweaks' -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop -WarningAction SilentlyContinue -WarningVariable w
+        Checkpoint-Computer -Description 'RigCare before tweaks' -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop -WarningAction SilentlyContinue -WarningVariable w
     } catch { return 'off' }
     if ((& $last) -gt $before) { return 'ok' }
     if (@($w).Count -gt 0) { return 'recent' }
     return 'off'
 }
 
-function Invoke-ApplyTweaks($Todo) {
-    Show-Screen 'SPEED TWEAKS' $true
-    Say '   Extra safety: a System Restore point lets Windows undo these changes too,'
-    Say '   even if something else goes wrong later. It takes up to a minute.'
-    if (Ask-YesNo 'Make a System Restore point first?') {
-        Say '   Making the restore point...' DarkGray
-        switch (New-RestorePoint) {
-            'ok' { Say-Parts '   OK  ' Green 'Restore point made: "PC Cleaner before tweaks"' White }
-            'recent' { Say '   Windows made a restore point in the last 24 hours, so it did not make another' Yellow
-                       Say '   (it allows one a day). Revert in Speed Tweaks still works.' Yellow }
-            default { Say '   No restore point: System Restore is off on this PC. Revert in Speed Tweaks' Yellow
-                      Say '   still works, it does not need one.' Yellow }
-        }
+function Invoke-RestorePoint {
+    Say '   Making a System Restore point (up to a minute)...' DarkGray
+    switch (New-RestorePoint) {
+        'ok' { Say-Parts '   OK  ' Green 'Restore point made: "RigCare before tweaks"' White }
+        'recent' { Say '   Windows made a restore point in the last 24 hours, so it did not make another' Yellow
+                   Say '   (it allows one a day). Revert in Speed Tweaks still works.' Yellow }
+        default { Say '   No restore point: System Restore is off on this PC, or Windows could not make' Yellow
+                  Say '   one right now. Revert in Speed Tweaks still works without it.' Yellow }
     }
-    Say ''
-    Say '   Applying...' White
-    Say ''
+}
+
+# Applies each tweak, then reads it back to check it really changed. The old
+# values are saved before anything changes, so Revert can put them back.
+function Invoke-TweakList($Todo) {
     Read-Backup
-    $restart = $false; $good = 0
+    $res = [pscustomobject]@{ Good = 0; Restart = $false; Done = @() }
     foreach ($t in $Todo) {
         $change = Get-TweakChange $t.Id
         try { Invoke-Tweak $t } catch {}
         if (Test-Tweak $t.Id) {
-            $good++
-            if ($t.Restart) { $restart = $true }
+            $res.Good++
+            $res.Done += $t
+            if ($t.Restart) { $res.Restart = $true }
             Say-Parts '   OK  ' Green $t.Name White
             Say ('       ' + $change) DarkGray
         } else {
@@ -1573,11 +1776,26 @@ function Invoke-ApplyTweaks($Todo) {
         }
         Write-Backup
     }
-    Show-Box ('{0} TWEAKS APPLIED' -f $good) 'Revert any time: Speed Tweaks > R' Cyan
-    if ($restart) { Say ''; Say '   Restart your PC to finish.' Yellow }
-    $s = Get-State
-    $s.LastTweaks = (Get-Date).ToString('s')
-    Save-State $s
+    if ($res.Good -gt 0) {
+        $s = Get-State
+        $s.LastTweaks = (Get-Date).ToString('s')
+        Save-State $s
+    }
+    return $res
+}
+
+function Invoke-ApplyTweaks($Todo) {
+    Show-Screen 'SPEED TWEAKS' $true
+    Say '   Extra safety: a System Restore point lets Windows undo these changes too,'
+    Say '   even if something else goes wrong later. It takes up to a minute.'
+    if (Ask-YesNo 'Make a System Restore point first?') { Invoke-RestorePoint }
+    Say ''
+    Say '   Applying...' White
+    Say ''
+    $res = Invoke-TweakList $Todo
+    Show-Box ('{0} TWEAKS APPLIED' -f $res.Good) 'Revert any time: Speed Tweaks > R' Cyan
+    if ($res.Restart) { Say ''; Say '   Restart your PC to finish.' Yellow }
+    Show-Meaning (Get-TweakMeaning $res.Done)
     Wait-Back
 }
 
@@ -1797,7 +2015,7 @@ function Save-Report($Pc, $Checks) {
         $cpu = @(Get-CimInstance Win32_Processor)[0]
         $days = [int][math]::Floor(((Get-Date) - $os.LastBootUpTime).TotalDays)
         $fast = if ((Get-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' 'HiberbootEnabled') -eq 1) { 'on' } else { 'off' }
-        $L.Add('PC Cleaner by Temp v' + $script:Version + ' - PC report, ' + (Get-Date).ToString('d MMM yyyy HH:mm', $inv))
+        $L.Add('RigCare by Temp v' + $script:Version + ' - PC report, ' + (Get-Date).ToString('d MMM yyyy HH:mm', $inv))
         $L.Add('Hardware and settings only: no names, accounts, passwords or files.')
         $L.Add('')
         $L.Add(('Windows    {0} {1} (build {2}.{3}), restarted {4} day(s) ago, Fast Startup {5}' -f ([string]$os.Caption -replace '^Microsoft\s+', ''), $cv.DisplayVersion, $cv.CurrentBuild, $cv.UBR, $days, $fast))
@@ -1829,7 +2047,7 @@ function Save-Report($Pc, $Checks) {
         }
         $L.Add(('Power plan {0}' -f (Get-ActivePlanName)))
         $applied = @(Get-AppliedNames)
-        $L.Add(('Tweaks     ' + $(if ($applied.Count -gt 0) { 'applied by PC Cleaner: ' + ($applied -join ', ') } else { 'none applied by PC Cleaner' })))
+        $L.Add(('Tweaks     ' + $(if ($applied.Count -gt 0) { 'applied by RigCare: ' + ($applied -join ', ') } else { 'none applied by RigCare' })))
         $L.Add('')
         $L.Add('PC check')
         foreach ($c in $Checks) {
@@ -1837,7 +2055,7 @@ function Save-Report($Pc, $Checks) {
             $L.Add('  ' + $mark + $c.Text)
             if ($c.Hint) { $L.Add('       ' + $c.Hint) }
         }
-        $path = Join-Path $script:U.Desktop 'PC-Cleaner-Report.txt'
+        $path = Join-Path $script:U.Desktop 'RigCare-Report.txt'
         [IO.File]::WriteAllText($path, (($L -join "`r`n") + "`r`n"))
         return $path
     } catch { return $null }
@@ -1978,7 +2196,25 @@ function Save-StartupChanges($Changed) {
     Say ''
     Say '   This takes effect the next time you start your PC.' Cyan
     Say '   Changed your mind? Switch them back here, or in Task Manager > Startup apps.' DarkGray
+    if ($off.Count -gt 0) {
+        Show-Meaning @('Windows starts faster and has more free RAM after the next restart.',
+                       'The apps you turned off do not open by themselves: open them when you need',
+                       'them. Until then they do not show messages or download updates.')
+    }
     Wait-Back
+}
+
+function Show-StartupHelp {
+    Show-Help 'STARTUP APPS' @('Turning an app off here only stops it from starting with Windows.',
+                               'It stays installed, and you can still open it yourself.') @(
+        @('Usually fine to turn off', 'Game launchers (Steam, Epic, EA, Ubisoft, Battle.net), Discord, Spotify,',
+          'Teams, Skype, and app updaters. You open them when you need them.'),
+        @('Better to keep on', 'Your antivirus, sound and graphics card apps (Realtek, NVIDIA, AMD),',
+          'game anti-cheat (Vanguard, FACEIT), the touchpad, mouse or keyboard app',
+          'you use, and your cloud backup. The list marks many of these "keep on".'),
+        @('What you notice', 'Windows starts faster and has more free RAM, after the next restart.',
+          'An app that is off does not show messages or update until you open it.'),
+        @('Undo', 'Switch it back ON here, or in Task Manager > Startup apps.'))
 }
 
 function Show-StartupApps {
@@ -2018,9 +2254,10 @@ function Show-StartupApps {
         Say '   Press a number or letter to switch an app ON or OFF.  * = not saved yet' DarkGray
         Say '   Store apps (like Spotify from the Store) are only in Task Manager > Startup apps.' DarkGray
         Say ''
-        if ($changed.Count -gt 0) { Show-Keys 'Enter' ('Save ' + $changed.Count + ' change(s)') 'Esc' 'Back' }
-        else { Show-Keys 'Esc' 'Back' }
+        if ($changed.Count -gt 0) { Show-Keys 'Enter' ('Save ' + $changed.Count + ' change(s)') '?' 'Which can I turn off?' 'Esc' 'Back' }
+        else { Show-Keys '?' 'Which can I turn off?' 'Esc' 'Back' }
         $k = Read-Key
+        if ($k -eq '?') { Show-StartupHelp; continue }
         if ($k -eq 'enter' -and $changed.Count -gt 0) { Save-StartupChanges $changed; return }
         if ($k -eq 'esc' -or $k -eq 'n') {
             if ($changed.Count -gt 0 -and (Ask-YesNo ('Save your {0} change(s) first?' -f $changed.Count))) { Save-StartupChanges $changed }
@@ -2102,6 +2339,19 @@ function Write-Removed($List) {
     } catch {}
 }
 
+function Show-BloatHelp {
+    Show-Help 'REMOVE BLOATWARE' @('It uninstalls apps that came with Windows or the PC, for your account.',
+                                   'Windows itself and the Microsoft Store are never removed.') @(
+        @('Ticked', 'Trial games, ads and old apps nobody needs, like Candy Crush, Tips,',
+          'Mixed Reality Portal, Skype or Teams (personal).'),
+        @('Not ticked', 'Apps some people do use, like Phone Link, Copilot, Outlook, Netflix',
+          'or Teams for work or school. Tick one only if you never open it.'),
+        @('What you notice', 'A cleaner Start menu and fewer apps updating in the background. It frees',
+          'a little space. It does not raise FPS.'),
+        @('Undo', 'Remove Bloatware > R puts them back. If Windows no longer has a copy, get',
+          'the app again for free from the Microsoft Store.'))
+}
+
 function Show-Bloatware {
     Show-Screen 'REMOVE BLOATWARE' $true
     Say '   Looking for preinstalled apps...' DarkGray
@@ -2151,10 +2401,11 @@ function Show-Bloatware {
         $opts = @()
         if ($sel.Count -gt 0) { $opts += 'Enter', ('Remove ' + $sel.Count + ' app(s)') }
         if ($removedNames.Count -gt 0) { $opts += 'R', 'Restore removed apps' }
-        $opts += 'Esc', 'Back'
+        $opts += '?', 'What is safe to remove?', 'Esc', 'Back'
         Show-Keys @opts
         $k = Read-Key
         if ($k -eq 'esc' -or $k -eq 'n') { return }
+        if ($k -eq '?') { Show-BloatHelp; continue }
         if ($k -eq 'enter' -and $sel.Count -gt 0) {
             Say ''
             Say ('   Will remove: ' + (($sel | ForEach-Object { $_.Name }) -join ', ')) White
@@ -2201,6 +2452,10 @@ function Remove-BloatApps($Sel) {
         else { Say-Parts '   !!  ' Red $a.Name White '   Windows would not remove it' DarkGray }
     }
     Show-Box ('{0} APPS REMOVED' -f $done) 'Changed your mind? Remove Bloatware > R' Cyan
+    if ($done -gt 0) {
+        Show-Meaning @('A cleaner Start menu and fewer apps updating in the background.',
+                       'It frees a little space. It does not raise FPS.')
+    }
     Wait-Back
 }
 
@@ -2297,16 +2552,1440 @@ function Restore-BloatApps($Removed) {
     Wait-Back
 }
 
-# ------------------------------------------------------------------ [6] tips --
+# ------------------------------------------------------------- [Q] quick boost --
+
+function Show-QuickHelp {
+    Show-Help 'QUICK BOOST' @('The safe basics in one go. It shows the list first and changes nothing',
+                              'until you press Y.') @(
+        @('1. Cleanup', 'The same as PC Cleanup: temp files, caches, crash dumps and leftovers.',
+          'Your files, game saves, passwords, logins and history are never touched.',
+          'Apps that are open are skipped (press C to close them first).'),
+        @('2. Old shader files', 'The same as Shader Cleanup: only shader files your games have not',
+          'used for 30 days or more (90 on some PCs). Recent ones stay.'),
+        @('3. Recommended tweaks', 'The tweaks Speed Tweaks ticks for this PC. The old settings are saved',
+          'first, and Speed Tweaks > R puts them all back. A System Restore point',
+          'is made first too, when Windows allows one.'),
+        @('Not in Quick Boost', 'The Recycle Bin, Fortnite replays, the deep Windows Update cleanup, the',
+          'telemetry and power plan tweaks, startup apps and bloatware. Those are',
+          'your choice, so they stay in their own menus.'))
+}
+
+function Get-QuickMeaning($Freed, $Tweaks) {
+    $l = @()
+    if ($Freed -gt 0) { $l += 'More free space, so Windows has room for updates and its page file.' }
+    if (@($Tweaks).Count -gt 0) { $l += 'The tweaks remove small slowdowns and make aim and input more steady.' }
+    $l += 'None of this raises FPS by a lot by itself. Browsers and games can load a'
+    $l += 'little slower the first time, while they rebuild their caches and shaders.'
+    $l += 'The big wins are in Speed Tweaks > PC check: RAM speed (XMP / EXPO), the'
+    $l += 'right refresh rate and an up-to-date graphics driver.'
+    if (@($Tweaks).Count -gt 0) { $l += 'Undo the tweaks any time: Speed Tweaks > R.' }
+    return $l
+}
+
+function Invoke-QuickBoost {
+    $targets = $null; $shaders = $null; $tweaks = @(); $script:CloseNote = ''
+    while ($true) {
+        Show-Screen 'QUICK BOOST' $true
+        Say '   The safe basics in one go: cleanup, old shader files and the recommended'
+        Say '   tweaks for this PC. It shows the list first. Nothing changes until you press Y.'
+        Say ''
+
+        if ($null -eq $targets) {
+            $targets = @(Get-CleanupTargets)
+            Measure-Targets $targets
+            $shaders = $null
+            if (@(Get-ShaderFolders).Count -gt 0) { $shaders = Get-OldShaders }
+            Clear-ProgressLine
+            $script:PagefileOff = Test-PagefileOff
+            # Telemetry and the power plan stay a choice in Speed Tweaks
+            $tweaks = @(Get-Tweaks (Get-PcInfo) | Where-Object { $_.Selected -and -not $_.Done -and $_.Id -ne 'telemetry' -and $_.Id -ne 'power' })
+        }
+
+        $main = @($targets | Where-Object { -not $_.Optional })
+        $clean = 0.0
+        foreach ($t in $main) { $clean += $t.Bytes }
+        $shBytes = 0.0; $shDays = 30
+        if ($shaders) { $shBytes = $shaders.OldBytes; $shDays = $shaders.Days }
+        $openApps = @($main | Where-Object { $_.Open } | ForEach-Object { $_.App } | Select-Object -Unique)
+
+        Say '   What it will do' White
+        $c = if ($clean -gt 0) { 'Green' } else { 'DarkGray' }
+        Show-Row '1. Clean temp files, caches and leftovers' (Format-Col $clean) $c 'Gray' 46
+        $c = if ($shBytes -gt 0) { 'Green' } else { 'DarkGray' }
+        Show-Row ('2. Old shader files (not used {0}+ days)' -f $shDays) (Format-Col $shBytes) $c 'Gray' 46
+        if ($tweaks.Count -gt 0) {
+            Show-Row '3. Recommended tweaks' ('{0,9}' -f ('{0} to do' -f $tweaks.Count)) Cyan 'Gray' 46
+            foreach ($t in $tweaks) {
+                Write-Host ('      {0,-34}' -f $t.Name) -ForegroundColor White -NoNewline
+                Write-Host $t.Why -ForegroundColor DarkGray
+            }
+            Say ''
+            Say '   The old settings are saved first (Speed Tweaks > R puts them back), and' DarkGray
+            Say '   a System Restore point is made first when Windows allows one.' DarkGray
+            if (@($tweaks | Where-Object { $_.Restart }).Count -gt 0) { Say '   Some of these tweaks need a restart to finish.' DarkGray }
+        } else {
+            Show-Row '3. Recommended tweaks' ('{0,9}' -f 'all done') DarkGray 'Gray' 46
+        }
+        if ($script:CloseNote) {
+            Say ''
+            Say ('   ' + $script:CloseNote) Green
+            $script:CloseNote = ''
+        }
+        if ($openApps.Count -gt 0) {
+            Say ''
+            Say ('   Open right now, so their caches are skipped: ' + ($openApps -join ', ')) Yellow
+            Say '   Press C to close them first (it asks before closing anything).' Yellow
+        }
+        Say ''
+        $keys = @('n', 'esc', '?')
+        $opts = @()
+        if ($clean -le 0 -and $shBytes -le 0 -and $tweaks.Count -eq 0) {
+            if ($openApps.Count -eq 0) { Say '   Nothing to do: this PC is already boosted.' Green; Say '' }
+        } else {
+            $keys += 'y'
+            $opts += 'Y', 'Boost now'
+        }
+        if ($openApps.Count -gt 0) { $keys += 'c'; $opts += 'C', 'Close open apps' }
+        $opts += '?', 'What does this do?', 'N', 'Back'
+        Show-Keys @opts
+        $k = Read-Choice $keys
+        if ($k -eq '?') { Show-QuickHelp; continue }
+        if ($k -eq 'c') {
+            $closed = @(Close-OpenApps @($main | Where-Object { $_.Open }))
+            if ($closed.Count -gt 0) {
+                Show-Screen 'QUICK BOOST' $true
+                Measure-Targets $closed 'Scanning again'
+                Clear-ProgressLine
+            }
+            continue
+        }
+        if ($k -ne 'y') { return }
+        break
+    }
+
+    Show-Screen 'QUICK BOOST' $true
+    if ($tweaks.Count -gt 0) { Invoke-RestorePoint; Say '' }
+
+    # 1. Cleanup (each app is checked again: one opened since the scan is skipped)
+    $run = @($main | Where-Object { $_.Bytes -gt 0 })
+    $cleanFreed = 0.0
+    $i = 0
+    foreach ($t in $run) {
+        $i++
+        Show-Progress $i $run.Count ('Cleaning: ' + $t.Name)
+        $t.Open = Get-OpenApp $t
+        if ($t.Open) { continue }
+        $t.Freed = Invoke-Target $t $true
+        $cleanFreed += $t.Freed
+    }
+    Clear-ProgressLine
+
+    # 2. Old shader files
+    $sh = $null
+    if ($shaders -and $shaders.Old.Count -gt 0) {
+        $sh = Remove-OldShaders $shaders
+        Clear-ProgressLine
+    }
+
+    # 3. Tweaks
+    $tw = $null
+    if ($tweaks.Count -gt 0) {
+        Say '   Applying the tweaks...' White
+        Say ''
+        $tw = Invoke-TweakList $tweaks
+    }
+
+    Show-Screen 'QUICK BOOST DONE' $true
+    Show-Row 'Cleanup' (Format-Col $cleanFreed) Green 'Gray' 46
+    $shFreed = 0.0
+    if ($sh) {
+        $shFreed = $sh.Bytes
+        Show-Row 'Old shader files' (Format-Col $shFreed) Green 'Gray' 46
+    }
+    $small = ('{0} now has {1} free' -f $env:SystemDrive, (Format-Size (Get-FreeBytes)))
+    if ($tw) {
+        Say ''
+        foreach ($t in $tweaks) {
+            if ($tw.Done -contains $t) { Say-Parts '   OK  ' Green $t.Name White }
+            else { Say-Parts '   !!  ' Red $t.Name White '   could not be changed on this PC' DarkGray }
+        }
+        $small = ('{0} tweaks applied' -f $tw.Good)
+    }
+    $freed = $cleanFreed + $shFreed
+    Show-Box ('FREED ' + (Format-Size $freed)) $small
+    if ($tw -and $tw.Restart) { Say ''; Say '   Restart your PC to finish the tweaks.' Yellow }
+    $doneTweaks = @()
+    if ($tw) { $doneTweaks = $tw.Done }
+    Show-Meaning (Get-QuickMeaning $freed $doneTweaks)
+
+    # Read after the tweaks, which save their own date
+    $state = Get-State
+    $state.LastPc = (Get-Date).ToString('s')
+    if ($shaders) { $state.LastShader = (Get-Date).ToString('s') }
+    $state.TotalFreed = [double]$state.TotalFreed + $freed
+    Save-State $state
+    Wait-Back
+}
+
+# ------------------------------------------------------------ [6] game check --
+
+function Show-GameCheck {
+    while ($true) {
+        Show-Screen 'GAME CHECK'
+        Say '   Quick checks for when games run badly. They only look: nothing is'
+        Say '   changed unless you ask for it.'
+        Say ''
+        Say-Parts '   [' DarkGray '1' Cyan ']  ' DarkGray 'What is slowing me down   ' White 'apps using the CPU, RAM and graphics card now' DarkGray
+        Say-Parts '   [' DarkGray '2' Cyan ']  ' DarkGray 'Internet check            ' White 'ping, lag spikes, lost packets, Wi-Fi or cable' DarkGray
+        Say-Parts '   [' DarkGray '3' Cyan ']  ' DarkGray 'Game files check          ' White 'Visual C++ and DirectX files that games need' DarkGray
+        Say-Parts '   [' DarkGray '4' Cyan ']  ' DarkGray 'DNS                       ' White 'flush it, or pick Cloudflare, Google or Quad9' DarkGray
+        Say-Parts '   [' DarkGray '0' Cyan ']  ' DarkGray 'Back' White
+        Say ''
+        Say '   Press a number' DarkGray
+        $k = Read-Choice @('1', '2', '3', '4', '0', 'n', 'esc')
+        try {
+            if ($k -eq '1') { Show-SlowApps }
+            elseif ($k -eq '2') { Show-NetCheck }
+            elseif ($k -eq '3') { Show-GameFiles }
+            elseif ($k -eq '4') { Show-Dns }
+            else { return }
+        } catch {
+            Say ''
+            Say ('   Something went wrong: ' + $_.Exception.Message) Red
+            Wait-Back 'Press any key to go back'
+        }
+    }
+}
+
+# ---- what is slowing me down: CPU, RAM and graphics card use per app
+
+# GPU use per process id: the busiest engine of each process, like Task Manager.
+# Also returns the busiest engine of the whole card as 'total'.
+function Get-GpuUse {
+    $byPid = @{}; $byEngine = @{}
+    try {
+        foreach ($e in @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -Property Name, UtilizationPercentage -ErrorAction Stop)) {
+            $m = [regex]::Match([string]$e.Name, '^pid_(\d+)_(luid_\w+?_phys_\d+_eng_\d+)')
+            if (-not $m.Success) { continue }
+            $id = [int]$m.Groups[1].Value
+            $v = [double]$e.UtilizationPercentage
+            if (-not $byPid.ContainsKey($id) -or $v -gt $byPid[$id]) { $byPid[$id] = $v }
+            $eng = $m.Groups[2].Value
+            if ($byEngine.ContainsKey($eng)) { $byEngine[$eng] += $v } else { $byEngine[$eng] = $v }
+        }
+    } catch { return $null }
+    $total = 0.0
+    foreach ($v in $byEngine.Values) { if ($v -gt $total) { $total = $v } }
+    return [pscustomobject]@{ ByPid = $byPid; Total = [math]::Min(100.0, $total) }
+}
+
+# Private memory per process id (what Task Manager shows as Memory)
+function Get-PrivateRam {
+    $r = @{}
+    try {
+        foreach ($x in @(Get-CimInstance Win32_PerfRawData_PerfProc_Process -Property Name, IDProcess, WorkingSetPrivate -ErrorAction Stop)) {
+            if ($x.Name -eq '_Total' -or [int]$x.IDProcess -eq 0) { continue }
+            $r[[int]$x.IDProcess] = [double]$x.WorkingSetPrivate
+        }
+    } catch {}
+    return $r
+}
+
+# Windows parts, this window and anti-cheat are never offered for closing
+function Test-Closable($Group, $Protect) {
+    if ($script:NeverClose -contains $Group.Name) { return $false }
+    $mine = @($Group.Procs | Where-Object { $_.SessionId -eq $script:U.Session })
+    if ($mine.Count -eq 0) { return $false }
+    if (@($Group.Procs | Where-Object { $Protect -contains $_.Id }).Count -gt 0) { return $false }
+    $path = ''
+    foreach ($p in $mine) { if ($p.Path) { $path = [string]$p.Path; break } }
+    if (-not $path) { return $false }
+    $win = $env:SystemRoot.TrimEnd('\') + '\'
+    return -not $path.StartsWith($win, [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Get-SlowApps {
+    $cores = [Environment]::ProcessorCount
+    $t0 = Get-Date
+    $cpu0 = @{}
+    foreach ($p in @(Get-Process)) { $c = $p.TotalProcessorTime; if ($null -ne $c) { $cpu0[$p.Id] = $c.TotalMilliseconds } }
+    [void](Get-GpuUse)                    # the first reading only warms the counters up
+    $ram = Get-PrivateRam
+    $left = 1500 - ((Get-Date) - $t0).TotalMilliseconds
+    if ($left -gt 0) { Start-Sleep -Milliseconds ([int]$left) }
+    $gpu = Get-GpuUse
+    $procs = @(Get-Process)
+    $ms = ((Get-Date) - $t0).TotalMilliseconds
+
+    $groups = @{}
+    $cpuAll = 0.0
+    foreach ($p in $procs) {
+        if ($p.Id -eq 0 -or $p.Id -eq $PID) { continue }
+        $c = 0.0
+        $now = $p.TotalProcessorTime
+        if ($null -ne $now -and $cpu0.ContainsKey($p.Id)) { $c = [math]::Max(0.0, ($now.TotalMilliseconds - $cpu0[$p.Id]) / $ms / $cores * 100) }
+        $cpuAll += $c
+        $g = 0.0
+        if ($gpu -and $gpu.ByPid.ContainsKey($p.Id)) { $g = $gpu.ByPid[$p.Id] }
+        $r = if ($ram.ContainsKey($p.Id)) { $ram[$p.Id] } else { [double]$p.WorkingSet64 }
+        $n = $p.ProcessName
+        if (-not $groups.ContainsKey($n)) { $groups[$n] = [pscustomobject]@{ Name = $n; Procs = @(); Cpu = 0.0; Ram = 0.0; Gpu = 0.0; Display = $n; Closable = $false; Score = 0.0 } }
+        $x = $groups[$n]
+        $x.Procs += $p; $x.Cpu += $c; $x.Ram += $r; $x.Gpu += $g
+    }
+    $os = $null
+    try { $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop } catch {}
+    $total = 16GB; $used = 0.0
+    if ($os) { $total = [double]$os.TotalVisibleMemorySize * 1KB; $used = $total - [double]$os.FreePhysicalMemory * 1KB }
+    foreach ($x in $groups.Values) {
+        $x.Cpu = [math]::Min(100.0, $x.Cpu); $x.Gpu = [math]::Min(100.0, $x.Gpu)
+        $x.Score = $x.Cpu + $x.Gpu + ($x.Ram / $total * 100)
+    }
+    $top = @($groups.Values | Sort-Object Score -Descending | Select-Object -First 8)
+    $protect = Get-ProtectedIds
+    foreach ($x in $top) {
+        foreach ($p in $x.Procs) { $d = [string]$p.Description; if ($d.Trim()) { $x.Display = $d.Trim(); break } }
+        if ($x.Display.Length -gt 30) { $x.Display = $x.Display.Substring(0, 30) }
+        $x.Closable = Test-Closable $x $protect
+    }
+    $gpuTotal = $null
+    if ($gpu) { $gpuTotal = $gpu.Total }
+    [pscustomobject]@{ Top = $top; Cpu = [math]::Min(100.0, $cpuAll); RamUsed = $used; RamTotal = $total; Gpu = $gpuTotal }
+}
+
+function Show-SlowHelp {
+    Show-Help 'WHAT IS SLOWING ME DOWN' @('It measures for 2 seconds what each app uses right now.') @(
+        @('CPU', 'How busy the processor is. Near 100 % causes stutters and low FPS,',
+          'mostly in games with many players or units.'),
+        @('RAM', 'Memory in use. When RAM is almost full, Windows moves data to the',
+          'drive, which causes stutters. Browsers with many tabs use a lot.'),
+        @('GPU', 'How busy the graphics card is. Your game using most of it is normal.',
+          'Another app using it takes FPS away from the game.'),
+        @('Closing an app', 'Press its number. It asks first, then asks the app to close, like',
+          'clicking its X, so it can still ask you to save. Only if it stays open',
+          'does it ask to force it. Windows parts, anti-cheat and this window are',
+          'never closed. To stop an app from starting with Windows, use Startup Apps.'))
+}
+
+function Close-SlowApp($App) {
+    Show-Screen 'CLOSE AN APP' $true
+    Say ('   ' + $App.Display) Cyan
+    Say ''
+    Say '   Closing an app can lose work you have not saved, stop downloads and' Yellow
+    Say '   updates, and end calls or matches. Save your work first.' Yellow
+    if (-not (Ask-YesNo ('Close ' + $App.Display + ' now?'))) { return }
+    $protect = Get-ProtectedIds
+    $name = $App.Name
+    $get = { @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $script:U.Session -and $protect -notcontains $_.Id }) }
+    Say ''
+    Say '   Asking it to close...' DarkGray
+    $until = (Get-Date).AddSeconds(6)
+    while ((Get-Date) -lt $until) {
+        $left = & $get
+        if ($left.Count -eq 0) { break }
+        foreach ($p in $left) { if ($p.MainWindowHandle -ne [IntPtr]::Zero) { try { [void]$p.CloseMainWindow() } catch {} } }
+        Start-Sleep -Milliseconds 700
+    }
+    $left = & $get
+    if ($left.Count -gt 0) {
+        Say '   It is still running (often in the tray next to the clock).' Yellow
+        if (Ask-YesNo 'Force it to close? Anything unsaved in it is lost.') {
+            foreach ($p in $left) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch {} }
+            Start-Sleep -Seconds 1
+        }
+    }
+    Say ''
+    if (@(& $get).Count -eq 0) { Say-Parts '   OK  ' Green ($App.Display + ' is closed.') White }
+    else { Say ('   ' + $App.Display + ' is still open.') Yellow }
+    Wait-Back 'Press any key to go back'
+}
+
+function Show-SlowApps {
+    while ($true) {
+        Show-Screen 'WHAT IS SLOWING ME DOWN' $true
+        Say '   Measuring for 2 seconds...' DarkGray
+        $m = Get-SlowApps
+        Show-Screen 'WHAT IS SLOWING ME DOWN' $true
+        $ramPct = 0
+        if ($m.RamTotal -gt 0) { $ramPct = [int]($m.RamUsed / $m.RamTotal * 100) }
+        $gpuText = if ($null -eq $m.Gpu) { 'unknown' } else { '{0} %' -f [int]$m.Gpu }
+        Say-Parts '   Whole PC   ' DarkGray ('CPU {0} %     RAM {1} of {2} ({3} %)     GPU {4}' -f [int]$m.Cpu, (Format-Size $m.RamUsed), (Format-Size $m.RamTotal), $ramPct, $gpuText) White
+        Say ''
+        Say ('   {0,-3}{1,-31}{2,6}{3,10}{4,7}' -f '', 'App', 'CPU', 'RAM', 'GPU') DarkGray
+        $keys = @(); $byKey = @{}; $n = 0
+        foreach ($x in $m.Top) {
+            $key = ''
+            if ($x.Closable) { $n++; $key = [string]$n; $keys += $key; $byKey[$key] = $x }
+            $label = $x.Display
+            if (-not $x.Closable) { $label = $label + ' *' }
+            $col = if ($x.Closable) { 'White' } else { 'Gray' }
+            Write-Host ('   {0,-3}' -f $key) -ForegroundColor Cyan -NoNewline
+            Write-Host ('{0,-31}' -f $label) -ForegroundColor $col -NoNewline
+            Write-Host ('{0,4} %{1,10}{2,5} %' -f [int]$x.Cpu, (Format-Size $x.Ram), [int]$x.Gpu) -ForegroundColor $col
+        }
+        Say '   * not closed here: part of Windows, protected (like games with anti-cheat) or this window' DarkGray
+        Say ''
+        $v = @()
+        if ($m.Cpu -ge 85) { $v += 'The CPU is almost fully busy. Close apps at the top of the list that you do not need.' }
+        if ($ramPct -ge 85) { $v += 'RAM is almost full, which causes stutters. Close apps you do not need, like browsers.' }
+        if ($null -ne $m.Gpu -and $m.Gpu -ge 90) { $v += 'The graphics card is fully busy. If that is your game, it is normal: for more FPS,'
+                                                   $v += 'lower the graphics settings or turn on DLSS / FSR in the game.' }
+        if ($v.Count -eq 0) {
+            Say '   Nothing is using a lot right now. If games still stutter, try the Internet' Green
+            Say '   check (online games) and the PC check in Speed Tweaks.' Green
+        } else { foreach ($l in $v) { Say ('   ' + $l) Yellow } }
+        Say ''
+        $opts = @()
+        if ($n -eq 1) { $opts += '1', 'Close that app' }
+        elseif ($n -gt 1) { $opts += ('1-' + $n), 'Close that app' }
+        $opts += 'R', 'Measure again', '?', 'What do these mean?', 'N', 'Back'
+        Show-Keys @opts
+        $k = Read-Choice (@($keys) + @('r', '?', 'n', 'esc'))
+        if ($k -eq 'r') { continue }
+        if ($k -eq '?') { Show-SlowHelp; continue }
+        if ($byKey.ContainsKey($k)) { Close-SlowApp $byKey[$k]; continue }
+        return
+    }
+}
+
+# ---- internet check: Wi-Fi or cable, ping, jitter and lost packets
+
+function Get-NetLink {
+    $r = [pscustomobject]@{ Kind = 'unknown'; Name = ''; Mbps = 0.0; Gateway = ''; Signal = $null; Band = ''; Adapter = ''; V6 = $false
+                            IfIndex = 0; Guid = '' }
+    try {
+        $up = @{}
+        foreach ($a in @(Get-NetAdapter -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' })) { $up[[int]$a.ifIndex] = $a }
+        $route = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction Stop | Where-Object { $up.ContainsKey([int]$_.ifIndex) } |
+                   Sort-Object { [int]$_.RouteMetric + [int]$_.InterfaceMetric })[0]
+        if (-not $route) {
+            # No IPv4 internet route: some networks use only IPv6
+            $route = @(Get-NetRoute -DestinationPrefix '::/0' -ErrorAction Stop | Where-Object { $up.ContainsKey([int]$_.ifIndex) } |
+                       Sort-Object { [int]$_.RouteMetric + [int]$_.InterfaceMetric })[0]
+            if (-not $route) { return $r }
+            $r.V6 = $true
+        }
+        $a = $up[[int]$route.ifIndex]
+        $r.Adapter = [string]$a.Name
+        $r.IfIndex = [int]$a.ifIndex
+        $r.Guid = [string]$a.InterfaceGuid
+        $r.Name = [string]$a.InterfaceDescription
+        $r.Mbps = [double]$a.ReceiveLinkSpeed / 1e6
+        if (-not $r.V6 -and $route.NextHop -and $route.NextHop -ne '0.0.0.0') { $r.Gateway = [string]$route.NextHop }
+        $media = [string]$a.PhysicalMediaType
+        if ($media -match '802\.11') { $r.Kind = 'wifi' } elseif ($media -match '802\.3') { $r.Kind = 'cable' } else { $r.Kind = 'other' }
+    } catch {}
+    if ($r.Kind -eq 'wifi') {
+        $w = Read-WifiText ((& netsh.exe wlan show interfaces 2>$null) -join "`n")
+        $r.Signal = $w.Signal; $r.Band = $w.Band
+    }
+    return $r
+}
+
+# The labels netsh prints are in the language of Windows, so this reads the values
+function Read-WifiText([string]$Text) {
+    $r = [pscustomobject]@{ Signal = $null; Band = '' }
+    $m = [regex]::Match($Text, ':\s*(\d{1,3})\s*%')
+    if ($m.Success) { $r.Signal = [int]$m.Groups[1].Value }
+    $m = [regex]::Match($Text, ':\s*(2[.,]4|5|6)\s*GHz', 'IgnoreCase')
+    if ($m.Success) { $r.Band = $m.Groups[1].Value -replace ',', '.' }
+    return $r
+}
+
+function Get-PingStats([string]$Target, [int]$Count, [string]$Label) {
+    $ping = New-Object System.Net.NetworkInformation.Ping
+    $times = New-Object System.Collections.Generic.List[double]
+    $lost = 0
+    try {
+        for ($i = 1; $i -le $Count; $i++) {
+            Show-Progress $i $Count $Label
+            try {
+                $res = $ping.Send($Target, 1000)
+                if ($res.Status -eq [System.Net.NetworkInformation.IPStatus]::Success) { $times.Add([double]$res.RoundtripTime) } else { $lost++ }
+            } catch { $lost++ }
+            # No answer at all after 4 tries: stop waiting, the rest count as lost
+            if ($i -ge 4 -and $times.Count -eq 0) { $lost += $Count - $i; break }
+            Start-Sleep -Milliseconds 150
+        }
+    } finally { $ping.Dispose() }
+    return (Measure-Ping @($times) $lost $Count $Target)
+}
+
+function Measure-Ping([double[]]$Times, [int]$Lost, [int]$Count, [string]$Target) {
+    $r = [pscustomobject]@{ Target = $Target; Ok = $false; Avg = 0.0; Min = 0.0; Max = 0.0; Jitter = 0.0; Loss = 100.0 }
+    $Times = @($Times)
+    if ($Times.Count -eq 0) { return $r }
+    $r.Ok = $true
+    $r.Loss = [math]::Round($Lost / [math]::Max(1, $Count) * 100, 1)
+    $s = $Times | Measure-Object -Average -Minimum -Maximum
+    $r.Avg = [double]$s.Average; $r.Min = [double]$s.Minimum; $r.Max = [double]$s.Maximum
+    if ($Times.Count -gt 1) {
+        $d = 0.0
+        for ($i = 1; $i -lt $Times.Count; $i++) { $d += [math]::Abs($Times[$i] - $Times[$i - 1]) }
+        $r.Jitter = $d / ($Times.Count - 1)
+    }
+    return $r
+}
+
+# Plain verdicts from the numbers: a list of (kind, text) pairs
+function Get-NetVerdicts($Link, $Gw, $Net, [double]$Rate) {
+    $v = @()
+    $gwBad = $false
+    if ($Gw -and $Gw.Ok) {
+        $gwBad = $Gw.Loss -gt 0 -or $Gw.Avg -gt 10 -or $Gw.Jitter -gt 8
+        if ($gwBad -and $Link.Kind -eq 'wifi') {
+            $v += , @('warn', 'Wi-Fi is the problem: even the short trip to your router is slow or unsteady.')
+            $v += , @('hint', 'Use a cable if you can, move closer to the router, or use 5 GHz Wi-Fi.')
+        } elseif ($gwBad) {
+            $v += , @('warn', 'The connection to your router is unsteady. Try another cable or router port.')
+        } else {
+            $v += , @('ok', 'The connection from this PC to your router is good.')
+        }
+    } elseif ($Gw -and -not $Gw.Ok -and $Net.Ok) {
+        $v += , @('info', 'Your router does not answer ping (some do not). That is fine.')
+    }
+    if ($Net.Ok) {
+        if ($Net.Avg -le 40) { $v += , @('ok', 'Ping is good for online games.') }
+        elseif ($Net.Avg -le 80) { $v += , @('info', 'Ping is OK. Fast shooters can feel a little delayed.') }
+        else { $v += , @('warn', 'Ping is high: online games will feel delayed.') }
+        if ($Net.Jitter -gt 15) { $v += , @('warn', 'Ping jumps around a lot (jitter): this causes lag spikes and rubber-banding.') }
+        if ($Net.Loss -gt 2) { $v += , @('warn', 'Packets are lost: this causes teleporting players and missed shots.') }
+        elseif ($Net.Loss -gt 0) { $v += , @('info', 'A few packets were lost. Run the check again to see if it repeats.') }
+        $netBad = $Net.Avg -gt 80 -or $Net.Jitter -gt 15 -or $Net.Loss -gt 2
+        if ($netBad -and $Gw -and $Gw.Ok -and -not $gwBad) {
+            $v += , @('hint', 'The delay is after your router: your internet line or provider. Restart the')
+            $v += , @('hint', 'router, and check if someone else is downloading or streaming.')
+        }
+    } else {
+        $v += , @('warn', 'The internet test servers did not answer. The internet may be down, or your')
+        $v += , @('hint', 'network blocks ping. If games and sites work, it is only the ping that is blocked.')
+    }
+    if ($Rate -ge 1MB) {
+        $v += , @('warn', ('This PC was downloading at {0}/s during the test (Steam, Windows Update or a' -f (Format-Size $Rate)))
+        $v += , @('hint', 'browser). Downloads raise ping: pause them while you play.')
+    }
+    if ($Link.Kind -eq 'wifi' -and $null -ne $Link.Signal -and $Link.Signal -lt 60) {
+        $v += , @('warn', ('The Wi-Fi signal is weak ({0} %). Move closer to the router or use a cable.' -f $Link.Signal))
+    }
+    if ($Link.Kind -eq 'wifi' -and $Link.Band -eq '2.4') {
+        $v += , @('hint', '2.4 GHz Wi-Fi is slower and busier. Use 5 GHz if your router has it.')
+    }
+    if ($Link.Kind -eq 'cable' -and $Link.Mbps -gt 0 -and $Link.Mbps -le 100) {
+        $v += , @('hint', 'The cable runs at 100 Mbps or less. If your internet is faster, try a Cat 5e or')
+        $v += , @('hint', 'better cable and another port.')
+    }
+    return , $v
+}
+
+function Show-NetCheck {
+    while ($true) {
+        Show-Screen 'INTERNET CHECK' $true
+        Say '   Sends small test messages (ping) to your router and to the internet for'
+        Say '   about 10 seconds. Nothing about you or your PC is sent.'
+        Say ''
+        $link = Get-NetLink
+        $kind = switch ($link.Kind) { 'wifi' { 'Wi-Fi' } 'cable' { 'Cable (Ethernet)' } 'other' { 'Other (VPN or mobile)' } default { 'Not connected' } }
+        $rx0 = $null
+        try { $rx0 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes } catch {}
+        $t0 = Get-Date
+        $gw = $null
+        if ($link.Gateway) { $gw = Get-PingStats $link.Gateway 20 'Testing your router' }
+        $hosts = if ($link.V6) { @('2606:4700:4700::1111', '2001:4860:4860::8888') } else { @('1.1.1.1', '8.8.8.8') }
+        $net = Get-PingStats $hosts[0] 20 'Testing the internet'
+        if (-not $net.Ok) { $net = Get-PingStats $hosts[1] 10 'Testing the internet' }
+        $rate = 0.0
+        try {
+            $rx1 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes
+            if ($null -ne $rx0) { $rate = [math]::Max(0.0, ($rx1 - $rx0) / [math]::Max(1.0, ((Get-Date) - $t0).TotalSeconds)) }
+        } catch {}
+        Clear-ProgressLine
+
+        Show-Screen 'INTERNET CHECK' $true
+        $extra = ''
+        if ($link.Kind -eq 'wifi' -and $null -ne $link.Signal) { $extra = '   signal {0} %' -f $link.Signal }
+        if ($link.Kind -eq 'wifi' -and $link.Band) { $extra += ('   {0} GHz' -f $link.Band) }
+        Show-Set 'Connection' ($kind + $extra)
+        if ($link.Name) { Show-Set 'Adapter' $link.Name }
+        if ($link.Mbps -gt 0) { Show-Set 'Link speed' ('{0} Mbps' -f [math]::Round($link.Mbps)) }
+        Say ''
+        foreach ($p in @(@($gw, 'To your router'), @($net, 'To the internet'))) {
+            $s = $p[0]
+            if (-not $s) { continue }
+            $label = '{0} ({1})' -f $p[1], $s.Target
+            if ($s.Ok) {
+                Show-Set $label ('{0} ms   jitter {1} ms   lost {2} %' -f [math]::Round($s.Avg), [math]::Round($s.Jitter), $s.Loss)
+            } else { Show-Row $label 'no answer' 'Yellow' 'Gray' 32 }
+        }
+        Say ''
+        foreach ($l in (Get-NetVerdicts $link $gw $net $rate)) {
+            switch ($l[0]) {
+                'ok' { Say-Parts '   OK  ' Green $l[1] Gray }
+                'warn' { Say-Parts '   !   ' Yellow $l[1] White }
+                'info' { Say-Parts '   i   ' Cyan $l[1] Gray }
+                default { Say ('       ' + $l[1]) DarkGray }
+            }
+        }
+        Say ''
+        $who = if ($net.Target -eq $hosts[1]) { 'Google' } else { 'Cloudflare' }
+        Say '   Ping in a game also depends on where its server is. This test uses a' DarkGray
+        Say ('   nearby ' + $who + ' server.') DarkGray
+        Say ''
+        Show-Keys 'R' 'Test again' 'D' 'DNS: flush or change' 'N' 'Back'
+        $k = Read-Choice @('r', 'd', 'n', 'esc')
+        if ($k -eq 'd') { Show-Dns; return }
+        if ($k -ne 'r') { return }
+    }
+}
+
+# ---- game files check: Visual C++ and the older DirectX files
+
+$script:VcUrl = 'https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist'
+$script:DxUrl = 'https://www.microsoft.com/download/details.aspx?id=35'
+# Every file of Microsoft's DirectX End-User Runtime (June 2010): older games load one of these
+$script:DxFiles = @((24..43 | ForEach-Object { "d3dx9_$_.dll" }) + @('d3dx10.dll') + (33..43 | ForEach-Object { "d3dx10_$_.dll" }) +
+                    @('d3dx11_42.dll', 'd3dx11_43.dll', 'd3dcsx_42.dll', 'd3dcsx_43.dll') + (33..43 | ForEach-Object { "d3dcompiler_$_.dll" }) +
+                    @('xinput1_1.dll', 'xinput1_2.dll', 'xinput1_3.dll') + (0..7 | ForEach-Object { "XAudio2_$_.dll" }) +
+                    (0..7 | ForEach-Object { "X3DAudio1_$_.dll" }) + (0..5 | ForEach-Object { "XAPOFX1_$_.dll" }) +
+                    (0..10 | ForEach-Object { "xactengine2_$_.dll" }) + (0..7 | ForEach-Object { "xactengine3_$_.dll" }))
+# Older Visual C++ versions some games still need, and a file that shows each is there
+$script:OldVc = @(@('2013', 'msvcr120.dll', 'msvcp120.dll'), @('2012', 'msvcr110.dll', 'msvcp110.dll'), @('2010', 'msvcr100.dll', 'msvcp100.dll'))
+
+# Visual C++ 2008 lives in WinSxS, not in System32: look there, then in the list of installed programs
+function Test-Vc2008([string]$Arch) {
+    $pre = if ($Arch -eq 'x64') { 'amd64_' } else { 'x86_' }
+    foreach ($d in @(Get-ChildItem -LiteralPath "$env:SystemRoot\WinSxS" -Directory -Filter ($pre + 'microsoft.vc90.crt_*') -ErrorAction SilentlyContinue)) {
+        if (Test-Path -LiteralPath (Join-Path $d.FullName 'msvcr90.dll')) { return $true }
+    }
+    $keys = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
+    return @(Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue | Where-Object { [string]$_.DisplayName -match ('Visual C\+\+ 2008 .*' + $Arch) }).Count -gt 0
+}
+
+# One older Visual C++ version: which kinds (64-bit, 32-bit) are missing
+function Get-OldVcMissing($Dirs, [string]$Year, [string[]]$Files) {
+    $miss = @()
+    foreach ($k in @(@('64-bit', $Dirs.X64, 'x64'), @('32-bit', $Dirs.X86, 'x86'))) {
+        if (-not $k[1]) { continue }
+        $ok = $true
+        if ($Year -eq '2008') { $ok = Test-Vc2008 $k[2] }
+        else { foreach ($f in $Files) { if (-not (Test-Path -LiteralPath (Join-Path $k[1] $f))) { $ok = $false } } }
+        if (-not $ok) { $miss += $k[0] }
+    }
+    return , $miss
+}
+
+# The 64-bit and 32-bit system folders, as seen from this PowerShell
+function Get-SysDirs {
+    $w = $env:SystemRoot
+    if (-not [Environment]::Is64BitOperatingSystem) { return [pscustomobject]@{ X64 = $null; X86 = "$w\System32" } }
+    $native = if ([Environment]::Is64BitProcess) { "$w\System32" } else { "$w\Sysnative" }
+    return [pscustomobject]@{ X64 = $native; X86 = "$w\SysWOW64" }
+}
+
+# Visual C++ 2015-2026 for one kind of PC (x64 or x86): its version, or why not
+function Get-VcState([string]$Dir, [string[]]$Files) {
+    $r = [pscustomobject]@{ Ok = $false; Version = ''; Missing = @() }
+    foreach ($f in $Files) { if (-not (Test-Path -LiteralPath (Join-Path $Dir $f))) { $r.Missing += $f } }
+    if ($r.Missing.Count -gt 0) { return $r }
+    $r.Ok = $true
+    try {
+        $v = (Get-Item -LiteralPath (Join-Path $Dir 'vcruntime140.dll')).VersionInfo.FileVersionRaw
+        $r.Version = '{0}.{1}' -f $v.Major, $v.Minor
+    } catch {}
+    return $r
+}
+
+# What Fix would install: Microsoft's own Visual C++ package in winget for each
+# missing (or too old) one. Only these fixed Microsoft package names are used.
+function Get-VcFixList($Dirs) {
+    $l = @()
+    $kinds = @()
+    if ($Dirs.X64) { $kinds += , @('x64', '64-bit', $Dirs.X64, @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) }
+    $kinds += , @('x86', '32-bit', $Dirs.X86, @('msvcp140.dll', 'vcruntime140.dll'))
+    foreach ($k in $kinds) {
+        $s = Get-VcState $k[2] $k[3]
+        if (-not $s.Ok -or ($s.Version -and [version]$s.Version -lt [version]'14.40')) {
+            $l += [pscustomobject]@{ Id = ('Microsoft.VCRedist.2015+.' + $k[0]); Name = ('Visual C++ 2015-2026 ' + $k[1]) }
+        }
+    }
+    foreach ($v in @(@($script:OldVc) + , @('2008'))) {
+        foreach ($m in (Get-OldVcMissing $Dirs $v[0] @($v | Select-Object -Skip 1))) {
+            $arch = if ($m -eq '64-bit') { 'x64' } else { 'x86' }
+            $l += [pscustomobject]@{ Id = ('Microsoft.VCRedist.{0}.{1}' -f $v[0], $arch); Name = ('Visual C++ {0} {1}' -f $v[0], $m) }
+        }
+    }
+    # Callers wrap this in @(): an empty list must give an empty array, not one empty item
+    return $l
+}
+
+# Installs the missing Visual C++ packages from Microsoft through winget, after
+# showing the list and asking. Then it checks the files again: only what is
+# really on the PC counts as fixed.
+function Install-VcFix($List) {
+    Show-Screen 'FIX GAME FILES' $true
+    $wg = Get-Command winget.exe -ErrorAction SilentlyContinue
+    if (-not $wg) {
+        Say '   winget (the app installer built into Windows) is not available for this' Yellow
+        Say '   account. Press V on the last screen and install them from Microsoft''s page.' Yellow
+        Wait-Back 'Press any key to go back'
+        return
+    }
+    Say '   These will be installed from Microsoft''s own servers, through winget (the'
+    Say '   app installer built into Windows). winget checks each download before it'
+    Say '   runs it. Nothing else is installed or changed.'
+    Say ''
+    foreach ($p in $List) { Show-Row ('   ' + $p.Name) $p.Id 'Cyan' 'White' 34 }
+    Say ''
+    Say '   Saying Yes accepts Microsoft''s license terms for these packages. It takes' DarkGray
+    Say '   a few minutes. Close your games first. Apps you have keep working.' DarkGray
+    if (-not (Ask-YesNo ('Install {0} package(s) from Microsoft now?' -f $List.Count))) { return }
+    $wgArgs = '--exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity'
+    foreach ($p in $List) {
+        Say ''
+        Say-Parts '   Installing ' White $p.Name Cyan
+        try { & $wg.Source install --id $p.Id @($wgArgs -split ' ') } catch { Say '   winget could not start.' Yellow }
+    }
+    $left = @(Get-VcFixList (Get-SysDirs))
+    Show-Screen 'FIX GAME FILES' $true
+    $good = 0
+    foreach ($p in $List) {
+        if (@($left | Where-Object { $_.Id -eq $p.Id }).Count -eq 0) { $good++; Say-Parts '   OK  ' Green $p.Name White }
+        else { Say-Parts '   !!  ' Red $p.Name White '   still missing' DarkGray }
+    }
+    $color = if ($good -eq $List.Count) { 'Green' } else { 'Yellow' }
+    Show-Box ('{0} OF {1} INSTALLED' -f $good, $List.Count) 'Checked on the PC after installing' $color
+    if ($good -lt $List.Count) {
+        Say ''
+        Say '   For the ones still missing: restart the PC and check again. If they are' Yellow
+        Say '   still missing, press V and install them from Microsoft''s page.' Yellow
+    }
+    if ($good -gt 0) {
+        Show-Meaning @('Games that said a file like MSVCP140.dll or MSVCR120.dll was missing',
+                       'should start now. If one still does not, restart the PC and try again.')
+    }
+    Wait-Back 'Press any key to go back'
+}
+
+function Show-GameFiles {
+    while ($true) {
+        Show-Screen 'GAME FILES CHECK' $true
+        Say '   Games need some Microsoft files to start. When one is missing, a game'
+        Say '   says a file like MSVCP140.dll or d3dx9_43.dll is missing, or just crashes.'
+        Say ''
+        $dirs = Get-SysDirs
+        Say '   Visual C++ 2015-2026 (most games and apps need it)' White
+        $kinds = @()
+        if ($dirs.X64) { $kinds += , @('64-bit', $dirs.X64, @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) }
+        $kinds += , @('32-bit', $dirs.X86, @('msvcp140.dll', 'vcruntime140.dll'))
+        foreach ($k in $kinds) {
+            $s = Get-VcState $k[1] $k[2]
+            if (-not $s.Ok) {
+                Show-Row ('   ' + $k[0]) ('missing: ' + ($s.Missing -join ', ')) Yellow 'Gray' 32
+            } elseif ($s.Version -and [version]$s.Version -lt [version]'14.40') {
+                Show-Row ('   ' + $k[0]) ('version {0}, old: newer games may need the latest' -f $s.Version) Yellow 'Gray' 32
+            } else {
+                $ver = if ($s.Version) { 'version ' + $s.Version } else { 'installed' }
+                Show-Row ('   ' + $k[0]) ('OK, ' + $ver) Green 'Gray' 32
+            }
+        }
+        Say ''
+        Say '   Older Visual C++ (only some older games need these)' White
+        $oldBad = $false
+        foreach ($v in @(@($script:OldVc) + , @('2008'))) {
+            $miss = Get-OldVcMissing $dirs $v[0] @($v | Select-Object -Skip 1)
+            if ($miss.Count -eq 0) { Show-Row ('   ' + $v[0]) 'OK' Green 'Gray' 32 }
+            else { $oldBad = $true; Show-Row ('   ' + $v[0]) ('missing: ' + ($miss -join ' and ')) DarkYellow 'Gray' 32 }
+        }
+        if ($oldBad) {
+            Say '      They matter only if a game says a file like MSVCR120.dll or MSVCP100.dll' DarkGray
+            Say '      is missing (120 = 2013, 110 = 2012, 100 = 2010).' DarkGray
+        }
+        Say ''
+        Say '   DirectX files for older games (DirectX 9, 10 and 11 era)' White
+        $dxMissing = 0; $dxAll = 0
+        foreach ($d in @($dirs.X64, $dirs.X86)) {
+            if (-not $d) { continue }
+            foreach ($f in $script:DxFiles) { $dxAll++; if (-not (Test-Path -LiteralPath (Join-Path $d $f))) { $dxMissing++ } }
+        }
+        if ($dxMissing -eq 0) {
+            Show-Row '   Older DirectX files' ('OK, all {0} files' -f $dxAll) Green 'Gray' 32
+        } else {
+            $txt = if ($dxMissing -eq $dxAll) { 'not installed' } else { 'partly installed ({0} of {1} files missing)' -f $dxMissing, $dxAll }
+            Show-Row '   Older DirectX files' $txt Yellow 'Gray' 32
+            Say '      Only older games need these, and many install them by themselves. Get' DarkGray
+            Say '      them (press D) if a game says a file like d3dx9_43.dll or xinput1_3.dll' DarkGray
+            Say '      is missing. It adds the old files and does not change DirectX 12.' DarkGray
+        }
+        Show-Row '   DirectX 12' 'part of Windows, updated by Windows Update' Green 'Gray' 32
+        Say ''
+        $fix = @(Get-VcFixList $dirs)
+        if ($fix.Count -gt 0) {
+            Say ('   F installs the {0} missing Visual C++ package(s) from Microsoft, after you say yes.' -f $fix.Count) Cyan
+        }
+        Say '   V and D open Microsoft''s own pages in your browser. Download only from there.' DarkGray
+        Say ''
+        $opts = @(); $keys = @('v', 'd', 'n', 'esc')
+        if ($fix.Count -gt 0) { $opts += 'F', 'Fix Visual C++'; $keys += 'f' }
+        $opts += 'V', 'Visual C++ page', 'D', 'DirectX page', 'N', 'Back'
+        $redraw = $false
+        while (-not $redraw) {
+            Show-Keys @opts
+            $k = Read-Choice $keys
+            if ($k -eq 'f') { Install-VcFix $fix; $redraw = $true }
+            elseif ($k -eq 'v') { Open-ForUser $script:VcUrl; Say '   Opened in your browser.' DarkGray }
+            elseif ($k -eq 'd') { Open-ForUser $script:DxUrl; Say '   Opened in your browser.' DarkGray }
+            else { return }
+        }
+    }
+}
+
+# ------------------------------------------------------------- look helpers --
+
+$script:ARW = [string][char]0x25BA    # a step that is running
+$script:CIR = [string][char]0x25CB    # a step that is waiting
+
+# A small colored label, like  OK  or  FIXED
+function Show-Badge([string]$Text, [string]$Color = 'Green') {
+    Write-Host (' ' + $Text + ' ') -ForegroundColor Black -BackgroundColor $Color -NoNewline
+}
+
+# One step of a job: waiting, running, or done with a badge
+function Show-Step([string]$State, [string]$Name, [string]$Text, [string]$Badge = '', [string]$Color = 'Green') {
+    Write-Host '   ' -NoNewline
+    switch ($State) {
+        'run'  { Write-Host ('   ' + $script:ARW + '    ') -ForegroundColor Cyan -NoNewline; $tc = 'White' }
+        'wait' { Write-Host ('   ' + $script:CIR + '    ') -ForegroundColor DarkGray -NoNewline; $tc = 'DarkGray' }
+        default {
+            $b = $Badge.PadLeft([int][math]::Ceiling((5 + $Badge.Length) / 2)).PadRight(5)
+            Show-Badge $b $Color; Write-Host ' ' -NoNewline; $tc = 'Gray'
+        }
+    }
+    Write-Host ('{0,-6}' -f $Name) -ForegroundColor White -NoNewline
+    Write-Host $Text -ForegroundColor $tc
+}
+
+# Long text from Windows, cut into lines that fit the window
+function Format-Wrap([string]$Text, [int]$Width = 72) {
+    $out = @(); $line = ''
+    foreach ($w in ($Text -split '\s+' | Where-Object { $_ })) {
+        if ($line.Length -gt 0 -and ($line.Length + 1 + $w.Length) -gt $Width) { $out += $line; $line = $w }
+        elseif ($line.Length -gt 0) { $line += ' ' + $w }
+        else { $line = $w }
+    }
+    if ($line) { $out += $line }
+    return , $out
+}
+
+# ------------------------------------------------------------------- [6] DNS --
+
+# The DNS servers you can pick. Automatic = the router or internet provider.
+$script:DnsList = @(
+    [pscustomobject]@{ Id = 'auto'; Name = 'Automatic'; V4 = @(); V6 = @()
+                       Note = 'your router or internet provider (Windows default)' },
+    [pscustomobject]@{ Id = 'cloudflare'; Name = 'Cloudflare'; V4 = @('1.1.1.1', '1.0.0.1'); V6 = @('2606:4700:4700::1111', '2606:4700:4700::1001')
+                       Note = 'fast, and does not sell what you look up' },
+    [pscustomobject]@{ Id = 'google'; Name = 'Google'; V4 = @('8.8.8.8', '8.8.4.4'); V6 = @('2001:4860:4860::8888', '2001:4860:4860::8844')
+                       Note = 'fast and reliable' },
+    [pscustomobject]@{ Id = 'quad9'; Name = 'Quad9'; V4 = @('9.9.9.9', '149.112.112.112'); V6 = @('2620:fe::fe', '2620:fe::9')
+                       Note = 'also blocks known malware and scam sites' }
+)
+$script:DnsNames = @('www.microsoft.com', 'www.wikipedia.org', 'store.steampowered.com')
+
+function Split-Servers([string]$Text) { return , @(($Text -split '[ ,;]+') | Where-Object { $_ }) }
+
+# The DNS of the adapter that reaches the internet: what it uses, and whether
+# it was set by hand or comes automatically from the router
+function Get-DnsInfo($Link) {
+    $r = [pscustomobject]@{ IfIndex = $Link.IfIndex; Alias = $Link.Adapter; V4 = @(); V6 = @(); Hand4 = @(); Hand6 = @()
+                            Dhcp4 = @(); Id = 'auto'; Label = '' }
+    if (-not $Link.IfIndex) { return $r }
+    try { $r.V4 = @((Get-DnsClientServerAddress -InterfaceIndex $Link.IfIndex -AddressFamily IPv4 -ErrorAction Stop).ServerAddresses) } catch {}
+    try { $r.V6 = @((Get-DnsClientServerAddress -InterfaceIndex $Link.IfIndex -AddressFamily IPv6 -ErrorAction Stop).ServerAddresses) } catch {}
+    if ($Link.Guid) {
+        $k4 = Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $Link.Guid) -ErrorAction SilentlyContinue
+        $k6 = Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\' + $Link.Guid) -ErrorAction SilentlyContinue
+        if ($k4) { $r.Hand4 = Split-Servers ([string]$k4.NameServer); $r.Dhcp4 = Split-Servers ([string]$k4.DhcpNameServer) }
+        if ($k6) { $r.Hand6 = Split-Servers ([string]$k6.NameServer) }
+    }
+    $hand = @($r.Hand4 + $r.Hand6)
+    if ($hand.Count -eq 0) {
+        $r.Id = 'auto'
+        $from = if ($r.V4.Count -gt 0 -and $Link.Gateway -and $r.V4 -contains $Link.Gateway) { 'your router' } elseif ($r.V4.Count -gt 0) { $r.V4 -join ', ' } else { 'your router' }
+        $r.Label = 'Automatic (' + $from + ')'
+    } else {
+        $r.Id = 'hand'
+        foreach ($p in $script:DnsList) { if ($p.Id -ne 'auto' -and (($hand -contains $p.V4[0]) -or ($hand -contains $p.V6[0]))) { $r.Id = $p.Id } }
+        if ($r.Id -eq 'hand') { $r.Label = 'Set by hand: ' + ($hand -join ', ') }
+        else { $r.Label = (@($script:DnsList | Where-Object { $_.Id -eq $r.Id })[0]).Name + ', set by hand' }
+    }
+    return $r
+}
+
+# A DNS question for one name, as the bytes that go over the network
+function Get-DnsQueryBytes([string]$Name, [int]$Id) {
+    $b = New-Object System.Collections.Generic.List[byte]
+    $b.Add([byte](($Id -shr 8) -band 0xFF)); $b.Add([byte]($Id -band 0xFF))
+    $b.AddRange([byte[]](0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00))
+    foreach ($part in $Name.Split('.')) { $b.Add([byte]$part.Length); $b.AddRange([Text.Encoding]::ASCII.GetBytes($part)) }
+    $b.AddRange([byte[]](0x00, 0x00, 0x01, 0x00, 0x01))
+    return , $b.ToArray()
+}
+
+# How fast one DNS server answers from this PC: the middle of 3 answers, in ms.
+# $null when it does not answer within 1.5 seconds.
+function Measure-DnsServer([string]$Server) {
+    $ip = $null
+    if (-not [Net.IPAddress]::TryParse($Server, [ref]$ip)) { return $null }
+    $times = @()
+    foreach ($n in $script:DnsNames) {
+        $u = $null
+        try {
+            $u = New-Object Net.Sockets.UdpClient($ip.AddressFamily)
+            $u.Client.ReceiveTimeout = 1500
+            $id = Get-Random -Minimum 1 -Maximum 65535
+            $q = Get-DnsQueryBytes $n $id
+            $any = if ($ip.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetworkV6) { [Net.IPAddress]::IPv6Any } else { [Net.IPAddress]::Any }
+            $ep = New-Object Net.IPEndPoint($any, 0)
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            [void]$u.Send($q, $q.Length, (New-Object Net.IPEndPoint($ip, 53)))
+            $a = $u.Receive([ref]$ep)
+            $sw.Stop()
+            $ok = $a.Length -ge 4 -and $a[0] -eq $q[0] -and $a[1] -eq $q[1] -and ($a[3] -band 0x0F) -eq 0
+            if (-not $ok) { break }
+            $times += $sw.Elapsed.TotalMilliseconds
+        } catch { break } finally { if ($u) { $u.Close() } }
+    }
+    if ($times.Count -eq 0) { return $null }
+    $s = @($times | Sort-Object)
+    return [double]$s[[int][math]::Floor(($s.Count - 1) / 2)]
+}
+
+# Forgets the addresses Windows remembered. Returns how many there were.
+function Clear-DnsCache {
+    $n = 0
+    try { $n = @(Get-DnsClientCache -ErrorAction Stop).Count } catch {}
+    try { Clear-DnsClientCache -ErrorAction Stop }
+    catch { [void](& "$env:SystemRoot\System32\ipconfig.exe" /flushdns) }
+    return $n
+}
+
+# Do names still work through the DNS Windows uses now?
+function Test-DnsWorks {
+    foreach ($n in @('www.wikipedia.org', 'www.microsoft.com')) {
+        try { [void](Resolve-DnsName -Name $n -Type A -DnsOnly -QuickTimeout -ErrorAction Stop); return $true } catch {}
+    }
+    return $false
+}
+
+# Sets the DNS of one adapter: Automatic, or a list of servers (IPv4 and IPv6)
+function Set-DnsServers([int]$IfIndex, [string[]]$V4, [string[]]$V6) {
+    Set-DnsClientServerAddress -InterfaceIndex $IfIndex -ResetServerAddresses -ErrorAction Stop
+    if (@($V4).Count -gt 0) { Set-DnsClientServerAddress -InterfaceIndex $IfIndex -ServerAddresses @($V4) -ErrorAction Stop }
+    if (@($V6).Count -gt 0) {
+        # An adapter with IPv6 turned off may refuse: then only IPv4 is set
+        try { Set-DnsClientServerAddress -InterfaceIndex $IfIndex -ServerAddresses @($V6) -ErrorAction Stop } catch {}
+    }
+}
+
+# Switches to $V4 / $V6, checks that names still work, and puts the old
+# setting back by itself if they do not. Returns ok, reverted or an error.
+# Is the IPv4 DNS what was just asked for?
+function Test-DnsSet([int]$IfIndex, [string[]]$V4) {
+    if (@($V4).Count -eq 0) { return $true }
+    $now = @()
+    try { $now = @((Get-DnsClientServerAddress -InterfaceIndex $IfIndex -AddressFamily IPv4 -ErrorAction Stop).ServerAddresses) } catch { return $false }
+    return ($now -contains @($V4)[0])
+}
+
+function Switch-Dns($Info, [string[]]$V4, [string[]]$V6) {
+    try {
+        Set-DnsServers $Info.IfIndex $V4 $V6
+        if (-not (Test-DnsSet $Info.IfIndex $V4)) { Set-DnsServers $Info.IfIndex $V4 @() }
+        if (-not (Test-DnsSet $Info.IfIndex $V4)) { throw 'the new DNS did not stick' }
+    }
+    catch {
+        try { Set-DnsServers $Info.IfIndex $Info.Hand4 $Info.Hand6 } catch {}
+        return ('error: ' + $_.Exception.Message)
+    }
+    [void](Clear-DnsCache)
+    if (Test-DnsWorks) { return 'ok' }
+    try { Set-DnsServers $Info.IfIndex $Info.Hand4 $Info.Hand6 } catch {}
+    [void](Clear-DnsCache)
+    return 'reverted'
+}
+
+function Show-DnsHelp {
+    Show-Help 'DNS' @('DNS turns a name like store.steampowered.com into the address of the server.') @(
+        @('Your ping in games', 'DNS is only used to find a server, not to play on it. Changing it does',
+          'not change your ping in a match. It can make sites and launchers start a bit sooner.'),
+        @('Automatic', 'The DNS of your router or internet provider: the Windows default. Pick it',
+          'if a site, a work or school network, or your router''s parental control stops working.'),
+        @('Cloudflare, Google, Quad9', 'Free public DNS servers. Pick the fastest one in the list. Quad9 also',
+          'blocks sites known for malware and scams.'),
+        @('Flush DNS (F)', 'Forgets the addresses Windows remembered. Fixes a site or game server that',
+          'moved and will not load. Downside: none, the next visit looks it up again.'),
+        @('Safety', 'After a change it checks that names still work. If not, it puts the old setting',
+          'back by itself. Press 1 (Automatic) to undo at any time.'),
+        @('Only this connection', 'It changes the adapter you use now (cable or Wi-Fi). If you switch to the',
+          'other one, set it there too. A VPN uses its own DNS: change it in the VPN app.'))
+}
+
+function Show-Dns {
+    $speed = $null
+    $msg = @()
+    while ($true) {
+        $link = Get-NetLink
+        $info = Get-DnsInfo $link
+        $state = Get-State
+        $old = $null
+        try { if ($state.DnsBackup) { $old = [string]$state.DnsBackup | ConvertFrom-Json } } catch {}
+        if ($old -and ([string]$old.Alias -ne $info.Alias -or $info.Id -eq 'hand')) { $old = $null }
+        $canSet = $script:IsAdmin -and $info.IfIndex -and $link.Kind -ne 'other'
+
+        if ($null -eq $speed -and $info.IfIndex) {
+            Show-Screen 'DNS' $true
+            Say '   Testing how fast each DNS answers from this PC...' DarkGray
+            $speed = @{}
+            $i = 0
+            foreach ($p in $script:DnsList) {
+                $i++
+                Show-Progress $i $script:DnsList.Count ('Testing ' + $p.Name)
+                $srv = if ($p.Id -eq 'auto') { if ($link.V6) { $null } elseif (@($info.Dhcp4).Count) { @($info.Dhcp4)[0] } elseif ($info.Id -eq 'auto') { @($info.V4)[0] } else { $null } }
+                       elseif ($link.V6) { $p.V6[0] } else { $p.V4[0] }
+                $speed[$p.Id] = if ($srv) { Measure-DnsServer $srv } else { $null }
+            }
+            Clear-ProgressLine
+        }
+
+        Show-Screen 'DNS' $true
+        Say '   DNS finds the address of a site or game server. A faster one makes sites'
+        Say '   and launchers start a bit sooner. It does not change your ping in a match.' DarkGray
+        Say ''
+        if (-not $info.IfIndex) {
+            Say '   Not connected to a network right now.' Yellow
+        } else {
+            Show-Set 'Connection' ('{0} ({1})' -f $info.Alias, $link.Name)
+            Write-Host '   DNS now ' -ForegroundColor Gray -NoNewline
+            Write-Host ('.' * 25 + ' ') -ForegroundColor DarkGray -NoNewline
+            $tag = if ($info.Id -eq 'hand') { 'CUSTOM' } else { (@($script:DnsList | Where-Object { $_.Id -eq $info.Id })[0]).Name.ToUpper() }
+            Show-Badge $tag $(if ($info.Id -eq 'hand') { 'Yellow' } else { 'Cyan' })
+            Write-Host ('  ' + $info.Label) -ForegroundColor White
+            Say ''
+            Say '   PICK A DNS        SPEED FROM THIS PC (lower is faster)' Cyan
+            $fast = $null
+            foreach ($p in $script:DnsList) { $v = $speed[$p.Id]; if ($null -ne $v -and ($null -eq $fast -or $v -lt $speed[$fast])) { $fast = $p.Id } }
+            $max = 0.0
+            foreach ($v in $speed.Values) { if ($null -ne $v -and $v -gt $max) { $max = $v } }
+            $n = 0
+            foreach ($p in $script:DnsList) {
+                $n++
+                $now = $p.Id -eq $info.Id
+                Write-Host '   [' -ForegroundColor DarkGray -NoNewline
+                Write-Host $n -ForegroundColor Cyan -NoNewline
+                Write-Host '] ' -ForegroundColor DarkGray -NoNewline
+                Write-Host ('{0,-12}' -f $p.Name) -ForegroundColor $(if ($now) { 'Green' } else { 'White' }) -NoNewline
+                $v = $speed[$p.Id]
+                if ($null -eq $v) {
+                    Write-Host ('{0,-17}' -f '') -NoNewline
+                    Write-Host ('{0,8}' -f $(if ($p.Id -eq 'auto' -and $link.V6) { 'not tested' } else { 'no answer' })) -ForegroundColor DarkYellow -NoNewline
+                } else {
+                    $w = [int][math]::Max(1, [math]::Round(16 * $v / [math]::Max(1.0, $max)))
+                    Write-Host ($script:BLK * $w) -ForegroundColor $(if ($p.Id -eq $fast) { 'Green' } else { 'DarkCyan' }) -NoNewline
+                    Write-Host ($script:SHD * (16 - $w) + ' ') -ForegroundColor DarkGray -NoNewline
+                    Write-Host ('{0,5} ms' -f [math]::Round($v)) -ForegroundColor White -NoNewline
+                }
+                if ($now) { Write-Host '  ' -NoNewline; Show-Badge 'NOW' Green }
+                if ($p.Id -eq $fast) { Write-Host '  fastest' -ForegroundColor Green -NoNewline }
+                Write-Host ''
+                Say ('       ' + $p.Note) DarkGray
+            }
+            if ($old) { Say-Parts '   [' DarkGray 'O' Cyan '] ' DarkGray 'Your old DNS' White ('  ' + ((@($old.V4) + @($old.V6)) -join ', ')) DarkGray }
+            Say ''
+            if (-not $script:IsAdmin) { Say '   Changing DNS needs admin: start RigCare with the .bat file.' Yellow }
+            elseif ($link.Kind -eq 'other') { Say '   You are on a VPN or mobile connection: change DNS in that app instead.' Yellow }
+            Say '   Numbers jump a little between tests: press T to test again.' DarkGray
+        }
+        foreach ($m in $msg) { Say-Parts '   ' White $m[1] $m[0] }
+        $msg = @()
+        Say ''
+        $keys = @('f', 'n', 'esc', '?')
+        $opts = @()
+        if ($canSet) { $keys += '1', '2', '3', '4'; $opts += '1-4', 'Use this DNS' }
+        if ($canSet -and $old) { $keys += 'o' }
+        $opts += 'F', 'Flush DNS'
+        if ($info.IfIndex) { $keys += 't'; $opts += 'T', 'Test again' }
+        $opts += '?', 'Help', 'N', 'Back'
+        Show-Keys @opts
+        $k = Read-Choice $keys
+        if ($k -eq '?') { Show-DnsHelp; continue }
+        if ($k -eq 't') { $speed = $null; continue }
+        if ($k -eq 'f') {
+            $c = Clear-DnsCache
+            $msg += , @('Green', ('DNS cache flushed: Windows forgot {0} remembered addresses.' -f $c))
+            continue
+        }
+        if ($k -eq 'n' -or $k -eq 'esc') { return }
+
+        # Change the DNS
+        if ($k -eq 'o') { $name = 'your old DNS'; $v4 = @($old.V4); $v6 = @($old.V6) }
+        else {
+            $p = $script:DnsList[[int]$k - 1]
+            $name = $p.Name; $v4 = @($p.V4); $v6 = @($p.V6)
+            if ($p.Id -eq $info.Id) { $msg += , @('Green', ($p.Name + ' is already in use.')); continue }
+        }
+        if (-not (Ask-YesNo ('Switch the DNS of {0} to {1}?' -f $info.Alias, $name))) { continue }
+        # A DNS you set by hand yourself (not one of these) is kept, so O can put it back
+        if ($info.Id -eq 'hand' -and $k -ne 'o') {
+            $s = Get-State
+            $s.DnsBackup = ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ Alias = $info.Alias; V4 = @($info.Hand4); V6 = @($info.Hand6) })
+            Save-State $s
+        }
+        $res = Switch-Dns $info $v4 $v6
+        if ($res -eq 'ok') {
+            if ($k -eq 'o') { $s = Get-State; $s.DnsBackup = ''; Save-State $s }
+            $msg += , @('Green', ('Done: {0} now uses {1}. Names work, checked just now.' -f $info.Alias, $name))
+            $msg += , @('DarkGray', 'Already open apps and games pick it up when they connect again.')
+        } elseif ($res -eq 'reverted') {
+            $msg += , @('Yellow', ('{0} did not work on this network, so the old setting was put back.' -f $name))
+        } else {
+            $msg += , @('Yellow', ('Windows did not accept the change, nothing was changed. ' + $res))
+        }
+    }
+}
+
+# ----------------------------------------------------- Windows health scan --
+
+# Windows is waiting for a restart to finish a repair or update: SFC cannot work until then
+function Test-RepairPending {
+    return (Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')
+}
+
+# What a tool printed: SFC writes UTF-16, DISM the console code page
+function ConvertFrom-ToolBytes([byte[]]$Bytes) {
+    if (-not $Bytes -or $Bytes.Length -eq 0) { return '' }
+    $look = [math]::Min($Bytes.Length, 400); $zero = 0
+    for ($i = 1; $i -lt $look; $i += 2) { if ($Bytes[$i] -eq 0) { $zero++ } }
+    if ($zero -gt $look / 4) { return [Text.Encoding]::Unicode.GetString($Bytes).Replace([string][char]0, '') }
+    $enc = [Text.Encoding]::Default
+    try { $enc = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage) } catch {}
+    return $enc.GetString($Bytes)
+}
+
+# Runs a Windows tool, shows its progress as a bar, and returns its exit code and text
+function Invoke-ToolRun([string]$Exe, [string]$ArgLine, [string]$Label) {
+    $r = [pscustomobject]@{ Code = $null; Text = '' }
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $Exe; $psi.Arguments = $ArgLine
+    $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true
+    try { $p = [Diagnostics.Process]::Start($psi) } catch { $r.Text = $_.Exception.Message; return $r }
+    $ms = New-Object IO.MemoryStream
+    $buf = New-Object byte[] 8192
+    $stream = $p.StandardOutput.BaseStream
+    $t0 = Get-Date; $pct = 0.0
+    $task = $stream.ReadAsync($buf, 0, $buf.Length)
+    while ($true) {
+        $got = $false
+        try { $got = $task.Wait(500) } catch { break }
+        if ($got) {
+            $n = $task.Result
+            if ($n -le 0) { break }
+            $ms.Write($buf, 0, $n)
+            $m = [regex]::Matches((ConvertFrom-ToolBytes $ms.ToArray()), '(\d{1,3}(?:[.,]\d+)?)\s?%')
+            if ($m.Count -gt 0) {
+                $v = 0.0
+                if ([double]::TryParse($m[$m.Count - 1].Groups[1].Value.Replace(',', '.'), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$v) -and $v -le 100) { $pct = $v }
+            }
+            $task = $stream.ReadAsync($buf, 0, $buf.Length)
+        }
+        Show-Progress ([int]($pct * 10)) 1000 ('{0}, {1} min' -f $Label, [int]((Get-Date) - $t0).TotalMinutes)
+    }
+    $p.WaitForExit()
+    $r.Code = $p.ExitCode
+    $r.Text = ConvertFrom-ToolBytes $ms.ToArray()
+    Clear-ProgressLine
+    return $r
+}
+
+# The result a tool printed after its progress (its first sentences), to show as-is
+function Get-ToolLastWords([string]$Text, [int]$MaxChars = 160) {
+    $lines = @($Text -split "[`r`n]+" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $last = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '\d{1,3}([.,]\d+)?\s?%') { $last = $i } }
+    $tail = @($lines | Select-Object -Skip ($last + 1))
+    if ($tail.Count -eq 0) { return }
+    $out = @(); $len = 0
+    foreach ($s in ((($tail -join ' ') -replace '\s+', ' ') -split '(?<=\.)\s+')) {
+        if ($out.Count -gt 0 -and $len + $s.Length -gt $MaxChars) { break }
+        $out += $s; $len += $s.Length
+    }
+    return $out
+}
+
+# What DISM's result means: ok, source (no repair files), admin, or fail
+function Get-DismVerdict($Run) {
+    if ($null -eq $Run.Code) { return 'fail' }
+    $c = [int]$Run.Code
+    if ($c -eq 0 -or $c -eq 3010) { return 'ok' }
+    if ($c -eq 740) { return 'admin' }
+    # 0x800F081F, 0x800F0906, 0x800F0907, 0x800F0950: no repair files (internet, or a policy)
+    if (@(-2146498529, -2146498298, -2146498297, -2146498224) -contains $c) { return 'source' }
+    return 'fail'
+}
+
+# What SFC's result means. Its own sentence is read, because its exit code does
+# not say. On Windows in another language, unknown: then its words are shown.
+function Get-SfcVerdict($Run) {
+    $t = [string]$Run.Text
+    if ($t -match 'did not find any integrity violations') { return 'clean' }
+    if ($t -match 'successfully repaired') { return 'repaired' }
+    if ($t -match 'unable to fix some') { return 'notfixed' }
+    if ($t -match 'requires reboot|pending') { return 'pending' }
+    if ($t -match 'must be an administrator') { return 'admin' }
+    if ($t -match 'could not perform the requested operation') { return 'fail' }
+    if ($null -eq $Run.Code) { return 'fail' }
+    return 'unknown'
+}
+
+# Asks Windows to restart in 30 seconds (A cancels), or cancels a restart
+function Invoke-Shutdown([string[]]$ToolArgs) {
+    & "$env:SystemRoot\System32\shutdown.exe" @ToolArgs 2>$null | Out-Null
+    return $LASTEXITCODE
+}
+
+# Waits up to $Ms for a key. True if A was pressed.
+function Wait-CancelKey([int]$Ms) {
+    $until = (Get-Date).AddMilliseconds($Ms)
+    while ((Get-Date) -lt $until) {
+        $ready = $false
+        try { $ready = [Console]::KeyAvailable } catch {}
+        if ($ready -and (Read-Key) -eq 'a') { return $true }
+        Start-Sleep -Milliseconds 100
+    }
+    return $false
+}
+
+function Start-Restart([string]$Why) {
+    $code = Invoke-Shutdown @('/r', '/t', '30', '/c', ('RigCare: ' + $Why))
+    if ($code -ne 0) {
+        Say ''
+        Say ('   Windows did not start the restart (code {0}). Restart from Start > Power.' -f $code) Yellow
+        return
+    }
+    Say ''
+    for ($s = 30; $s -gt 0; $s--) {
+        Write-Host ("`r   Restarting in {0,2} seconds. Save your work now. Press A to cancel. " -f $s) -ForegroundColor Yellow -NoNewline
+        if (Wait-CancelKey 1000) {
+            [void](Invoke-Shutdown @('/a'))
+            Clear-ProgressLine
+            Say '   Restart canceled. Restart later from Start > Power > Restart.' Green
+            return
+        }
+    }
+    Say ''
+}
+
+# "Restart now or later?" R starts a 30-second countdown that A can cancel.
+function Ask-Restart([string]$Question, [string]$Why) {
+    Say ''
+    Say ('   ' + $Question) White
+    Show-Keys 'R' 'Restart now' 'L' 'Later'
+    $k = Read-Choice @('r', 'l', 'n', 'esc')
+    if ($k -eq 'r') { Start-Restart $Why; return }
+    Say '   OK. Restart when you are ready: Start > Power > Restart.' DarkGray
+}
+
+function Show-HealthHelp {
+    Show-Help 'WINDOWS HEALTH SCAN' @('Two repair tools that come with Windows, run one after the other.') @(
+        @('1. DISM', 'Checks the copy Windows keeps to repair itself, and fixes it with files from',
+          'Windows Update. Needs internet. SFC uses this copy, so it runs first.'),
+        @('2. SFC (sfc /scannow)', 'Checks every Windows system file and replaces the damaged ones with good',
+          'copies.'),
+        @('When to run it', 'When Windows crashes, freezes, shows errors, or an update keeps failing.',
+          'Not needed on a PC that works fine: it does not make a healthy PC faster.'),
+        @('Safe', 'Only Windows'' own files are checked. Your files, apps, games and settings',
+          'are not touched. You can keep using the PC while it runs.'),
+        @('Restart', 'After a repair, a restart finishes it. It asks you: now or later.'))
+}
+
+function Invoke-HealthScan {
+  while ($true) {
+    Show-Screen 'WINDOWS HEALTH SCAN' $true
+    Say '   Checks Windows'' own system files and repairs the damaged ones, with two'
+    Say '   tools built into Windows. Your files, apps, games and settings are not touched.'
+    Say ''
+    Show-Step 'wait' 'DISM' 'repairs the copy Windows fixes itself from     5-15 min'
+    Show-Step 'wait' 'SFC' 'checks every Windows file, fixes broken ones    5-15 min'
+    Say ''
+    if (-not $script:IsAdmin) {
+        Say '   This needs admin rights: start RigCare with the .bat file.' Yellow
+        Wait-Back 'Press any key to go back'
+        return
+    }
+    if (Test-RepairPending) {
+        Say '   Windows is waiting for a restart to finish an update or repair. Restart' Yellow
+        Say '   first, then run the scan: until then SFC cannot repair anything.' Yellow
+        Ask-Restart 'Restart now or later?' 'restarting to finish a Windows update.'
+        Wait-Back 'Press any key to go back'
+        return
+    }
+    Say '   You can keep using the PC. Do not turn it off. Laptops: plug in the charger.' DarkGray
+    Say '   Closing this window stops the scan: that is safe, it just repairs nothing.' DarkGray
+    Say ''
+    Show-Keys 'Y' 'Start the scan' '?' 'Help' 'N' 'Back'
+    $k = Read-Choice @('y', '?', 'n', 'esc')
+    if ($k -eq '?') { Show-HealthHelp; continue }
+    if ($k -ne 'y') { return }
+    break
+  }
+
+    $sys = "$env:SystemRoot\System32"
+    Show-Screen 'WINDOWS HEALTH SCAN' $true
+    Show-Step 'run' 'DISM' 'repairs the copy Windows fixes itself from     5-15 min'
+    Show-Step 'wait' 'SFC' 'checks every Windows file, fixes broken ones    5-15 min'
+    Say ''
+    $dism = Invoke-ToolRun "$sys\dism.exe" '/Online /Cleanup-Image /RestoreHealth' 'Step 1 of 2: DISM'
+    $dv = Get-DismVerdict $dism
+
+    Show-Screen 'WINDOWS HEALTH SCAN' $true
+    $dText = switch ($dv) { 'ok' { 'OK: the repair copy is healthy' } 'source' { 'could not get repair files from Windows Update' } default { 'did not finish' } }
+    Show-Step 'done' 'DISM' $dText $(if ($dv -eq 'ok') { 'OK' } else { '!' }) $(if ($dv -eq 'ok') { 'Green' } else { 'Yellow' })
+    Show-Step 'run' 'SFC' 'checks every Windows file, fixes broken ones    5-15 min'
+    Say ''
+    $sfc = Invoke-ToolRun "$sys\sfc.exe" '/scannow' 'Step 2 of 2: SFC'
+    $sv = Get-SfcVerdict $sfc
+
+    $s = Get-State; $s.LastHealth = (Get-Date).ToString('s'); Save-State $s
+
+    # The result
+    Show-Screen 'WINDOWS HEALTH SCAN' $true
+    Show-Step 'done' 'DISM' $dText $(if ($dv -eq 'ok') { 'OK' } else { '!' }) $(if ($dv -eq 'ok') { 'Green' } else { 'Yellow' })
+    switch ($sv) {
+        'clean'    { Show-Step 'done' 'SFC' 'OK: no damaged Windows files' 'OK' Green }
+        'repaired' { Show-Step 'done' 'SFC' 'found damaged Windows files and repaired them' 'FIXED' Cyan }
+        'notfixed' { Show-Step 'done' 'SFC' 'found damaged files it could not repair' '!' Red }
+        'pending'  { Show-Step 'done' 'SFC' 'Windows needs a restart before it can repair' '!' Yellow }
+        'unknown'  { Show-Step 'done' 'SFC' 'finished: see what Windows says below' 'DONE' Cyan }
+        default    { Show-Step 'done' 'SFC' 'could not run the check' '!' Yellow }
+    }
+    $words = @(Get-ToolLastWords $sfc.Text)
+    if ($words.Count -gt 0) {
+        Say ''
+        Say '   Windows says:' DarkGray
+        foreach ($w in $words) { foreach ($l in (Format-Wrap $w 72)) { Say ('      ' + $l) DarkGray } }
+    }
+    $big = switch ($sv) { 'clean' { if ($dv -eq 'ok') { 'HEALTHY' } else { 'MOSTLY OK' } } 'repaired' { 'REPAIRED' } 'unknown' { 'SCAN DONE' } default { 'NEEDS A LOOK' } }
+    $small = switch ($sv) { 'clean' { 'Windows files are fine' } 'repaired' { 'restart to finish the repair' } 'unknown' { 'read Windows'' message above' } default { 'see the steps below' } }
+    $col = switch ($sv) { 'clean' { if ($dv -eq 'ok') { 'Green' } else { 'Yellow' } } 'repaired' { 'Cyan' } 'unknown' { 'Cyan' } default { 'Yellow' } }
+    Show-Box $big $small $col
+
+    $tips = @()
+    if ($dv -eq 'source') { $tips += 'DISM needs the internet to get repair files. Check the connection and run the scan again.' }
+    elseif ($dv -ne 'ok') { $code = if ($null -ne $dism.Code) { '0x{0:X8}' -f [int]$dism.Code } else { 'none' }; $tips += ('DISM stopped (code {0}). Restart the PC and run the scan again.' -f $code) }
+    switch ($sv) {
+        'clean'    { $tips += 'No repair was needed. If Windows still has problems, they come from a driver or an app, not from damaged Windows files.' }
+        'repaired' { $tips += 'Windows replaced the damaged files with good copies. Restart to finish, then run the scan once more to confirm.' }
+        'notfixed' { $tips += 'Restart, then run the scan again: the second run often repairs the rest. If it still cannot, Settings > System > Recovery > "Fix problems using Windows Update" reinstalls Windows and keeps your files and apps.' }
+        'pending'  { $tips += 'Restart the PC, then run the scan again.' }
+        'unknown'  { $tips += 'Windows is not in English here, so read its message above.' }
+        default    { $tips += 'Restart the PC and run the scan again.' }
+    }
+    Say ''
+    Say '   WHAT THIS MEANS FOR YOU' Cyan
+    foreach ($t in $tips) { foreach ($l in (Format-Wrap $t 76)) { Say ('   ' + $l) } }
+
+    $need = $sv -in 'repaired', 'pending', 'notfixed' -or (Test-RepairPending)
+    $q = if ($need) { 'A restart is needed to finish. Restart now or later?' } else { 'No restart is needed, but you can. Restart now or later?' }
+    Ask-Restart $q 'restarting to finish the Windows repair.'
+    Wait-Back
+}
+
+# ------------------------------------------------------------- update check --
+
+$script:RepoApi = 'https://api.github.com/repos/iTempzy/pc-cleaner-and-optimizer/releases/latest'
+$script:RepoPage = 'https://github.com/iTempzy/pc-cleaner-and-optimizer/releases/latest'
+
+# Asks GitHub for the newest version number, at most once a day. Only the
+# version number is read; nothing about you or your PC is sent. It runs in the
+# background, so a slow or missing internet never holds up the menu. Any
+# problem (no internet, GitHub down) is ignored: the menu just shows no update line.
+$script:UpdJob = $null
+function Start-UpdateCheck {
+    if ($script:UpdJob) { return }
+    $days = Get-DaysSince (Get-State).LastUpdateCheck
+    if ($null -ne $days -and $days -lt 1) { return }
+    $code = {
+        param([string]$Url)
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+            $req = [Net.HttpWebRequest]::Create($Url)
+            $req.UserAgent = 'RigCare-by-Temp'
+            $req.Accept = 'application/vnd.github+json'
+            $req.Timeout = 8000
+            $req.ReadWriteTimeout = 8000
+            $resp = $req.GetResponse()
+            try {
+                $sr = New-Object IO.StreamReader($resp.GetResponseStream())
+                $text = $sr.ReadToEnd()
+            } finally { $resp.Close() }
+            $m = [regex]::Match($text, '"tag_name"\s*:\s*"[^"0-9]*(\d+(\.\d+){1,3})')
+            if ($m.Success) { return $m.Groups[1].Value }
+        } catch {}
+        return ''
+    }
+    $ps = [PowerShell]::Create()
+    [void]$ps.AddScript($code.ToString()).AddArgument($script:RepoApi)
+    $script:UpdJob = [pscustomobject]@{ Ps = $ps; Handle = $ps.BeginInvoke() }
+}
+
+# Takes the answer once it is there (waits at most $WaitMs) and saves it
+function Receive-UpdateCheck([int]$WaitMs = 0) {
+    $j = $script:UpdJob
+    if (-not $j) { return }
+    if (-not $j.Handle.IsCompleted -and $WaitMs -gt 0) { [void]$j.Handle.AsyncWaitHandle.WaitOne($WaitMs) }
+    if (-not $j.Handle.IsCompleted) { return }
+    $script:UpdJob = $null
+    $v = ''
+    try { $v = [string](@($j.Ps.EndInvoke($j.Handle)) | Select-Object -Last 1) } catch {}
+    try { $j.Ps.Dispose() } catch {}
+    $s = Get-State
+    $s.LastUpdateCheck = (Get-Date).ToString('s')
+    if ($v -match '^\d+(\.\d+){1,3}$') { $s.LatestVersion = $v }
+    Save-State $s
+}
+
+function Update-LatestVersion([int]$WaitMs = 9000) {
+    Start-UpdateCheck
+    Receive-UpdateCheck $WaitMs
+}
+
+# '1.3' and '1.3.0' are the same version: fill the missing parts with 0
+function ConvertTo-Version4([string]$V) {
+    $p = @($V.Split('.') | ForEach-Object { [int]$_ })
+    while ($p.Count -lt 4) { $p += 0 }
+    return New-Object Version $p[0], $p[1], $p[2], $p[3]
+}
+
+# The newer version's number, or '' when this one is the newest
+function Get-NewerVersion {
+    $v = [string](Get-State).LatestVersion
+    if (-not $v) { return '' }
+    try { if ((ConvertTo-Version4 $v) -gt (ConvertTo-Version4 $script:Version)) { return $v } } catch {}
+    return ''
+}
+
+# ------------------------------------------------------------------ [7] tips --
 
 function Show-Tips {
     Show-Screen 'TIPS'
     Say '   WHEN TO RUN WHAT' Cyan
+    Show-Row 'Quick Boost' 'once a month: cleanup, shaders and tweaks in one' White Gray 18
+    Show-Row 'Game Check' 'when a game stutters, lags or will not start' White Gray 18
     Show-Row 'PC Cleanup' 'once a month, or when a drive is almost full' White Gray 18
     Show-Row 'Shader Cleanup' 'every 3 months, or after a big GPU driver update' White Gray 18
     Show-Row 'Speed Tweaks' 'once, and again after a big Windows update' White Gray 18
     Show-Row 'Startup Apps' 'when your PC starts slowly' White Gray 18
     Show-Row 'Bloatware' 'once, on a new PC or after a big Windows update' White Gray 18
+    Show-Row 'Health scan' 'when Windows crashes or acts strange (PC Cleanup > H)' White Gray 18
+    Show-Row 'Flush DNS' 'when a site or game server will not load (Game Check > 4)' White Gray 18
     Show-Row 'Restart your PC' 'once a week. Use Restart, not Shut down:' White Gray 18
     Say '                       Shut down does not fully reset Windows.' DarkGray
     Say ''
@@ -2372,7 +4051,9 @@ function Show-Status([string]$Label, $Days, [int]$Every, [string]$Key) {
 }
 
 function Show-Menu {
-    Show-Screen ''
+    # Kept short (under 30 lines), so it fits a normal window without scrolling
+    try { Clear-Host } catch {}
+    Show-Logo
     Show-Line
     foreach ($d in Get-Drives) {
         $size = [double]$d.Size; $free = [double]$d.FreeSpace
@@ -2380,9 +4061,10 @@ function Show-Menu {
         $f = [int][math]::Round($w * ($size - $free) / $size)
         $col = if ($free / $size -lt 0.10) { 'Red' } elseif ($free / $size -lt 0.20) { 'Yellow' } else { 'Green' }
         Write-Host ('   ' + $d.DeviceID + '  ') -ForegroundColor White -NoNewline
-        Write-Host ($script:HHL * $f) -ForegroundColor $col -NoNewline
-        Write-Host ($script:HL * ($w - $f)) -ForegroundColor DarkGray -NoNewline
-        Write-Host ('  {0} free of {1}' -f (Format-Size $free), (Format-Size $size)) -ForegroundColor Gray
+        Write-Host ($script:BLK * $f) -ForegroundColor $col -NoNewline
+        Write-Host ($script:SHD * ($w - $f)) -ForegroundColor DarkGray -NoNewline
+        Write-Host ('  {0} free' -f (Format-Size $free)) -ForegroundColor White -NoNewline
+        Write-Host (' of {0}' -f (Format-Size $size)) -ForegroundColor DarkGray
     }
     Show-Line
     $s = Get-State
@@ -2402,34 +4084,45 @@ function Show-Menu {
         Write-Host (Format-Size ([double]$s.TotalFreed)) -ForegroundColor Cyan
     }
     Show-Line
-    Say ''
-    Say-Parts '   [' DarkGray '1' Cyan ']  ' DarkGray 'PC Cleanup        ' White 'temp files, caches, crash dumps, leftovers' DarkGray
+    Say-Parts '   [' DarkGray 'Q' Cyan ']  ' DarkGray 'Quick Boost       ' Green 'not sure? start here: the safe basics in one go' DarkGray
+    Say-Parts '   [' DarkGray '1' Cyan ']  ' DarkGray 'PC Cleanup        ' White 'temp files, caches, leftovers + Windows health scan' DarkGray
     Say-Parts '   [' DarkGray '2' Cyan ']  ' DarkGray 'Shader Cleanup    ' White 'old GPU shader files your games stopped using' DarkGray
     Say-Parts '   [' DarkGray '3' Cyan ']  ' DarkGray 'Speed Tweaks      ' White 'PC check + gaming tweaks (revert any time)' DarkGray
     Say-Parts '   [' DarkGray '4' Cyan ']  ' DarkGray 'Startup Apps      ' White 'choose what starts with Windows' DarkGray
     Say-Parts '   [' DarkGray '5' Cyan ']  ' DarkGray 'Remove Bloatware  ' White 'preinstalled apps you never use' DarkGray
-    Say-Parts '   [' DarkGray '6' Cyan ']  ' DarkGray 'Tips              ' White 'what to run and when, app update check' DarkGray
+    Say-Parts '   [' DarkGray '6' Cyan ']  ' DarkGray 'Game Check        ' White 'slow apps, internet + DNS, game files' DarkGray
+    Say-Parts '   [' DarkGray '7' Cyan ']  ' DarkGray 'Tips              ' White 'what to run and when, app update check' DarkGray
     Say-Parts '   [' DarkGray '0' Cyan ']  ' DarkGray 'Exit' White
-    Say ''
-    Say '   Press a number' DarkGray
+    try { Receive-UpdateCheck } catch {}
+    $newer = Get-NewerVersion
+    if ($newer) {
+        Say ''
+        Say-Parts '   New: RigCare v' Yellow $newer Yellow ' is out. Press ' White 'U' Cyan ' to open the download page.' White
+    }
 }
 
 function Start-Main {
     $script:U = Get-TargetUser
-    $script:StateFile = Join-Path $script:U.Local 'PC Cleaner by Temp\state.json'
-    try { $Host.UI.RawUI.WindowTitle = 'PC Cleaner - made by Temp' } catch {}
+    $script:StateFile = Join-Path (Get-DataFolder $script:U.Local) 'state.json'
+    try { $Host.UI.RawUI.WindowTitle = 'RigCare - made by Temp' } catch {}
     try { [Console]::CursorVisible = $false } catch {}
+    try { Update-LatestVersion 1500 } catch {}
     while ($true) {
         Show-Menu
-        $k = Read-Choice @('1', '2', '3', '4', '5', '6', '0', 'esc')
+        $keys = @('q', '1', '2', '3', '4', '5', '6', '7', '0', 'esc')
+        if (Get-NewerVersion) { $keys += 'u' }
+        $k = Read-Choice $keys
         if ($k -eq '0' -or $k -eq 'esc') { return }
         try {
-            if ($k -eq '1') { Invoke-PcCleanup }
+            if ($k -eq 'q') { Invoke-QuickBoost }
+            elseif ($k -eq 'u') { Open-ForUser $script:RepoPage }
+            elseif ($k -eq '1') { Invoke-PcCleanup }
             elseif ($k -eq '2') { Invoke-ShaderCleanup }
             elseif ($k -eq '3') { Invoke-SpeedTweaks }
             elseif ($k -eq '4') { Show-StartupApps }
             elseif ($k -eq '5') { Show-Bloatware }
-            elseif ($k -eq '6') { Show-Tips }
+            elseif ($k -eq '6') { Show-GameCheck }
+            elseif ($k -eq '7') { Show-Tips }
         } catch {
             Say ''
             Say ('   Something went wrong: ' + $_.Exception.Message) Red

@@ -1,16 +1,26 @@
-PC CLEANER  -  made by Temp
-===========================
+RIGCARE  -  made by Temp
+========================
+Called PC Cleaner up to v1.2. Your saved settings come along by themselves.
 
 HOW TO USE
-1. Extract "PC Cleaner.bat" anywhere (your Desktop is fine).
+1. Extract "RigCare.bat" anywhere (your Desktop is fine).
 2. Double-click it and click "Yes" when Windows asks for admin rights.
    If Windows shows a warning first, click "More info" > "Run anyway"
    (or "Run"). It shows up because the file came from the internet.
    Some antivirus apps also warn about any script that asks for admin
    rights: open the file in Notepad to read every line it runs.
-3. Press a number in the menu. Nothing changes until you say yes.
+3. Press a key in the menu. Nothing changes until you say yes.
+   Not sure where to start? Press Q (Quick Boost).
+   Not sure what something does? Press ? (or F1) on that screen.
 
 WHAT IT DOES
+[Q] Quick Boost
+    The safe basics in one go: PC Cleanup, old shader files and the
+    tweaks Speed Tweaks recommends for your PC. It shows the whole list
+    first and asks once. The Recycle Bin, Fortnite replays, the deep
+    Windows Update cleanup, telemetry, the power plan, startup apps and
+    bloatware stay your choice, in their own menus.
+
 [1] PC Cleanup
     Temp files, browser / Discord / Steam / launcher caches, crash dumps,
     Windows Update leftovers and old driver installer files.
@@ -22,6 +32,11 @@ WHAT IT DOES
     closes Windows, anti-cheat or its own window.
     Fortnite auto-saved replays, the Recycle Bin and the deep Windows
     Update cleanup are each asked about separately.
+    H = Windows health scan: Windows' own repair tools, DISM and then
+        sfc /scannow, check the Windows system files and replace the
+        damaged ones (5-15 minutes each). Your files are not touched.
+        Then it asks: restart now or later. Restart now counts down
+        30 seconds, and A cancels it.
 
 [2] Shader Cleanup
     Removes GPU shader cache files (NVIDIA, AMD, Intel) your games stopped
@@ -60,12 +75,36 @@ WHAT IT DOES
     Never touches the Microsoft Store, Xbox apps (games need them),
     Photos, Paint, Notepad, Calculator or Windows Security.
 
-[6] Tips
+[6] Game Check
+    For when games run badly. It only looks, and changes nothing unless
+    you ask.
+    1 = What is slowing me down: the apps using the most CPU, RAM and
+        graphics card right now. Press an app's number to close it (it
+        asks first). Windows parts, games with anti-cheat and this window
+        are never offered.
+    2 = Internet check: Wi-Fi or cable, Wi-Fi signal, ping, jitter and
+        lost packets to your router and to the internet, and what the
+        numbers mean (for example "Wi-Fi is the problem").
+    3 = Game files check: are Visual C++ (2008 to 2026) and the older
+        DirectX files installed? F installs missing Visual C++ from
+        Microsoft (winget), after it shows the list and you say yes.
+        For DirectX it opens Microsoft's own download page.
+    4 = DNS: which DNS your PC uses, and how fast your router,
+        Cloudflare, Google and Quad9 answer. F flushes the DNS cache.
+        1-4 switches DNS after asking, and puts the old one back by
+        itself if sites stop working. O = back to the DNS you had set
+        yourself. DNS does not change your ping in a match.
+
+[7] Tips
     What to run, and when. U = list app updates (installs nothing).
 
 Long lists come in pages: use the Left / Right arrow keys.
 
 WHEN
+- Quick Boost: once a month (it covers Cleanup, Shaders and Tweaks).
+- Game Check: when a game stutters, lags or will not start.
+- Health scan (PC Cleanup > H): when Windows crashes, freezes or an
+  update keeps failing. A PC that works fine does not need it.
 - PC Cleanup: once a month.
 - Shader Cleanup: every 3 months, or after a big graphics driver update.
 - Speed Tweaks and Bloatware: once, and again after a big Windows update.
@@ -82,4 +121,18 @@ Your files (Desktop, Documents, Downloads, Pictures, Videos), game saves,
 passwords, logins, browser history and bookmarks, Spotify songs.
 No "FPS boost" registry hacks: only tweaks that really do something.
 
+INTERNET
+Once a day the menu asks GitHub for the newest version number. If there
+is a newer one, it tells you, and U opens the download page. The Internet
+check pings your router and 1.1.1.1 when you start it, and the DNS
+screen times a few lookups with your router, Cloudflare, Google and
+Quad9. Nothing about you or your PC is sent, and nothing is downloaded
+by itself: only the Visual C++ fix (F) downloads, from Microsoft, after
+you say yes, and the health scan (H) may get repair files from Windows
+Update.
+
 It's one plain text file: open it in Notepad to read every line it runs.
+
+Copyright (c) 2026 Temp. All rights reserved. Free to use on your own
+PCs. Do not change it, reuse its code or upload copies elsewhere: share
+the link to the GitHub page instead. See the LICENSE file.

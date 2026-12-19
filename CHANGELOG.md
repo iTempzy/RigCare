@@ -1,6 +1,25 @@
 # Changes
 
-Each version below becomes a download on the Releases page. The version number is `$script:Version` in `PC Cleaner.bat`.
+Each version below becomes a download on the Releases page. The version number is `$script:Version` in `RigCare.bat` (`PC Cleaner.bat` up to v1.2).
+
+## v1.3
+
+- **New name: RigCare.** It does much more than clean now, so PC Cleaner is now called RigCare, and the file is `RigCare.bat`. Your saved settings and undo backups come along by themselves: on its first start it renames its data folder from `PC Cleaner by Temp` to `RigCare by Temp`. Use `RigCare.bat` from now on; you can delete the old `PC Cleaner.bat`.
+- **License:** from v1.3, RigCare is all rights reserved instead of MIT. You can use it for free on your own PCs and read every line of it, but not change it, reuse its code or upload copies elsewhere. This covers every version, including the earlier PC Cleaner versions (v1.1 and v1.2), which were MIT licensed before. See `LICENSE`.
+- **Quick Boost (Q):** not sure where to start? One key does the safe basics: PC Cleanup, old shader files and the tweaks Speed Tweaks recommends for your PC. It shows the whole list first and asks once. The choices that are yours (Recycle Bin, Fortnite replays, deep Windows Update cleanup, telemetry, power plan, startup apps, bloatware) stay in their own menus.
+- **Press ? to explain:** Quick Boost, PC Cleanup, Speed Tweaks, Startup Apps, Bloatware and Game Check's app list each have a help page: what each item does, what you will notice, and the downside. F1 works too.
+- **Honest results:** after each job, a "What this means for you" note says what to expect. For example, freeing space does not raise FPS by itself, and games rebuild shaders once after a Shader Cleanup.
+- **Game Check (6):**
+  - **What is slowing me down:** the apps using the most CPU, RAM and graphics card right now. Press an app's number to close it: it asks first, asks the app to close normally, and only forces it if you say yes again. Windows parts, apps that protect themselves (like games with anti-cheat) and RigCare's own window are never offered.
+  - **Internet check:** Wi-Fi or cable, Wi-Fi signal and band, and ping, jitter and lost packets to your router and to the internet, with plain verdicts like "Wi-Fi is the problem" or "the delay is after your router". It also spots downloads running during the test.
+  - **Game files check:** whether Visual C++ 2015-2026 (64-bit and 32-bit), the older Visual C++ 2008, 2010, 2012 and 2013, and all 91 files of the DirectX June 2010 runtime (DirectX 9 / 10 / 11 era, in the 64-bit and 32-bit folders) are installed. **F** installs the missing Visual C++ versions from Microsoft with winget, after showing the list and asking. It then checks the files again, so the result is what is really on the PC. For DirectX it opens Microsoft's own download page.
+- **DNS (Game Check > 4, or D in the Internet check):** shows which DNS your PC uses and how fast your router, Cloudflare, Google and Quad9 answer from your PC. **F** flushes the DNS cache. **1-4** switches DNS after asking, then checks that names still work, and puts the old setting back by itself if they do not. A DNS you had set yourself is saved first, and **O** puts it back.
+- **Windows health scan (PC Cleanup > H):** runs Windows' own repair tools, DISM and then `sfc /scannow`, with a progress bar, then says in plain words what they found (healthy, repaired, or needs a look) and what to do next. It then asks: restart now or later. Restart now counts down 30 seconds, and **A** cancels it.
+- **New look:** colored key hints, status badges (OK, FIXED, NOW) and clearer drive bars.
+- **Update check:** once a day the menu asks GitHub for the latest version number, in the background, so a slow internet never holds up the menu. When there is a newer one, the menu says so and **U** opens the download page. Nothing about you or your PC is sent, and nothing is downloaded by itself.
+- Tips moved to **7**. The menu is shorter, so it fits a normal window.
+- Number keys work without Shift on AZERTY keyboards, and letter keys work on non-Latin keyboard layouts.
+- PC Cleanup now keeps files from the last 24 hours in every temp and installer folder. Before, the installer temp folder and the LM Studio and CurseForge update files had no such limit.
 
 ## v1.2
 

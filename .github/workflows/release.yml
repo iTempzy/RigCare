@@ -1,13 +1,13 @@
 name: Release
 
 # Builds the download zip and publishes it on the Releases page whenever the
-# PC Cleaner changes. A new version number ($script:Version in PC Cleaner.bat)
+# RigCare changes. A new version number ($script:Version in RigCare.bat)
 # makes a new release; the same number refreshes the zip of the existing one.
 
 on:
   push:
     branches: [main]
-    paths: ['PC Cleaner.bat', 'READ ME.txt', 'CHANGELOG.md']
+    paths: ['RigCare.bat', 'READ ME.txt', 'CHANGELOG.md', 'LICENSE']
   workflow_dispatch:
 
 permissions:
@@ -19,22 +19,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Read the version from PC Cleaner.bat
+      - name: Read the version from RigCare.bat
         id: v
         run: |
-          ver=$(sed -n "s/^\$script:Version = '\([0-9.]*\)'.*/\1/p" "PC Cleaner.bat" | head -n 1)
-          if [ -z "$ver" ]; then echo "No \$script:Version found in PC Cleaner.bat" >&2; exit 1; fi
+          ver=$(sed -n "s/^\$script:Version = '\([0-9.]*\)'.*/\1/p" "RigCare.bat" | head -n 1)
+          if [ -z "$ver" ]; then echo "No \$script:Version found in RigCare.bat" >&2; exit 1; fi
           echo "ver=$ver" >> "$GITHUB_OUTPUT"
 
       - name: Build the zip
         run: |
           mkdir out
-          zip -j "out/PC-Cleaner-by-Temp-v${{ steps.v.outputs.ver }}.zip" "PC Cleaner.bat" "READ ME.txt"
+          zip -j "out/RigCare-by-Temp-v${{ steps.v.outputs.ver }}.zip" "RigCare.bat" "READ ME.txt" "LICENSE"
 
       - name: Release notes from CHANGELOG.md
         run: |
           awk -v v="## v${{ steps.v.outputs.ver }}" '{ sub(/\r$/, "") } $0 == v { p = 1; next } /^## / { p = 0 } p' CHANGELOG.md > notes.md
-          printf '\n**How to use:** download the zip below, extract it, double-click `PC Cleaner.bat` and click Yes. If Windows says "Windows protected your PC", click More info > Run anyway.\n' >> notes.md
+          printf '\n**How to use:** download the zip below, extract it, double-click `RigCare.bat` and click Yes. If Windows says "Windows protected your PC", click More info > Run anyway.\n' >> notes.md
 
       - name: Create or update the release
         env:
@@ -45,5 +45,5 @@ jobs:
             gh release upload "$tag" out/*.zip --clobber
             gh release edit "$tag" --notes-file notes.md
           else
-            gh release create "$tag" out/*.zip --title "PC Cleaner by Temp $tag" --notes-file notes.md --target "$GITHUB_SHA"
+            gh release create "$tag" out/*.zip --title "RigCare by Temp $tag" --notes-file notes.md --target "$GITHUB_SHA"
           fi
