@@ -2,12 +2,25 @@
 
 Each version below becomes a download on the Releases page. The version number is `$script:Version` in `RigCare.bat` (`PC Cleaner.bat` up to v1.2).
 
+## v1.3.1
+
+Fixes for v1.3:
+
+- **Speed Tweaks** shows "off -> on" with an arrow again, not a triangle.
+- **Restart after the health scan:** a line now says that closing the window or Ctrl+C does not cancel it. Press **A** (or run `shutdown /a`).
+- **DNS:** a DNS you set yourself that mixes a known one (like 1.1.1.1) with your own second server is now saved before a switch, so **O** can put it back. One lost answer no longer ends a server's speed test, and on IPv6-only networks the check after a switch also looks up IPv6 addresses.
+- **Health scan:** error text from SFC and DISM is read too, so it never prints over the progress bar.
+- **Update check:** after a start without internet, the next start tries again instead of waiting a day.
+- **App updates (Tips > U):** says so when winget cannot check.
+- **Menu:** on the exact day a cleanup is due, it says "time to run it again". Intel Arc graphics cards are found also when Windows leaves "(TM)" out of the name. The cursor comes back when RigCare closes, and a few lines fit 80-column windows better.
+- **License wording:** the all-rights-reserved notice applies to v1.3 and later. Copies of v1.1 and v1.2 keep the MIT License they were released under.
+
 ## v1.3
 
 - **New name: RigCare.** It does much more than clean now, so PC Cleaner is now called RigCare, and the file is `RigCare.bat`. Your saved settings and undo backups come along by themselves: on its first start it renames its data folder from `PC Cleaner by Temp` to `RigCare by Temp`. Use `RigCare.bat` from now on; you can delete the old `PC Cleaner.bat`.
-- **License:** from v1.3, RigCare is all rights reserved instead of MIT. You can use it for free on your own PCs and read every line of it, but not change it, reuse its code or upload copies elsewhere. This covers every version, including the earlier PC Cleaner versions (v1.1 and v1.2), which were MIT licensed before. See `LICENSE`.
+- **License:** from v1.3, RigCare is all rights reserved instead of MIT. You can use it for free on your own PCs and read every line of it, but not change it, reuse its code or upload copies elsewhere. This applies to v1.3 and later releases; it does not revoke the MIT License for copies of v1.1 and v1.2 already distributed under it. See `LICENSE`.
 - **Quick Boost (Q):** not sure where to start? One key does the safe basics: PC Cleanup, old shader files and the tweaks Speed Tweaks recommends for your PC. It shows the whole list first and asks once. The choices that are yours (Recycle Bin, Fortnite replays, deep Windows Update cleanup, telemetry, power plan, startup apps, bloatware) stay in their own menus.
-- **Press ? to explain:** Quick Boost, PC Cleanup, Speed Tweaks, Startup Apps, Bloatware and Game Check's app list each have a help page: what each item does, what you will notice, and the downside. F1 works too.
+- **Press ? to explain:** Quick Boost, PC Cleanup, Speed Tweaks, Startup Apps, Bloatware, Game Check's app list, DNS and the Windows health scan each have a help page: what each item does, what you will notice, and the downside. F1 works too.
 - **Honest results:** after each job, a "What this means for you" note says what to expect. For example, freeing space does not raise FPS by itself, and games rebuild shaders once after a Shader Cleanup.
 - **Game Check (6):**
   - **What is slowing me down:** the apps using the most CPU, RAM and graphics card right now. Press an app's number to close it: it asks first, asks the app to close normally, and only forces it if you say yes again. Windows parts, apps that protect themselves (like games with anti-cheat) and RigCare's own window are never offered.

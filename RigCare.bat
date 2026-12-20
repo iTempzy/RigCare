@@ -71,7 +71,7 @@ exit /b
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference    = 'SilentlyContinue'
 
-$script:Version = '1.3'
+$script:Version = '1.3.1'
 $script:IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 $script:Files = 0
@@ -144,7 +144,7 @@ function Show-SmallLogo {
     Write-Host ''
     Write-Host '  RIG' -ForegroundColor Magenta -NoNewline
     Write-Host 'CARE' -ForegroundColor Cyan -NoNewline
-    $left = '  RIGCARE  v' + $script:Version
+    $left = 'RIGCARE  v' + $script:Version
     Write-Host ('  v' + $script:Version + (' ' * (55 - $left.Length - 12))) -ForegroundColor DarkGray -NoNewline
     Write-Host 'made by ' -ForegroundColor Gray -NoNewline
     Write-Host 'Temp' -ForegroundColor Magenta
@@ -1413,7 +1413,7 @@ function New-Tweak([string]$Id, [string]$Name, [string]$Why, [string]$DoneText, 
 }
 
 function Get-Tweaks($Pc) {
-    $dgpu = @($Pc.Gpus | Where-Object { $_.Name -match 'GeForce|Quadro|RTX|Radeon RX|Radeon Pro|Arc\(TM\) [AB]\d' })
+    $dgpu = @($Pc.Gpus | Where-Object { $_.Name -match 'GeForce|Quadro|RTX|Radeon RX|Radeon Pro|Arc(?:\(TM\))?\s+[AB]\d' })
     $weak = ($Pc.RamGB -gt 0 -and $Pc.RamGB -le 8) -or $dgpu.Count -eq 0
     $t = @()
     if (-not $Pc.Laptop -and -not ($Pc.Cpu -match 'X3D' -and $Pc.Cores -gt 8)) {
@@ -1427,7 +1427,7 @@ function Get-Tweaks($Pc) {
     if (Get-Service -Name DiagTrack -ErrorAction SilentlyContinue) {
         $t += New-Tweak 'telemetry' 'Windows telemetry service off' 'less background activity, not more FPS' 'already off' $true $false
     }
-    if (@($Pc.Gpus | Where-Object { $_.Name -match 'RTX|GTX 1[06]\d\d|Radeon RX [5-9]\d{3}|Arc\(TM\) [AB]\d' }).Count -gt 0) {
+    if (@($Pc.Gpus | Where-Object { $_.Name -match 'RTX|GTX 1[06]\d\d|Radeon RX [5-9]\d{3}|Arc(?:\(TM\))?\s+[AB]\d' }).Count -gt 0) {
         $fg = @($Pc.Gpus | Where-Object { $_.Name -match 'RTX [45]0\d\d' }).Count -gt 0
         $t += New-Tweak 'hags' 'GPU scheduling on (HAGS)' 'needed for DLSS Frame Generation' 'already on' $fg $true
     }
@@ -3340,7 +3340,7 @@ function Show-GameFiles {
 
 # ------------------------------------------------------------- look helpers --
 
-$script:ARW = [string][char]0x25BA    # a step that is running
+$script:RUN = [string][char]0x25BA    # a step that is running
 $script:CIR = [string][char]0x25CB    # a step that is waiting
 
 # A small colored label, like  OK  or  FIXED
@@ -3352,7 +3352,7 @@ function Show-Badge([string]$Text, [string]$Color = 'Green') {
 function Show-Step([string]$State, [string]$Name, [string]$Text, [string]$Badge = '', [string]$Color = 'Green') {
     Write-Host '   ' -NoNewline
     switch ($State) {
-        'run'  { Write-Host ('   ' + $script:ARW + '    ') -ForegroundColor Cyan -NoNewline; $tc = 'White' }
+        'run'  { Write-Host ('   ' + $script:RUN + '    ') -ForegroundColor Cyan -NoNewline; $tc = 'White' }
         'wait' { Write-Host ('   ' + $script:CIR + '    ') -ForegroundColor DarkGray -NoNewline; $tc = 'DarkGray' }
         default {
             $b = $Badge.PadLeft([int][math]::Ceiling((5 + $Badge.Length) / 2)).PadRight(5)
@@ -3413,7 +3413,13 @@ function Get-DnsInfo($Link) {
         $r.Label = 'Automatic (' + $from + ')'
     } else {
         $r.Id = 'hand'
-        foreach ($p in $script:DnsList) { if ($p.Id -ne 'auto' -and (($hand -contains $p.V4[0]) -or ($hand -contains $p.V6[0]))) { $r.Id = $p.Id } }
+        # A preset only when every address set by hand is one of its own: 1.1.1.1 plus
+        # your own second DNS stays "set by hand", so it is saved before a switch
+        foreach ($p in $script:DnsList) {
+            if ($p.Id -eq 'auto') { continue }
+            $own = @($p.V4 + $p.V6)
+            if (@($hand | Where-Object { $own -notcontains $_ }).Count -eq 0) { $r.Id = $p.Id }
+        }
         if ($r.Id -eq 'hand') { $r.Label = 'Set by hand: ' + ($hand -join ', ') }
         else { $r.Label = (@($script:DnsList | Where-Object { $_.Id -eq $r.Id })[0]).Name + ', set by hand' }
     }
@@ -3450,9 +3456,9 @@ function Measure-DnsServer([string]$Server) {
             $a = $u.Receive([ref]$ep)
             $sw.Stop()
             $ok = $a.Length -ge 4 -and $a[0] -eq $q[0] -and $a[1] -eq $q[1] -and ($a[3] -band 0x0F) -eq 0
-            if (-not $ok) { break }
+            if (-not $ok) { continue }
             $times += $sw.Elapsed.TotalMilliseconds
-        } catch { break } finally { if ($u) { $u.Close() } }
+        } catch { continue } finally { if ($u) { $u.Close() } }
     }
     if ($times.Count -eq 0) { return $null }
     $s = @($times | Sort-Object)
@@ -3469,9 +3475,12 @@ function Clear-DnsCache {
 }
 
 # Do names still work through the DNS Windows uses now?
-function Test-DnsWorks {
+function Test-DnsWorks([bool]$V6Only = $false) {
+    $types = if ($V6Only) { @('A', 'AAAA') } else { @('A') }
     foreach ($n in @('www.wikipedia.org', 'www.microsoft.com')) {
-        try { [void](Resolve-DnsName -Name $n -Type A -DnsOnly -QuickTimeout -ErrorAction Stop); return $true } catch {}
+        foreach ($ty in $types) {
+            try { [void](Resolve-DnsName -Name $n -Type $ty -DnsOnly -QuickTimeout -ErrorAction Stop); return $true } catch {}
+        }
     }
     return $false
 }
@@ -3496,7 +3505,7 @@ function Test-DnsSet([int]$IfIndex, [string[]]$V4) {
     return ($now -contains @($V4)[0])
 }
 
-function Switch-Dns($Info, [string[]]$V4, [string[]]$V6) {
+function Switch-Dns($Info, [string[]]$V4, [string[]]$V6, [bool]$V6Only = $false) {
     try {
         Set-DnsServers $Info.IfIndex $V4 $V6
         if (-not (Test-DnsSet $Info.IfIndex $V4)) { Set-DnsServers $Info.IfIndex $V4 @() }
@@ -3507,7 +3516,7 @@ function Switch-Dns($Info, [string[]]$V4, [string[]]$V6) {
         return ('error: ' + $_.Exception.Message)
     }
     [void](Clear-DnsCache)
-    if (Test-DnsWorks) { return 'ok' }
+    if (Test-DnsWorks $V6Only) { return 'ok' }
     try { Set-DnsServers $Info.IfIndex $Info.Hand4 $Info.Hand6 } catch {}
     [void](Clear-DnsCache)
     return 'reverted'
@@ -3639,7 +3648,7 @@ function Show-Dns {
             $s.DnsBackup = ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ Alias = $info.Alias; V4 = @($info.Hand4); V6 = @($info.Hand6) })
             Save-State $s
         }
-        $res = Switch-Dns $info $v4 $v6
+        $res = Switch-Dns $info $v4 $v6 ([bool]$link.V6)
         if ($res -eq 'ok') {
             if ($k -eq 'o') { $s = Get-State; $s.DnsBackup = ''; Save-State $s }
             $msg += , @('Green', ('Done: {0} now uses {1}. Names work, checked just now.' -f $info.Alias, $name))
@@ -3675,8 +3684,13 @@ function Invoke-ToolRun([string]$Exe, [string]$ArgLine, [string]$Label) {
     $r = [pscustomobject]@{ Code = $null; Text = '' }
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = $Exe; $psi.Arguments = $ArgLine
-    $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true
+    $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
     try { $p = [Diagnostics.Process]::Start($psi) } catch { $r.Text = $_.Exception.Message; return $r }
+    # Error text is read in the background, so a full pipe never blocks the tool
+    # and it does not print over the progress bar
+    $errMs = New-Object IO.MemoryStream
+    $errTask = $null
+    try { $errTask = $p.StandardError.BaseStream.CopyToAsync($errMs) } catch {}
     $ms = New-Object IO.MemoryStream
     $buf = New-Object byte[] 8192
     $stream = $p.StandardOutput.BaseStream
@@ -3689,7 +3703,12 @@ function Invoke-ToolRun([string]$Exe, [string]$ArgLine, [string]$Label) {
             $n = $task.Result
             if ($n -le 0) { break }
             $ms.Write($buf, 0, $n)
-            $m = [regex]::Matches((ConvertFrom-ToolBytes $ms.ToArray()), '(\d{1,3}(?:[.,]\d+)?)\s?%')
+            # Only the newest 512 bytes are read for the percentage. They start on an even
+            # byte, so UTF-16 text (SFC) is never cut in the middle of a letter.
+            $start = [math]::Max(0, [int]$ms.Length - 512); $start -= $start % 2
+            $tail = New-Object byte[] ([int]$ms.Length - $start)
+            [Array]::Copy($ms.GetBuffer(), $start, $tail, 0, $tail.Length)
+            $m = [regex]::Matches((ConvertFrom-ToolBytes $tail), '(\d{1,3}(?:[.,]\d+)?)\s?%')
             if ($m.Count -gt 0) {
                 $v = 0.0
                 if ([double]::TryParse($m[$m.Count - 1].Groups[1].Value.Replace(',', '.'), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$v) -and $v -le 100) { $pct = $v }
@@ -3699,8 +3718,12 @@ function Invoke-ToolRun([string]$Exe, [string]$ArgLine, [string]$Label) {
         Show-Progress ([int]($pct * 10)) 1000 ('{0}, {1} min' -f $Label, [int]((Get-Date) - $t0).TotalMinutes)
     }
     $p.WaitForExit()
+    if ($errTask) { try { [void]$errTask.Wait(5000) } catch {} }
     $r.Code = $p.ExitCode
     $r.Text = ConvertFrom-ToolBytes $ms.ToArray()
+    $errText = ''
+    try { $errText = (ConvertFrom-ToolBytes $errMs.ToArray()).Trim() } catch {}
+    if ($errText) { $r.Text = ($r.Text.TrimEnd() + "`r`n" + $errText).Trim() }
     Clear-ProgressLine
     return $r
 }
@@ -3771,6 +3794,7 @@ function Start-Restart([string]$Why) {
         return
     }
     Say ''
+    Say "   Closing this window or Ctrl+C won't cancel it. Press A or run: shutdown /a" Yellow
     for ($s = 30; $s -gt 0; $s--) {
         Write-Host ("`r   Restarting in {0,2} seconds. Save your work now. Press A to cancel. " -f $s) -ForegroundColor Yellow -NoNewline
         if (Wait-CancelKey 1000) {
@@ -3922,10 +3946,11 @@ function Start-UpdateCheck {
             $req.Timeout = 8000
             $req.ReadWriteTimeout = 8000
             $resp = $req.GetResponse()
+            $sr = $null
             try {
                 $sr = New-Object IO.StreamReader($resp.GetResponseStream())
                 $text = $sr.ReadToEnd()
-            } finally { $resp.Close() }
+            } finally { if ($sr) { $sr.Dispose() }; $resp.Close() }
             $m = [regex]::Match($text, '"tag_name"\s*:\s*"[^"0-9]*(\d+(\.\d+){1,3})')
             if ($m.Success) { return $m.Groups[1].Value }
         } catch {}
@@ -3946,10 +3971,13 @@ function Receive-UpdateCheck([int]$WaitMs = 0) {
     $v = ''
     try { $v = [string](@($j.Ps.EndInvoke($j.Handle)) | Select-Object -Last 1) } catch {}
     try { $j.Ps.Dispose() } catch {}
-    $s = Get-State
-    $s.LastUpdateCheck = (Get-Date).ToString('s')
-    if ($v -match '^\d+(\.\d+){1,3}$') { $s.LatestVersion = $v }
-    Save-State $s
+    # Only a real answer counts as checked: offline or timed out, the next start tries again
+    if ($v -match '^\d+(\.\d+){1,3}$') {
+        $s = Get-State
+        $s.LastUpdateCheck = (Get-Date).ToString('s')
+        $s.LatestVersion = $v
+        Save-State $s
+    }
 }
 
 function Update-LatestVersion([int]$WaitMs = 9000) {
@@ -3985,7 +4013,7 @@ function Show-Tips {
     Show-Row 'Startup Apps' 'when your PC starts slowly' White Gray 18
     Show-Row 'Bloatware' 'once, on a new PC or after a big Windows update' White Gray 18
     Show-Row 'Health scan' 'when Windows crashes or acts strange (PC Cleanup > H)' White Gray 18
-    Show-Row 'Flush DNS' 'when a site or game server will not load (Game Check > 4)' White Gray 18
+    Show-Row 'Flush DNS' "when a site or game server won't load (Game Check > 4)" White Gray 18
     Show-Row 'Restart your PC' 'once a week. Use Restart, not Shut down:' White Gray 18
     Say '                       Shut down does not fully reset Windows.' DarkGray
     Say ''
@@ -4025,7 +4053,12 @@ function Show-AppUpdates {
     if ($script:U.Other) { Say '   This window runs as the admin account: apps installed only for your own' DarkGray
                            Say '   account may not show here.' DarkGray }
     Say ''
-    try { & $wg.Source upgrade --source winget --disable-interactivity } catch { Say '   winget could not check right now.' Yellow }
+    $code = 0
+    try { & $wg.Source upgrade --source winget --disable-interactivity; $code = $LASTEXITCODE } catch { $code = -1 }
+    if (@(0, -1978335212, -1978335189) -notcontains $code) {
+        Say ''
+        Say ('   winget could not check for updates (code 0x{0:X8}). Try again later.' -f $code) Yellow
+    }
     Say ''
     Say '   Nothing was installed. To update an app: open it and use its own update' DarkGray
     Say '   button, or type  winget upgrade "App Name"  in a terminal.' DarkGray
@@ -4041,7 +4074,7 @@ function Show-Status([string]$Label, $Days, [int]$Every, [string]$Key) {
         Write-Host ('press ' + $Key + ' to start') -ForegroundColor DarkGray
         return
     }
-    if ($Days -gt $Every) {
+    if ($Days -ge $Every) {
         Write-Host ('{0,-13}' -f (Get-AgoText $Days)) -ForegroundColor Red -NoNewline
         Write-Host 'time to run it again' -ForegroundColor Red
         return
@@ -4107,28 +4140,30 @@ function Start-Main {
     try { $Host.UI.RawUI.WindowTitle = 'RigCare - made by Temp' } catch {}
     try { [Console]::CursorVisible = $false } catch {}
     try { Update-LatestVersion 1500 } catch {}
-    while ($true) {
-        Show-Menu
-        $keys = @('q', '1', '2', '3', '4', '5', '6', '7', '0', 'esc')
-        if (Get-NewerVersion) { $keys += 'u' }
-        $k = Read-Choice $keys
-        if ($k -eq '0' -or $k -eq 'esc') { return }
-        try {
-            if ($k -eq 'q') { Invoke-QuickBoost }
-            elseif ($k -eq 'u') { Open-ForUser $script:RepoPage }
-            elseif ($k -eq '1') { Invoke-PcCleanup }
-            elseif ($k -eq '2') { Invoke-ShaderCleanup }
-            elseif ($k -eq '3') { Invoke-SpeedTweaks }
-            elseif ($k -eq '4') { Show-StartupApps }
-            elseif ($k -eq '5') { Show-Bloatware }
-            elseif ($k -eq '6') { Show-GameCheck }
-            elseif ($k -eq '7') { Show-Tips }
-        } catch {
-            Say ''
-            Say ('   Something went wrong: ' + $_.Exception.Message) Red
-            Wait-Back
+    try {
+        while ($true) {
+            Show-Menu
+            $keys = @('q', '1', '2', '3', '4', '5', '6', '7', '0', 'esc')
+            if (Get-NewerVersion) { $keys += 'u' }
+            $k = Read-Choice $keys
+            if ($k -eq '0' -or $k -eq 'esc') { return }
+            try {
+                if ($k -eq 'q') { Invoke-QuickBoost }
+                elseif ($k -eq 'u') { Open-ForUser $script:RepoPage }
+                elseif ($k -eq '1') { Invoke-PcCleanup }
+                elseif ($k -eq '2') { Invoke-ShaderCleanup }
+                elseif ($k -eq '3') { Invoke-SpeedTweaks }
+                elseif ($k -eq '4') { Show-StartupApps }
+                elseif ($k -eq '5') { Show-Bloatware }
+                elseif ($k -eq '6') { Show-GameCheck }
+                elseif ($k -eq '7') { Show-Tips }
+            } catch {
+                Say ''
+                Say ('   Something went wrong: ' + $_.Exception.Message) Red
+                Wait-Back
+            }
         }
-    }
+    } finally { try { [Console]::CursorVisible = $true } catch {} }
 }
 
 # ------------------------------------------------------------------ start --

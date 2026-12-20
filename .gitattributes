@@ -1,4 +1,5 @@
-# Keep the Windows line endings exactly as they are: a .bat file with
-# Unix line endings breaks, so these files are never converted.
-*.bat -text
+# Windows line endings: a .bat file with Unix line endings breaks.
+# Every .bat is checked out with CRLF (Git stores it with LF inside the
+# repository); the .txt files are kept exactly as they are.
+*.bat text eol=crlf
 *.txt -text
