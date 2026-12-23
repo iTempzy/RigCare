@@ -101,7 +101,15 @@ $script:NeverClose = @('explorer', 'dwm', 'csrss', 'winlogon', 'lsass', 'service
 function Get-AppProcs($Target) {
     if (@($Target.Procs).Count -eq 0) { return @() }
     @(Get-Process -Name $Target.Procs -ErrorAction SilentlyContinue |
-      Where-Object { $_.SessionId -eq $script:U.Session -and $script:NeverClose -notcontains $_.ProcessName })
+      Where-Object { $_.SessionId -eq $script:U.Session -and $script:NeverClose -notcontains $_.ProcessName -and -not (Test-OtherChrome $_) })
+}
+
+# Other programs bring a chrome.exe of their own (Chromium, test browsers). Only Google's
+# own one uses Chrome's cache. When Windows does not say where it is, it counts as Chrome.
+function Test-OtherChrome($Proc) {
+    if ($Proc.ProcessName -ne 'chrome') { return $false }
+    $f = ''; try { $f = [string]$Proc.Path } catch {}
+    return [bool]($f -and $f -notmatch '\\Google\\Chrome')
 }
 
 function Get-OpenApp($Target) {
@@ -109,18 +117,50 @@ function Get-OpenApp($Target) {
     return $null
 }
 
-# This window and every program that started it (a terminal, VS Code...): never closed
+# These can start RigCare (a click on the download), but it never runs inside of them
+$script:OnlyStarters = @('chrome', 'msedge', 'brave', 'opera', 'vivaldi', 'firefox', 'librewolf', 'waterfox', 'zen', 'steam', 'Discord')
+
+# This window and every program it runs inside of (a terminal, VS Code...): never closed.
+# Windows gives the number of a closed program to a new one. So a "parent" that is younger
+# than its child is some other program, and is not protected.
 function Get-ProtectedIds {
-    $parent = @{}
-    foreach ($p in @(Get-CimInstance Win32_Process)) { $parent[[int]$p.ProcessId] = [int]$p.ParentProcessId }
-    $ids = @()
-    $id = [int]$PID
-    while ($id -gt 0 -and $ids -notcontains $id -and $ids.Count -lt 32) {
-        $ids += $id
-        if (-not $parent.ContainsKey($id)) { break }
-        $id = $parent[$id]
+    $all = @{}
+    foreach ($p in @(Get-CimInstance Win32_Process)) { $all[[int]$p.ProcessId] = $p }
+    $ids = @([int]$PID)
+    $at = $all[[int]$PID]
+    while ($at -and $ids.Count -lt 32) {
+        $up = $all[[int]$at.ParentProcessId]
+        if (-not $up -or $ids -contains [int]$up.ProcessId) { break }
+        if ($up.CreationDate -and $at.CreationDate -and $up.CreationDate -gt $at.CreationDate) { break }
+        if ($script:OnlyStarters -contains ([string]$up.Name -replace '\.exe$', '')) { break }
+        $ids += [int]$up.ProcessId
+        $at = $up
     }
     return , $ids
+}
+
+# Ends programs by force, and again when they come back, for up to 12 seconds. $Find
+# returns them. The oldest one goes first: in a browser that one starts all the others.
+# Returns '' when all are closed, or why not: denied, again (they start themselves) or open.
+function Stop-AppProcs([scriptblock]$Find) {
+    $first = $null; $no = @{}; $calm = 0
+    $end = (Get-Date).AddSeconds(12)
+    while ((Get-Date) -lt $end) {
+        $now = @(& $Find)
+        # Closed means: nothing of it came back for a moment
+        if ($now.Count -eq 0) { $calm++; if ($calm -ge 3) { return '' }; Start-Sleep -Milliseconds 300; continue }
+        $calm = 0
+        if ($null -eq $first) { $first = @($now | ForEach-Object { $_.Id }) }
+        foreach ($p in @($now | Sort-Object { try { $_.StartTime } catch { [datetime]::MaxValue } })) {
+            try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { $no[$p.Id] = 1 + [int]$no[$p.Id] }
+        }
+        Start-Sleep -Milliseconds 400
+    }
+    $now = @(& $Find)
+    if ($now.Count -eq 0) { return '' }
+    if (@($now | Where-Object { [int]$no[$_.Id] -ge 3 }).Count -gt 0) { return 'denied' }
+    if (@($now | Where-Object { $first -contains $_.Id }).Count -eq 0) { return 'again' }
+    return 'open'
 }
 
 # Closes the apps that kept caches from being cleaned: politely first, then
@@ -184,11 +224,7 @@ function Close-OpenApps($Open) {
     if ($left.Count -gt 0) {
         Say ('   Still running (often in the tray next to the clock): ' + (($left | ForEach-Object { $_.App } | Select-Object -Unique) -join ', ')) Yellow
         if (Ask-YesNo 'Force them to close? Anything unsaved in them is lost.') {
-            foreach ($t in $left) {
-                foreach ($p in @(Get-AppProcs $t)) {
-                    if ($protect -notcontains $p.Id) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch {} }
-                }
-            }
+            foreach ($t in $left) { [void](Stop-AppProcs { @(Get-AppProcs $t | Where-Object { $protect -notcontains $_.Id }) }) }
         }
     }
     Start-Sleep -Seconds 2    # lets Windows release the files they had open

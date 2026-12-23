@@ -187,17 +187,73 @@ function Set-DnsChoice([string]$Id) {
 
 # --------------------------------------------------------------- Windows health --
 
-function Invoke-HealthWork {
+# Did Windows note damage in the copy it repairs itself from? This takes seconds
+function Test-StoreDamage {
+    try { return ([string](Repair-WindowsImage -Online -CheckHealth -ErrorAction Stop).ImageHealthState -ne 'Healthy') } catch { return $false }
+}
+
+function Get-CbsLog { return "$env:SystemRoot\Logs\CBS\CBS.log" }
+
+# SFC prints its result in the language of Windows, but writes it into its log in English.
+# $From: how long the log was before SFC started.
+function Get-SfcLogVerdict([long]$From) {
+    try {
+        $f = New-Object IO.FileStream (Get-CbsLog), 'Open', 'Read', 'ReadWrite,Delete'
+        try {
+            # Shorter than before: Windows began a new log in the middle, so a part is missing
+            $whole = ($f.Length -ge $From); $end = $false; $fixed = $false
+            if ($whole) { [void]$f.Seek($From, 'Begin') }
+            $s = New-Object IO.StreamReader $f
+            while ($null -ne ($l = $s.ReadLine())) {
+                $i = $l.IndexOf('[SR]'); if ($i -lt 0) { continue }
+                $w = $l.Substring($i + 4).Trim()
+                if ($w -like 'Cannot repair*') { return 'notfixed' }
+                if ($w -match '^Repair' -and $w -notmatch '^Repairing 0 ') { $fixed = $true }
+                if ($w -like 'Verify complete*') { $end = $true }
+            }
+        } finally { $f.Dispose() }
+        if ($fixed) { return 'repaired' }
+        if ($end -and $whole) { return 'clean' }
+    } catch {}
+    return 'unknown'
+}
+
+function Invoke-SfcRun([string]$Label) {
+    $from = 0; try { $from = (New-Object IO.FileInfo (Get-CbsLog)).Length } catch {}
+    $run = Invoke-ToolRun "$env:SystemRoot\System32\sfc.exe" '/scannow' $Label
+    $v = Get-SfcVerdict $run
+    if ($v -eq 'unknown' -and -not (Test-JobStop)) { $v = Get-SfcLogVerdict $from }
+    return [pscustomobject]@{ Run = $run; Verdict = $v }
+}
+
+# SFC checks every Windows file. The long DISM step repairs the copy SFC takes good files
+# from: it runs first when Windows noted damage there (or for a full scan), and after SFC
+# when SFC could not repair something. Then SFC gets a second try.
+function Invoke-HealthWork([bool]$Full = $false) {
     if (Test-RepairPending) { return [pscustomobject]@{ Pending = $true } }
-    $sys = "$env:SystemRoot\System32"
-    $dism = Invoke-ToolRun "$sys\dism.exe" '/Online /Cleanup-Image /RestoreHealth' 'Step 1 of 2: DISM'
-    $dv = Get-DismVerdict $dism
-    if (Test-JobStop) { return [pscustomobject]@{ Pending = $false; Stopped = $true } }
-    $sfc = Invoke-ToolRun "$sys\sfc.exe" '/scannow' 'Step 2 of 2: SFC'
-    if (Test-JobStop) { return [pscustomobject]@{ Pending = $false; Stopped = $true } }
-    $sv = Get-SfcVerdict $sfc
+    $off = [pscustomobject]@{ Pending = $false; Stopped = $true }
+    $fix = { param($label) Invoke-ToolRun "$env:SystemRoot\System32\dism.exe" '/Online /Cleanup-Image /RestoreHealth' $label }
+    $dism = $null; $dv = 'skip'
+    Show-Progress 0 1 'Asking Windows if it noted any damage'
+    if ($Full -or (Test-StoreDamage)) {
+        $dism = & $fix 'Step 1 of 2: DISM'
+        if (Test-JobStop) { return $off }
+        $dv = Get-DismVerdict $dism
+    }
+    $sfc = Invoke-SfcRun $(if ($dism) { 'Step 2 of 2: SFC' } else { 'Checking every Windows file' })
+    if (Test-JobStop) { return $off }
+    if (-not $dism -and $sfc.Verdict -in 'notfixed', 'fail') {
+        Write-JobLog 'Some files could not be repaired. DISM gets good copies from Windows Update, then SFC tries again.'
+        $dism = & $fix 'Damaged files found, getting good copies: DISM'
+        if (Test-JobStop) { return $off }
+        $dv = Get-DismVerdict $dism
+        $sfc = Invoke-SfcRun 'Repairing the damaged files: SFC'
+        if (Test-JobStop) { return $off }
+    }
+    $sv = $sfc.Verdict
     $s = Get-State; $s.LastHealth = (Get-Date).ToString('s'); Save-State $s
-    $sum = Get-HealthSummary $dv $sv $dism
-    return [pscustomobject]@{ Pending = $false; Stopped = $false; Dism = $dv; Sfc = $sv; Summary = $sum; Words = (@(Get-ToolLastWords $sfc.Text) -join ' ')
+    $sum = Get-HealthSummary $(if ($dv -eq 'skip') { 'ok' } else { $dv }) $sv $dism
+    if ($dv -eq 'skip' -and $sv -eq 'clean') { $sum.Tips = @($sum.Tips) + 'If only Windows updates keep failing, run it again with "Full scan".' }
+    return [pscustomobject]@{ Pending = $false; Stopped = $false; Dism = $dv; Sfc = $sv; Summary = $sum; Words = (@(Get-ToolLastWords $sfc.Run.Text) -join ' ')
                               Need = ($sv -in 'repaired', 'pending', 'notfixed' -or (Test-RepairPending)) }
 }

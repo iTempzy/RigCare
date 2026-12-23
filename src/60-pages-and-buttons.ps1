@@ -116,7 +116,7 @@ function Invoke-Command2([string]$Cmd, $Row) {
         'clean:go' { Start-Clean }
         'clean:last' { if ($script:CleanLog) { Show-CleanList } elseif (Test-Path -LiteralPath (Get-LastCleanFile)) { Open-ForUser (Get-LastCleanFile) } }
         'files:scan' { $UI.FilesNote.Text = 'Checking Visual C++ and DirectX'; Start-FilesLoad }
-        'clean:close' { Start-CloseApp $Row.App @($Row.Target.Procs) { Start-CleanScan } }
+        'clean:close' { Start-CloseApp $Row.App @($Row.Target.Procs) { Start-CleanScan } $true }
         'start:flip' { Start-StartupFlip $Row }
         'bloat:pick' { Update-BloatBar }
         'bloat:remove' { Start-BloatRemove }

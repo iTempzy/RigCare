@@ -125,7 +125,7 @@ $env:PSModulePath = "$env:ProgramFiles\WindowsPowerShell\Modules;$env:SystemRoot
 # On some PCs a part of Windows never answers: ask 15 seconds, then go on without it
 $PSDefaultParameterValues['Get-CimInstance:OperationTimeoutSec'] = 15
 
-$script:Version = '2.1'
+$script:Version = '2.2'
 $script:IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 $script:Files = 0
@@ -655,7 +655,15 @@ $script:NeverClose = @('explorer', 'dwm', 'csrss', 'winlogon', 'lsass', 'service
 function Get-AppProcs($Target) {
     if (@($Target.Procs).Count -eq 0) { return @() }
     @(Get-Process -Name $Target.Procs -ErrorAction SilentlyContinue |
-      Where-Object { $_.SessionId -eq $script:U.Session -and $script:NeverClose -notcontains $_.ProcessName })
+      Where-Object { $_.SessionId -eq $script:U.Session -and $script:NeverClose -notcontains $_.ProcessName -and -not (Test-OtherChrome $_) })
+}
+
+# Other programs bring a chrome.exe of their own (Chromium, test browsers). Only Google's
+# own one uses Chrome's cache. When Windows does not say where it is, it counts as Chrome.
+function Test-OtherChrome($Proc) {
+    if ($Proc.ProcessName -ne 'chrome') { return $false }
+    $f = ''; try { $f = [string]$Proc.Path } catch {}
+    return [bool]($f -and $f -notmatch '\\Google\\Chrome')
 }
 
 function Get-OpenApp($Target) {
@@ -663,18 +671,50 @@ function Get-OpenApp($Target) {
     return $null
 }
 
-# This window and every program that started it (a terminal, VS Code...): never closed
+# These can start RigCare (a click on the download), but it never runs inside of them
+$script:OnlyStarters = @('chrome', 'msedge', 'brave', 'opera', 'vivaldi', 'firefox', 'librewolf', 'waterfox', 'zen', 'steam', 'Discord')
+
+# This window and every program it runs inside of (a terminal, VS Code...): never closed.
+# Windows gives the number of a closed program to a new one. So a "parent" that is younger
+# than its child is some other program, and is not protected.
 function Get-ProtectedIds {
-    $parent = @{}
-    foreach ($p in @(Get-CimInstance Win32_Process)) { $parent[[int]$p.ProcessId] = [int]$p.ParentProcessId }
-    $ids = @()
-    $id = [int]$PID
-    while ($id -gt 0 -and $ids -notcontains $id -and $ids.Count -lt 32) {
-        $ids += $id
-        if (-not $parent.ContainsKey($id)) { break }
-        $id = $parent[$id]
+    $all = @{}
+    foreach ($p in @(Get-CimInstance Win32_Process)) { $all[[int]$p.ProcessId] = $p }
+    $ids = @([int]$PID)
+    $at = $all[[int]$PID]
+    while ($at -and $ids.Count -lt 32) {
+        $up = $all[[int]$at.ParentProcessId]
+        if (-not $up -or $ids -contains [int]$up.ProcessId) { break }
+        if ($up.CreationDate -and $at.CreationDate -and $up.CreationDate -gt $at.CreationDate) { break }
+        if ($script:OnlyStarters -contains ([string]$up.Name -replace '\.exe$', '')) { break }
+        $ids += [int]$up.ProcessId
+        $at = $up
     }
     return , $ids
+}
+
+# Ends programs by force, and again when they come back, for up to 12 seconds. $Find
+# returns them. The oldest one goes first: in a browser that one starts all the others.
+# Returns '' when all are closed, or why not: denied, again (they start themselves) or open.
+function Stop-AppProcs([scriptblock]$Find) {
+    $first = $null; $no = @{}; $calm = 0
+    $end = (Get-Date).AddSeconds(12)
+    while ((Get-Date) -lt $end) {
+        $now = @(& $Find)
+        # Closed means: nothing of it came back for a moment
+        if ($now.Count -eq 0) { $calm++; if ($calm -ge 3) { return '' }; Start-Sleep -Milliseconds 300; continue }
+        $calm = 0
+        if ($null -eq $first) { $first = @($now | ForEach-Object { $_.Id }) }
+        foreach ($p in @($now | Sort-Object { try { $_.StartTime } catch { [datetime]::MaxValue } })) {
+            try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { $no[$p.Id] = 1 + [int]$no[$p.Id] }
+        }
+        Start-Sleep -Milliseconds 400
+    }
+    $now = @(& $Find)
+    if ($now.Count -eq 0) { return '' }
+    if (@($now | Where-Object { [int]$no[$_.Id] -ge 3 }).Count -gt 0) { return 'denied' }
+    if (@($now | Where-Object { $first -contains $_.Id }).Count -eq 0) { return 'again' }
+    return 'open'
 }
 
 # Closes the apps that kept caches from being cleaned: politely first, then
@@ -738,11 +778,7 @@ function Close-OpenApps($Open) {
     if ($left.Count -gt 0) {
         Say ('   Still running (often in the tray next to the clock): ' + (($left | ForEach-Object { $_.App } | Select-Object -Unique) -join ', ')) Yellow
         if (Ask-YesNo 'Force them to close? Anything unsaved in them is lost.') {
-            foreach ($t in $left) {
-                foreach ($p in @(Get-AppProcs $t)) {
-                    if ($protect -notcontains $p.Id) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch {} }
-                }
-            }
+            foreach ($t in $left) { [void](Stop-AppProcs { @(Get-AppProcs $t | Where-Object { $protect -notcontains $_.Id }) }) }
         }
     }
     Start-Sleep -Seconds 2    # lets Windows release the files they had open
@@ -3246,8 +3282,7 @@ function Close-SlowApp($App) {
     if ($left.Count -gt 0) {
         Say '   It is still running (often in the tray next to the clock).' Yellow
         if (Ask-YesNo 'Force it to close? Anything unsaved in it is lost.') {
-            foreach ($p in $left) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch {} }
-            Start-Sleep -Seconds 1
+            [void](Stop-AppProcs $get)
         }
     }
     Say ''
@@ -4951,7 +4986,7 @@ $script:TweakData = @(
 
 # ---- apps: id | name | category | what it is | home page | flags
 # (t = popular, u = installs without admin rights, b = has a paid version, x = free trial only)
-$script:AppCats = @('Browsers', 'Game launchers', 'Gaming tools', 'Chat and calls', 'Music and video', 'Creative', 'Office and documents', 'Utilities', 'PC check and drivers', 'Security', 'Coding', 'Files games need')
+$script:AppCats = @('Browsers', 'Game launchers', 'Gaming tools', 'Chat and calls', 'Music and video', 'Creative', 'Office and documents', 'AI apps', 'Utilities', 'PC check and drivers', 'Security', 'Coding', 'Files games need')
 $script:AppText = @'
 Google.Chrome|Google Chrome|Browsers|Google's web browser, the most used one|https://www.google.com/chrome/|t
 Mozilla.Firefox|Firefox|Browsers|Independent web browser with strong tracking protection|https://www.firefox.com/|t
@@ -4968,6 +5003,7 @@ DuckDuckGo.DesktopBrowser|DuckDuckGo|Browsers|Simple private browser from the se
 TorProject.TorBrowser|Tor Browser|Browsers|Browses through the Tor network to hide who you are|https://www.torproject.org/|
 MullvadVPN.MullvadBrowser|Mullvad Browser|Browsers|Tor-style privacy browser, without the Tor network|https://mullvad.net/browser|
 eloston.ungoogled-chromium|Ungoogled Chromium|Browsers|Chromium without the links to Google services|https://github.com/ungoogled-software/ungoogled-chromium|
+Perplexity.Comet|Comet|Browsers|Browser with the Perplexity AI built in|https://www.perplexity.ai/comet|
 Discord.Discord|Discord|Chat and calls|Voice, video and text chat for friends and communities|https://discord.com/|tb
 Telegram.TelegramDesktop|Telegram|Chat and calls|Fast cloud messenger with big groups and file sharing|https://desktop.telegram.org/|tb
 OpenWhisperSystems.Signal|Signal|Chat and calls|Private encrypted messenger, needs the phone app|https://signal.org/|t
@@ -4983,6 +5019,11 @@ Proton.ProtonMail|Proton Mail|Chat and calls|Encrypted email app, free accounts 
 Cisco.Webex|Webex|Chat and calls|Meetings, calls and messages from Cisco|https://www.webex.com/|b
 Beeper.Beeper|Beeper|Chat and calls|Puts WhatsApp, Telegram and other chats in one inbox|https://www.beeper.com/|b
 Ferdium.Ferdium|Ferdium|Chat and calls|Opens many web chat services in one window|https://ferdium.org/|
+Pidgin.Pidgin|Pidgin|Chat and calls|One small app for many older chat networks|https://pidgin.im/|
+CeruleanStudios.Trillian|Trillian|Chat and calls|Messenger that joins several chat accounts|https://trillian.im/|b
+Vencord.Vesktop|Vesktop|Chat and calls|Lighter Discord app with plugins, made by fans|https://vesktop.dev/|
+Tencent.WeChat|WeChat|Chat and calls|Messages and calls, used a lot in China|https://www.wechat.com/|
+Jitsi.Meet|Jitsi Meet|Chat and calls|Free video meetings without an account|https://jitsi.org/|
 Valve.Steam|Steam|Game launchers|The largest PC game store and library|https://store.steampowered.com/about/|t
 EpicGames.EpicGamesLauncher|Epic Games Launcher|Game launchers|Epic's store, Fortnite and free games every week. This is the older (Legacy) launcher|https://store.epicgames.com/|t
 ElectronicArts.EADesktop|EA app|Game launchers|Launcher and store for EA games|https://www.ea.com/ea-app|t
@@ -4997,6 +5038,9 @@ Moonsworth.LunarClient|Lunar Client|Game launchers|Minecraft client with built-i
 Playnite.Playnite|Playnite|Game launchers|One library for the games from all your launchers|https://playnite.link/|t
 HeroicGamesLauncher.HeroicGamesLauncher|Heroic Games Launcher|Game launchers|Light launcher for Epic, GOG and Amazon games|https://heroicgameslauncher.com/|
 ItchIo.Itch|itch|Game launchers|Store and launcher for indie games|https://itch.io/app|
+Blizzard.BattleNet|Battle.net|Game launchers|Launcher for Call of Duty, Overwatch and Diablo|https://download.battle.net/|t
+Wargaming.GameCenter|Wargaming Game Center|Game launchers|Launcher for World of Tanks and World of Warships|https://wargaming.net/wgc|
+ppy.osu|osu!|Game launchers|Free rhythm game, the new version (lazer)|https://osu.ppy.sh/|
 Guru3D.Afterburner|MSI Afterburner|Gaming tools|Graphics card tuning, fan curves and an FPS overlay|https://www.msi.com/Landing/afterburner/graphics-cards|t
 Guru3D.RTSS|RivaTuner Statistics|Gaming tools|FPS limiter and on-screen FPS counter (RTSS)|https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/|t
 CXWorld.CapFrameX|CapFrameX|Gaming tools|Records and compares FPS and frame times|https://www.capframex.com/|
@@ -5021,6 +5065,9 @@ PPSSPPTeam.PPSSPP|PPSSPP|Gaming tools|PSP emulator for games you own|https://www
 JeffreyPfau.mGBA|mGBA|Gaming tools|Game Boy and GBA emulator for games you own|https://mgba.io/|
 ScummVM.ScummVM|ScummVM|Gaming tools|Runs classic adventure games on modern PCs|https://www.scummvm.org/|
 DOSBoxStaging.DOSBoxStaging|DOSBox Staging|Gaming tools|Runs old MS-DOS games on Windows|https://www.dosbox-staging.org/|
+Overwolf.CurseForge|CurseForge|Gaming tools|Mods for Minecraft, WoW, Sims and more|https://www.curseforge.com/|t
+SideQuestVR.SideQuest|SideQuest|Gaming tools|Extra apps and games for Meta Quest headsets|https://sidequestvr.com/|
+OpenRGB.OpenRGB|OpenRGB|Gaming tools|One app for the RGB lights of many brands|https://openrgb.org/|
 VideoLAN.VLC|VLC media player|Music and video|Plays almost any video or music file|https://www.videolan.org/vlc/|t
 Spotify.Spotify|Spotify|Music and video|Music and podcast streaming|https://www.spotify.com/download/windows/|tub
 OBSProject.OBSStudio|OBS Studio|Music and video|Records your screen and streams live|https://obsproject.com/|t
@@ -5053,6 +5100,12 @@ VB-Audio.Voicemeeter.Banana|Voicemeeter Banana|Music and video|Virtual mixer for
 FxSound.FxSound|FxSound|Music and video|Sound booster and equalizer for the whole PC|https://www.fxsound.com/|
 File-New-Project.EarTrumpet|EarTrumpet|Music and video|Volume control for each app, from the taskbar|https://eartrumpet.app/|
 AntoineAflalo.SoundSwitch|SoundSwitch|Music and video|Switches speakers or headset with a hotkey|https://soundswitch.aaflalo.me/|
+AIMP.AIMP|AIMP|Music and video|Light music player with an equalizer|https://www.aimp.ru/|
+Winamp.Winamp|Winamp|Music and video|The classic music player with skins|https://www.winamp.com/|
+VentisMedia.MediaMonkey.5|MediaMonkey|Music and video|Sorts and plays very large music collections|https://www.mediamonkey.com/|b
+LMMS.LMMS|LMMS|Music and video|Make your own music, beats and melodies|https://lmms.io/|
+Mixxx.Mixxx|Mixxx|Music and video|Free DJ software for live mixing|https://mixxx.org/|
+Gyan.FFmpeg|FFmpeg|Music and video|Converts any video, used by other programs|https://ffmpeg.org/|
 7zip.7zip|7-Zip|Utilities|Opens and makes zip, 7z, rar and other archives|https://www.7-zip.org/|t
 M2Team.NanaZip|NanaZip|Utilities|7-Zip with the Windows 11 right-click menu|https://github.com/M2Team/NanaZip|
 RARLab.WinRAR|WinRAR|Utilities|Makes and opens RAR and ZIP archives|https://www.win-rar.com/|tx
@@ -5074,6 +5127,25 @@ Ditto.Ditto|Ditto|Utilities|Remembers the things you copied before|https://sabro
 QL-Win.QuickLook|QuickLook|Utilities|Press Space to preview a file|https://github.com/QL-Win/QuickLook|
 LocalSend.LocalSend|LocalSend|Utilities|Send files to phones and PCs on the same network|https://localsend.org/|
 flux.flux|f.lux|Utilities|Warmer screen colors in the evening|https://justgetflux.com/|
+WinDirStat.WinDirStat|WinDirStat|Utilities|Shows what fills your drive, as colored blocks|https://windirstat.net/|
+JAMSoftware.TreeSize.Free|TreeSize Free|Utilities|Shows which folders are the biggest|https://www.jam-software.com/treesize_free|b
+Giorgiotani.Peazip|PeaZip|Utilities|Opens and makes zip, 7z and more than 200 others|https://peazip.github.io/|
+Bandisoft.Bandizip|Bandizip|Utilities|Fast zip app, the free one shows some ads|https://www.bandisoft.com/bandizip/|b
+LIGHTNINGUK.ImgBurn|ImgBurn|Utilities|Burns CDs, DVDs and Blu-rays|https://www.imgburn.com/|
+AnyDesk.AnyDesk|AnyDesk|Utilities|Help someone on their PC from far away|https://anydesk.com/|b
+TeamViewer.TeamViewer|TeamViewer|Utilities|Remote help and control, free for private use|https://www.teamviewer.com/|b
+Microsoft.WindowsApp|Windows App|Utilities|Microsoft's remote desktop app|https://learn.microsoft.com/windows-app/overview|
+GlavSoft.TightVNC|TightVNC|Utilities|Remote control inside your own network|https://www.tightvnc.com/|
+ZeroTier.ZeroTierOne|ZeroTier One|Utilities|Joins PCs far apart into one private network|https://www.zerotier.com/|b
+Famatech.AdvancedIPScanner|Advanced IP Scanner|Utilities|Finds every device in your network|https://www.advanced-ip-scanner.com/|
+Open-Shell.Open-Shell-Menu|Open-Shell|Utilities|Brings back the classic Start menu|https://open-shell.github.io/Open-Shell-Menu/|
+Rainmeter.Rainmeter|Rainmeter|Utilities|Clocks, meters and skins on your desktop|https://www.rainmeter.net/|t
+rocksdanister.LivelyWallpaper|Lively Wallpaper|Utilities|Moving wallpapers from videos and websites|https://www.rocksdanister.com/lively/|t
+CharlesMilette.TranslucentTB|TranslucentTB|Utilities|Makes the taskbar see-through|https://translucenttb.github.io/|
+CrystalRich.LockHunter|LockHunter|Utilities|Shows what blocks a file, so you can delete it|https://lockhunter.com/|
+Piriform.Recuva|Recuva|Utilities|Tries to bring back deleted files|https://www.ccleaner.com/recuva|b
+Transmission.Transmission|Transmission|Utilities|Small and simple torrent app|https://transmissionbt.com/|
+NVAccess.NVDA|NVDA|Utilities|Screen reader for people who are blind|https://www.nvaccess.org/|
 CPUID.CPU-Z|CPU-Z|PC check and drivers|Shows CPU, board and RAM details|https://www.cpuid.com/softwares/cpu-z.html|t
 TechPowerUp.GPU-Z|GPU-Z|PC check and drivers|Shows graphics card details and sensors|https://www.techpowerup.com/gpuz/|t
 REALiX.HWiNFO|HWiNFO|PC check and drivers|All temperatures, speeds and PC part details|https://www.hwinfo.com/|tb
@@ -5091,6 +5163,15 @@ Microsoft.Sysinternals.ProcessExplorer|Process Explorer|PC check and drivers|A m
 Wagnardsoft.DisplayDriverUninstaller|DDU|PC check and drivers|Fully removes old graphics drivers|https://www.wagnardsoft.com/display-driver-uninstaller-ddu|t
 TechPowerUp.NVCleanstall|NVCleanstall|PC check and drivers|Installs NVIDIA drivers without the extra parts|https://www.techpowerup.com/nvcleanstall/|
 Intel.IntelDriverAndSupportAssistant|Intel Driver Assistant|PC check and drivers|Finds driver updates for Intel parts|https://www.intel.com/content/www/us/en/support/detect.html|
+FinalWire.AIDA64.Extreme|AIDA64 Extreme|PC check and drivers|Every detail of your PC, 30-day trial|https://www.aida64.com/|x
+Unigine.HeavenBenchmark|Heaven Benchmark|PC check and drivers|Older graphics card test, good for comparing|https://benchmark.unigine.com/heaven|b
+Unigine.SuperpositionBenchmark|Superposition|PC check and drivers|Heavy graphics card test with a score|https://benchmark.unigine.com/superposition|b
+NZXT.CAM|NZXT CAM|PC check and drivers|Fans, lights and temperatures for NZXT parts|https://nzxt.com/software/cam|
+MSI.MSICenter|MSI Center|PC check and drivers|Settings and updates for MSI PCs and boards|https://www.msi.com/Landing/MSI-Center|
+Asus.ArmouryCrate|Armoury Crate|PC check and drivers|Settings and drivers for ASUS and ROG|https://www.asus.com/supportonly/armoury%20crate/helpdesk_download/|
+Lenovo.SystemUpdate|Lenovo System Update|PC check and drivers|Drivers and BIOS for Lenovo PCs|https://support.lenovo.com/solutions/ht003029|
+Dell.CommandUpdate|Dell Command Update|PC check and drivers|Drivers and BIOS for Dell business PCs|https://www.dell.com/support/kbdoc/en-us/000177325|
+MiniTool.PartitionWizard.Free|MiniTool Partition|PC check and drivers|Resizes and moves partitions. Back up first|https://www.partitionwizard.com/free-partition-manager.html|b
 Bitwarden.Bitwarden|Bitwarden|Security|Password manager that syncs to all your devices|https://bitwarden.com/|tb
 KeePassXCTeam.KeePassXC|KeePassXC|Security|Password manager that stays on your PC|https://keepassxc.org/|t
 Malwarebytes.Malwarebytes|Malwarebytes|Security|Scans for and removes malware|https://www.malwarebytes.com/|tb
@@ -5102,6 +5183,14 @@ WireGuard.WireGuard|WireGuard|Security|Connects to your own or work VPN server|h
 Tailscale.Tailscale|Tailscale|Security|Private network between your own devices|https://tailscale.com/|b
 Cloudflare.Warp|Cloudflare WARP|Security|Encrypted 1.1.1.1 DNS and internet connection|https://one.one.one.one/|b
 IDRIX.VeraCrypt|VeraCrypt|Security|Locks files, drives and USB sticks with a password|https://veracrypt.io/|
+DominikReichl.KeePass|KeePass 2|Security|The classic password safe, kept on your PC|https://keepass.info/|
+AgileBits.1Password|1Password|Security|Password manager for families, 14-day trial|https://1password.com/|x
+Cryptomator.Cryptomator|Cryptomator|Security|Encrypts your files before they go to a cloud|https://cryptomator.org/|
+OpenVPNTechnologies.OpenVPNConnect|OpenVPN Connect|Security|Connects to a VPN you were given a file for|https://openvpn.net/client/|
+GlassWire.GlassWire|GlassWire|Security|Shows which apps use your internet|https://www.glasswire.com/|b
+Henry++.simplewall|simplewall|Security|Lets you choose which apps may go online|https://github.com/henrypp/simplewall|
+SUPERAntiSpyware.SUPERAntiSpyware|SUPERAntiSpyware|Security|Second scanner for spyware and adware|https://www.superantispyware.com/|b
+Bitdefender.Bitdefender|Bitdefender Free|Security|Antivirus that takes over from Defender|https://www.bitdefender.com/solutions/free.html|b
 TheDocumentFoundation.LibreOffice|LibreOffice|Office and documents|Free office: documents, sheets and slides|https://www.libreoffice.org/|t
 ONLYOFFICE.DesktopEditors|ONLYOFFICE|Office and documents|Office apps that look like Microsoft Office|https://www.onlyoffice.com/|t
 Notion.Notion|Notion|Office and documents|Notes, to-do lists and shared pages online|https://www.notion.com/|tb
@@ -5113,6 +5202,27 @@ geeksoftwareGmbH.PDF24Creator|PDF24 Creator|Office and documents|Merge, split, s
 Google.GoogleDrive|Google Drive|Office and documents|Google cloud files in File Explorer|https://workspace.google.com/products/drive/|tb
 Dropbox.Dropbox|Dropbox|Office and documents|Cloud folder that syncs between devices|https://www.dropbox.com/|b
 calibre.calibre|calibre|Office and documents|Sort, convert and send e-books to a reader|https://calibre-ebook.com/|
+TrackerSoftware.PDF-XChangeEditor|PDF-XChange Editor|Office and documents|Fast PDF reader with notes and text editing|https://www.pdf-xchange.com/|b
+AcroSoftware.CutePDFWriter|CutePDF Writer|Office and documents|A printer that saves everything as PDF|https://www.cutepdf.com/|b
+Apache.OpenOffice|OpenOffice|Office and documents|Older office suite, LibreOffice is newer|https://www.openoffice.org/|
+JGraph.Draw|draw.io|Office and documents|Draw diagrams, plans and flowcharts|https://www.drawio.com/|
+MiKTeX.MiKTeX|MiKTeX|Office and documents|LaTeX for papers and formulas|https://miktex.org/|
+Evernote.Evernote|Evernote|Office and documents|Notes and web clips on all your devices|https://evernote.com/|b
+Joplin.Joplin|Joplin|Office and documents|Open source notes with encrypted sync|https://joplinapp.org/|
+Logseq.Logseq|Logseq|Office and documents|Notes that link to each other, kept on your PC|https://logseq.com/|
+Doist.Todoist|Todoist|Office and documents|To-do lists and reminders|https://todoist.com/|b
+Anki.Anki|Anki|Office and documents|Flash cards that help you remember|https://apps.ankiweb.net/|
+DigitalScholar.Zotero|Zotero|Office and documents|Collects sources and writes your citations|https://www.zotero.org/|
+GeoGebra.Classic|GeoGebra|Office and documents|Geometry, graphs and math for school|https://www.geogebra.org/|
+Grammarly.Grammarly|Grammarly|Office and documents|Checks spelling and grammar while you type|https://www.grammarly.com/|b
+Microsoft.OneDrive|OneDrive|Office and documents|Microsoft's cloud storage, 5 GB free|https://www.microsoft.com/microsoft-365/onedrive/|b
+Nextcloud.NextcloudDesktop|Nextcloud|Office and documents|Syncs files with your own cloud server|https://nextcloud.com/|
+Google.EarthPro|Google Earth Pro|Office and documents|The whole world in 3D|https://www.google.com/earth/about/|
+OpenAI.ChatGPT|ChatGPT|AI apps|OpenAI's assistant for questions and writing|https://chatgpt.com/|tb
+Anthropic.Claude|Claude|AI apps|Anthropic's assistant for questions and writing|https://claude.ai/|b
+Microsoft.Copilot|Microsoft Copilot|AI apps|Microsoft's AI assistant|https://copilot.microsoft.com/|b
+ElementLabs.LMStudio|LM Studio|AI apps|Runs AI models on your own PC, offline|https://lmstudio.ai/|
+Ollama.Ollama|Ollama|AI apps|Runs AI models on your PC, for other apps too|https://ollama.com/|
 BlenderFoundation.Blender|Blender|Creative|3D models, animation and rendering|https://www.blender.org/|t
 GIMP.GIMP.3|GIMP|Creative|Photo and picture editor|https://www.gimp.org/|t
 KDE.Krita|Krita|Creative|Digital painting and drawing|https://krita.org/|t
@@ -5120,6 +5230,18 @@ dotPDN.PaintDotNet|Paint.NET|Creative|Easy picture editor, a step up from Paint|
 Inkscape.Inkscape|Inkscape|Creative|Draws logos and other vector art|https://inkscape.org/|
 Canva.Affinity|Affinity|Creative|Photo, design and page layout in one app|https://www.affinity.studio/|b
 Figma.Figma|Figma|Creative|Design app and web screens as a team|https://www.figma.com/|b
+IrfanSkiljan.IrfanView|IrfanView|Creative|Very small and fast picture viewer|https://www.irfanview.com/|t
+XnSoft.XnViewMP|XnView MP|Creative|Views, sorts and converts pictures|https://www.xnview.com/|
+FastStone.Viewer|FastStone Image Viewer|Creative|Picture viewer with quick edits|https://www.faststone.org/|
+nomacs.nomacs|nomacs|Creative|Simple open source picture viewer|https://nomacs.org/|
+darktable.darktable|darktable|Creative|Edits RAW photos, a free Lightroom alternative|https://www.darktable.org/|
+RawTherapee.RawTherapee|RawTherapee|Creative|Detailed RAW photo editor|https://www.rawtherapee.com/|
+Upscayl.Upscayl|Upscayl|Creative|Makes small pictures larger with AI, on your PC|https://upscayl.org/|t
+Bambulab.Bambustudio|Bambu Studio|Creative|Prepares 3D prints for Bambu Lab printers|https://bambulab.com/|
+Ultimaker.Cura|UltiMaker Cura|Creative|Prepares 3D prints for most printers|https://ultimaker.com/software/ultimaker-cura/|
+Prusa3D.PrusaSlicer|PrusaSlicer|Creative|Prepares 3D prints, for Prusa and others|https://www.prusa3d.com/prusaslicer/|
+SoftFever.OrcaSlicer|OrcaSlicer|Creative|3D print slicer with many tuning tests|https://www.orcaslicer.com/|
+FreeCAD.FreeCAD|FreeCAD|Creative|Design parts and objects in 3D|https://www.freecad.org/|
 Microsoft.VisualStudioCode|VS Code|Coding|Code editor with add-ons for every language|https://code.visualstudio.com/|t
 Git.Git|Git|Coding|Keeps the history of your code|https://gitforwindows.org/|t
 GitHub.GitHubDesktop|GitHub Desktop|Coding|Use Git and GitHub without typing commands|https://github.com/apps/desktop|t
@@ -5133,6 +5255,29 @@ Microsoft.VisualStudio.Community|Visual Studio Community|Coding|Full tool for C#
 EclipseAdoptium.Temurin.25.JDK|Java 25 JDK (Temurin)|Coding|Tools for writing Java programs|https://adoptium.net/|
 Postman.Postman|Postman|Coding|Send test requests to web services|https://www.postman.com/|b
 Oracle.VirtualBox|VirtualBox|Coding|Run another system in a window|https://www.virtualbox.org/|
+Anysphere.Cursor|Cursor|Coding|Code editor with AI built in|https://cursor.com/|b
+SublimeHQ.SublimeText.4|Sublime Text 4|Coding|Very fast code editor, free to try|https://www.sublimetext.com/|x
+VSCodium.VSCodium|VSCodium|Coding|VS Code without Microsoft's tracking|https://vscodium.com/|
+JetBrains.Toolbox|JetBrains Toolbox|Coding|Gets PyCharm, IntelliJ and the others|https://www.jetbrains.com/toolbox-app/|b
+Google.AndroidStudio|Android Studio|Coding|Makes Android apps|https://developer.android.com/studio|
+Unity.UnityHub|Unity Hub|Coding|Gets Unity, to make your own games|https://unity.com/|b
+ArduinoSA.IDE.stable|Arduino IDE|Coding|Programs Arduino boards|https://www.arduino.cc/|
+RProject.R|R|Coding|Language for statistics and charts|https://www.r-project.org/|
+GoLang.Go|Go|Coding|Google's programming language|https://go.dev/|
+Rustlang.Rustup|Rust (rustup)|Coding|Installs the Rust language|https://rustup.rs/|
+Microsoft.DotNet.SDK.10|.NET SDK 10|Coding|Tools for writing .NET and C# programs|https://dotnet.microsoft.com/|
+EclipseAdoptium.Temurin.21.JDK|Java 21 JDK (Temurin)|Coding|Java tools, the version many projects use|https://adoptium.net/|
+EclipseAdoptium.Temurin.17.JDK|Java 17 JDK (Temurin)|Coding|Java tools for older projects|https://adoptium.net/|
+Amazon.Corretto.25.JDK|Amazon Corretto 25|Coding|Amazon's free Java JDK|https://aws.amazon.com/corretto/|
+OpenJS.NodeJS|Node.js (newest)|Coding|Newest JavaScript features, LTS is steadier|https://nodejs.org/|
+WinSCP.WinSCP|WinSCP|Coding|Copies files to servers (SFTP and FTP)|https://winscp.net/|
+Iterate.Cyberduck|Cyberduck|Coding|Files on servers and in cloud storage|https://cyberduck.io/|
+PuTTY.PuTTY|PuTTY|Coding|Connects to servers with SSH|https://www.chiark.greenend.org.uk/~sgtatham/putty/|
+Mobatek.MobaXterm|MobaXterm|Coding|SSH, remote desktop and files in one window|https://mobaxterm.mobatek.net/|b
+WinMerge.WinMerge|WinMerge|Coding|Shows what differs between two files or folders|https://winmerge.org/|
+DBeaver.DBeaver.Community|DBeaver|Coding|Opens and edits almost any database|https://dbeaver.io/|b
+Insomnia.Insomnia|Insomnia|Coding|Tests web APIs|https://insomnia.rest/|b
+WiresharkFoundation.Wireshark|Wireshark|Coding|Shows everything that goes over your network|https://www.wireshark.org/|
 Microsoft.VCRedist.2015+.x64|Visual C++ 2015+ x64|Files games need|Needed by most new games and apps|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|t
 Microsoft.VCRedist.2015+.x86|Visual C++ 2015+ x86|Files games need|Needed by many 32-bit games and apps|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|t
 Microsoft.VCRedist.2013.x64|Visual C++ 2013 x64|Files games need|For 64-bit games from around 2013 to 2015|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|
@@ -5147,6 +5292,17 @@ Microsoft.DotNet.DesktopRuntime.8|.NET Desktop 8|Files games need|Runs .NET 8 ap
 Microsoft.DirectX|DirectX old game files|Files games need|DirectX 9, 10 and 11 files for older games|https://www.microsoft.com/en-us/download/details.aspx?id=35|t
 Microsoft.XNARedist|XNA Framework 4.0|Files games need|Needed by some older indie games|https://www.microsoft.com/en-us/download/details.aspx?id=20914|
 EclipseAdoptium.Temurin.21.JRE|Java 21 (Temurin)|Files games need|Runs Java apps and many Minecraft tools|https://adoptium.net/|
+Microsoft.VCRedist.2008.x64|Visual C++ 2008 x64|Files games need|For 64-bit games from around 2008|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|
+Microsoft.VCRedist.2008.x86|Visual C++ 2008 x86|Files games need|For games from around 2008|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|
+Microsoft.VCRedist.2005.x64|Visual C++ 2005 x64|Files games need|For 64-bit games from around 2006|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|
+Microsoft.VCRedist.2005.x86|Visual C++ 2005 x86|Files games need|For games from around 2006|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|
+Microsoft.DotNet.AspNetCore.10|ASP.NET Core 10|Files games need|For server tools made with .NET 10|https://dotnet.microsoft.com/|
+Microsoft.DotNet.AspNetCore.8|ASP.NET Core 8|Files games need|For server tools made with .NET 8|https://dotnet.microsoft.com/|
+Microsoft.EdgeWebView2Runtime|Edge WebView2|Files games need|Many apps show their pages with it|https://developer.microsoft.com/microsoft-edge/webview2/|
+Microsoft.VSTOR|Office tools runtime (VSTO)|Files games need|For add-ins in Word and Excel|https://learn.microsoft.com/visualstudio/vsto/|
+EclipseAdoptium.Temurin.25.JRE|Java 25 (Temurin)|Files games need|Runs the newest Minecraft and Java apps|https://adoptium.net/|
+EclipseAdoptium.Temurin.17.JRE|Java 17 (Temurin)|Files games need|For Minecraft 1.18 to 1.20.4|https://adoptium.net/|
+EclipseAdoptium.Temurin.8.JRE|Java 8 (Temurin)|Files games need|For Minecraft 1.16 and older, and old Java apps|https://adoptium.net/|
 '@
 
 # Sets: one click ticks these apps. You still see the list and choose before anything installs.
@@ -5166,7 +5322,7 @@ $script:AppSets = @(
 
 # The logos of the apps above, in one picture: 14 in a row, 64 x 64 each, in the order of the list.
 # It is used only when it is exactly this picture.
-$script:IconHash = '4bd68f8f9685d75e5165bc08032a1c8bdde836f6bff8388cbabc2cf377b86408'
+$script:IconHash = 'd623ee14efc01cf6af2834f650378274615dc7c44f3153fa0aa627a9af45e8c5'
 $script:IconUrl = 'https://github.com/iTempzy/RigCare/releases/download/v{0}/app-icons.png'
 
 # ---- repairs. Steps and Side are shown before anything starts.
@@ -5211,9 +5367,10 @@ $script:RepairData = @(
        When = 'apps do not install, or RigCare says winget is missing.'
        Steps = @('Checks winget', 'Switches it on for your account if it is off', 'Loads its app list again, and resets the list to Microsoft''s own sources if it is damaged'); Side = '' },
     @{ Id = 'disk'; Group = 'Check the hardware'; Name = 'Check the drives for errors'
-       Why = 'Looks for damage in the file system of your drives.'
+       Why = 'Drive health and file system damage, in a few seconds.'
        When = 'files are damaged, or a game or app often can not read its files.'
-       Steps = @('Checks each drive while Windows keeps running', 'Windows may fix small errors on the spot'); Side = 'Drives are busy meanwhile. On a big hard disk it can take a long time.' },
+       Steps = @('Reads what Windows noted about each drive', 'Reads the health each drive reports about itself', 'Scans a drive only when Windows noted a problem on it'); Side = ''
+       Option = 'Full scan of every drive (minutes, on a big hard disk much longer)' },
     @{ Id = 'memory'; Group = 'Check the hardware'; Name = 'Test the memory (RAM)'
        Why = 'For crashes at random times, or after XMP, EXPO or overclocking.'
        When = 'the PC crashes or games close at random times.'
@@ -5808,26 +5965,30 @@ function Invoke-CleanSteps($Targets, $Shaders, [bool]$Recycle, [bool]$Deep) {
 }
 
 # Closes apps by process name: asks each one to close like clicking its X.
-# With $Force, what is still open after that is ended. Windows parts,
-# anti-cheat and this window are never closed. Returns the names still open.
-function Close-ByName([string[]]$Names, [bool]$Force) {
-    $protect = Get-ProtectedIds
+# With $Force, what is still open after that is ended. Windows parts, anti-cheat and
+# what this window runs in are never closed. $Cache: only Google's own chrome.exe counts
+# as Chrome. Returns what is still open, each with the reason.
+function Close-ByName([string[]]$Names, [bool]$Force, [bool]$Cache = $false) {
     $safe = @($Names | Where-Object { $_ -and $script:NeverClose -notcontains $_ })
-    if ($safe.Count -eq 0) { return @($Names) }
-    $get = { @(Get-Process -Name $safe -ErrorAction SilentlyContinue |
-               Where-Object { $_.SessionId -eq $script:U.Session -and $protect -notcontains $_.Id -and $script:NeverClose -notcontains $_.ProcessName }) }
-    $until = (Get-Date).AddSeconds(6)
-    while ((Get-Date) -lt $until) {
+    if ($safe.Count -eq 0) { return @($Names | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Name = $_; Why = 'never' } }) }
+    $protect = Get-ProtectedIds
+    $all = { @(Get-Process -Name $safe -ErrorAction SilentlyContinue |
+               Where-Object { $_.SessionId -eq $script:U.Session -and $script:NeverClose -notcontains $_.ProcessName -and -not ($Cache -and (Test-OtherChrome $_)) }) }
+    $get = { @(& $all | Where-Object { $protect -notcontains $_.Id }) }
+    # A browser with many windows closes them one by one: while they get fewer it has more
+    # time, at most 20 seconds
+    $end = (Get-Date).AddSeconds(20); $until = (Get-Date).AddSeconds(6); $n = [int]::MaxValue
+    while ((Get-Date) -lt $until -and (Get-Date) -lt $end) {
         $left = @(& $get)
         if ($left.Count -eq 0) { break }
+        if ($left.Count -lt $n) { $until = (Get-Date).AddSeconds(6); $n = $left.Count }
         foreach ($p in $left) { if ($p.MainWindowHandle -ne [IntPtr]::Zero) { try { [void]$p.CloseMainWindow() } catch {} } }
         Start-Sleep -Milliseconds 700
     }
-    if ($Force) {
-        foreach ($p in @(& $get)) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch {} }
-        Start-Sleep -Seconds 1
-    }
-    return @(& $get | ForEach-Object { $_.ProcessName } | Select-Object -Unique)
+    $why = 'open'
+    if ($Force -and @(& $get).Count -gt 0) { $w = Stop-AppProcs $get; if ($w) { $why = $w } }
+    $mine = @(& $get | ForEach-Object { $_.ProcessName })
+    return @(& $all | ForEach-Object { $_.ProcessName } | Select-Object -Unique | ForEach-Object { [pscustomobject]@{ Name = $_; Why = $(if ($mine -contains $_) { $why } else { 'inside' }) } })
 }
 
 # Quick Boost: what it would do on this PC. The tweaks are the ones the Tweaks
@@ -5908,6 +6069,18 @@ function Get-WingetExe {
     return $null
 }
 
+function Join-WingetArgs([string[]]$ArgList) {
+    return (@($ArgList | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '') + '"' } else { $_ } }) -join ' ')
+}
+
+# A line winget wrote without the spinner and progress characters, or '' when nothing is left
+function Get-WingetLine([string]$Line) {
+    $clean = ($Line -replace '[\x08\r]', '' -replace '[^\x20-\x7E\u00A0-\uFFEF]', '').TrimEnd()
+    if ($clean -match '^-{10,}$') { return $clean }
+    if ($clean.Trim().Length -gt 1 -and $clean -notmatch '^[\s\-\\|/\u2580-\u259F]+(\d.*)?$') { return $clean }
+    return ''
+}
+
 # Runs winget, sends its lines to the log and returns its exit code and text
 function Invoke-Winget([string[]]$ArgList, [bool]$Quiet = $false) {
     $r = [pscustomobject]@{ Code = -1; Lines = @() }
@@ -5915,7 +6088,7 @@ function Invoke-Winget([string[]]$ArgList, [bool]$Quiet = $false) {
     if (-not $exe) { $r.Code = 'nowinget'; return $r }
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = $exe
-    $psi.Arguments = (@($ArgList | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '') + '"' } else { $_ } }) -join ' ')
+    $psi.Arguments = Join-WingetArgs $ArgList
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
     $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
     $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
@@ -5928,12 +6101,8 @@ function Invoke-Winget([string[]]$ArgList, [bool]$Quiet = $false) {
         if (-not $task.Wait(400)) { continue }
         $line = $task.Result
         if ($null -eq $line) { break }
-        # Spinner and progress characters are left out
-        $clean = ($line -replace '[\x08\r]', '' -replace '[^\x20-\x7E\u00A0-\uFFEF]', '').TrimEnd()
-        if ($clean.Trim().Length -gt 1 -and $clean -notmatch '^[\s\-\\|/\u2580-\u259F]+(\d.*)?$') {
-            $list.Add($clean)
-            if (-not $Quiet) { Write-JobLog $clean.Trim() }
-        } elseif ($clean -match '^-{10,}$') { $list.Add($clean) }
+        $clean = Get-WingetLine $line
+        if ($clean) { $list.Add($clean); if (-not $Quiet -and $clean -notmatch '^-{10,}$') { Write-JobLog $clean.Trim() } }
         $task = $p.StandardOutput.ReadLineAsync()
     }
     $p.WaitForExit()
@@ -5941,6 +6110,108 @@ function Invoke-Winget([string[]]$ArgList, [bool]$Quiet = $false) {
     $r.Lines = $list.ToArray()
     try { if ($err.Wait(2000) -and $err.Result.Trim() -and -not $Quiet) { Write-JobLog $err.Result.Trim() } } catch {}
     return $r
+}
+
+# winget tells how far a download is only in a console, never to a program that reads its
+# output. This window has a console, a hidden one: winget writes there, and this reads it.
+function Test-OwnConsole {
+    try { return [bool]($script:Con -and -not [Console]::IsOutputRedirected -and $script:Con.BufferSize.Width -ge 70 -and $script:Con.BufferSize.Height -ge 30) } catch { return $false }
+}
+
+function Clear-OwnConsole {
+    $all = New-Object Management.Automation.Host.Rectangle -ArgumentList @(-1, -1, -1, -1)
+    $script:Con.SetBufferContents($all, (New-Object Management.Automation.Host.BufferCell -ArgumentList @([char]' ', $script:Con.ForegroundColor, $script:Con.BackgroundColor, [Management.Automation.Host.BufferCellType]::Complete)))
+    $script:Con.CursorPosition = New-Object Management.Automation.Host.Coordinates -ArgumentList @(0, 0)
+}
+
+# The lines $From to $To of the console, as text
+function Read-OwnConsole([int]$From, [int]$To) {
+    $w = $script:Con.BufferSize.Width
+    $b = $script:Con.GetBufferContents((New-Object Management.Automation.Host.Rectangle -ArgumentList @(0, $From, ($w - 1), $To)))
+    for ($y = 0; $y -le $To - $From; $y++) {
+        $s = New-Object Text.StringBuilder $w
+        for ($x = 0; $x -lt $w; $x++) { $c = $b[$y, $x]; if ($c.BufferCellType -ne 'Trailing') { [void]$s.Append($c.Character) } }
+        $s.ToString().TrimEnd()
+    }
+}
+
+function ConvertFrom-WingetSize([string]$Number, [string]$Unit) {
+    $v = 0.0
+    [void][double]::TryParse($Number.Replace(',', '.'), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$v)
+    return $v * @{ B = 1; KB = 1KB; MB = 1MB; GB = 1GB; TB = 1TB }[$Unit]
+}
+
+# How far it is, from what winget wrote last: Part (0 to 1, or -1 when the size is not
+# known) and Text. Nothing when there is no download on these lines.
+function Read-WingetProgress([string]$Text) {
+    $m = [regex]::Match($Text, '(\d+(?:[.,]\d+)?)\s*(TB|GB|MB|KB|B)\s*/\s*(\d+(?:[.,]\d+)?)\s*(TB|GB|MB|KB|B)')
+    if ($m.Success) {
+        $have = ConvertFrom-WingetSize $m.Groups[1].Value $m.Groups[2].Value; $all = ConvertFrom-WingetSize $m.Groups[3].Value $m.Groups[4].Value
+        if ($all -gt 0) { return [pscustomobject]@{ Part = [math]::Min(1.0, $have / $all); Text = ('{0} of {1}' -f (Format-Size $have), (Format-Size $all)) } }
+    }
+    $m = [regex]::Match($Text, '^[\s\-\\|/\u2580-\u259F]*(\d+(?:[.,]\d+)?)\s*(TB|GB|MB|KB)\s*$')
+    if ($m.Success) { return [pscustomobject]@{ Part = -1.0; Text = (Format-Size (ConvertFrom-WingetSize $m.Groups[1].Value $m.Groups[2].Value)) } }
+}
+
+function Get-MinuteText([datetime]$Since) { $m = [int][math]::Floor(((Get-Date) - $Since).TotalMinutes); return $(if ($m -lt 1) { '' } else { ", $m min" }) }
+
+# The bar for app $At of $Of: a download fills most of its part, its installer the rest
+function Show-AppStep([string]$Label, [int]$At, [int]$Of, [double]$Part, [string]$Step) {
+    Show-Progress ([int](1000 * (($At - 1 + [math]::Min(0.99, $Part)) / [math]::Max(1, $Of)))) 1000 ($Label + ': ' + $Step)
+}
+
+# Runs winget in the hidden console and shows what it does: how much of the download is
+# there, then how long the installer runs. $At, $Of: which app this is, of how many.
+function Invoke-WingetLive([string[]]$ArgList, [string]$Label, [int]$At, [int]$Of) {
+    $r = [pscustomobject]@{ Code = -1; Lines = @() }
+    $exe = Get-WingetExe
+    if (-not $exe) { $r.Code = 'nowinget'; return $r }
+    $cp = $null
+    try { $cp = [Console]::OutputEncoding; Clear-OwnConsole } catch { return (Invoke-Winget $ArgList) }
+    try {
+        $psi = New-Object Diagnostics.ProcessStartInfo
+        $psi.FileName = $exe; $psi.Arguments = Join-WingetArgs $ArgList; $psi.UseShellExecute = $false
+        try { $p = [Diagnostics.Process]::Start($psi) } catch { $r.Lines = @($_.Exception.Message); return $r }
+        $t0 = Get-Date; $moved = $t0; $inst = $null; $was = ''; $bar = 0.02; $url = -1; $gone = 0
+        while (-not $p.WaitForExit(400)) {
+            # A download can be stopped at any time. An installer finishes first, unless Stop is pressed again
+            if ((Test-JobStop 'now') -or (-not $inst -and (Test-JobStop))) { try { $p.Kill() } catch {}; $r.Code = 'stopped'; return $r }
+            $lines = @(); $y = 0
+            try { $y = $script:Con.CursorPosition.Y; $top = [math]::Max(0, $y - $(if ($url -lt 0) { 12 } else { 1 })); $lines = @(Read-OwnConsole $top $y) } catch {}
+            if ($url -lt 0) { for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '\shttps?://') { $url = $top + $i } } }
+            $now = $null; foreach ($l in @($lines | Select-Object -Last 2)) { $x = Read-WingetProgress $l; if ($x) { $now = $x } }
+            if ($now) {
+                $gone = 0; $inst = $null
+                if ($now.Text -ne $was) { $was = $now.Text; $moved = Get-Date }
+                # The bar never goes back, also when a second file (a part the app needs) starts at 0
+                if ($now.Part -ge 0) { $bar = [math]::Max($bar, 0.02 + 0.83 * $now.Part) }
+                $t = 'downloading, ' + $now.Text
+                if (((Get-Date) - $moved).TotalSeconds -gt 45) { $t += '. Nothing has come for a while. winget tries another way by itself, or press Stop and try later.' }
+                Show-AppStep $Label $At $Of $bar $t
+                continue
+            }
+            # The line with the download is gone twice in a row, or winget wrote on below it
+            $gone++
+            if (-not $inst -and (($was -and $gone -ge 2) -or ($url -ge 0 -and $y -ge $url + 3))) { $inst = Get-Date }
+            if ($inst) {
+                $min = ((Get-Date) - $inst).TotalMinutes
+                $t = 'its installer is running' + (Get-MinuteText $inst)
+                if ($min -ge 10) { $t += '. That is long: it can be waiting for something. Press Stop twice to go on without it.' }
+                $bar = [math]::Max($bar, 0.85 + 0.14 * (1 - [math]::Exp(-$min)))
+                Show-AppStep $Label $At $Of $bar $t
+            } elseif (-not $was) { Show-AppStep $Label $At $Of $bar ($(if ($url -ge 0) { 'starting the download' } else { 'getting ready' }) + (Get-MinuteText $t0)) }
+        }
+        $r.Code = $p.ExitCode
+        try { $r.Lines = @(Read-OwnConsole 0 ([math]::Min(400, $script:Con.CursorPosition.Y)) | ForEach-Object { Get-WingetLine $_ } | Where-Object { $_ }) } catch {}
+        foreach ($l in $r.Lines) { Write-JobLog $l.Trim() }
+        return $r
+    } finally { if ($cp) { try { [Console]::OutputEncoding = $cp } catch {} } }
+}
+
+# With the progress when this window has its console, else without it
+function Invoke-WingetApp([string[]]$ArgList, [string]$Label, [int]$At, [int]$Of) {
+    if (Test-OwnConsole) { return (Invoke-WingetLive $ArgList $Label $At $Of) }
+    return (Invoke-Winget $ArgList)
 }
 
 # winget's result codes, in plain words. The codes are the same in every language.
@@ -5988,7 +6259,7 @@ $script:WingetArgs = @('--exact', '--source', 'winget', '--silent', '--accept-pa
 # A few apps (Spotify...) refuse to install with admin rights. Windows' Task
 # Scheduler can start winget as the signed-in person without them: the task is
 # made, run once and removed again.
-function Invoke-WingetAsUser([string[]]$ArgList) {
+function Invoke-WingetAsUser([string[]]$ArgList, [string]$Label = 'Installing', [int]$At = 1, [int]$Of = 1) {
     $r = [pscustomobject]@{ Code = -1; Lines = @() }
     $task = 'RigCare install as user'
     $log = Join-Path $script:U.Temp 'rigcare-winget.log'
@@ -6001,8 +6272,10 @@ function Invoke-WingetAsUser([string[]]$ArgList) {
         [void](Register-ScheduledTask -TaskName $task -Action $act -Principal $pri -Settings $set -Force -ErrorAction Stop)
         Start-ScheduledTask -TaskName $task -ErrorAction Stop
         Start-Sleep -Seconds 2
-        $until = (Get-Date).AddMinutes(30)
+        $t0 = Get-Date; $until = $t0.AddMinutes(30)
         while ((Get-Date) -lt $until) {
+            # In this way winget tells nothing until it is done, so only the time is shown
+            Show-AppStep $Label $At $Of (0.9 * (1 - [math]::Exp(-((Get-Date) - $t0).TotalMinutes / 2))) ('downloading and installing' + (Get-MinuteText $t0))
             $st = [string](Get-ScheduledTask -TaskName $task -ErrorAction Stop).State
             if ($st -ne 'Running' -and $st -ne 'Queued') { break }
             if (Test-JobStop 'now') { Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue; $r.Code = 'stopped'; return $r }
@@ -6020,6 +6293,10 @@ function Invoke-WingetAsUser([string[]]$ArgList) {
     return $r
 }
 
+# Chrome's download address always has the newest file. When Google was faster than winget's
+# list, the check of the file fails. winget has a second Chrome with a fixed file for that.
+$script:AppTwin = @{ 'Google.Chrome' = 'Google.Chrome.EXE' }
+
 # Installs, updates or removes the picked apps, one after the other
 function Invoke-AppJob([string]$What, $Apps) {
     $out = @(); $i = 0; $n = @($Apps).Count
@@ -6027,7 +6304,8 @@ function Invoke-AppJob([string]$What, $Apps) {
     foreach ($a in @($Apps)) {
         if (Test-JobStop) { break }
         $i++
-        Show-Progress ($i - 1) $n ('{0} {1} ({2} of {3})' -f $verb, $a.Name, $i, $n)
+        $label = '{0} {1}' -f $verb, $a.Name; if ($n -gt 1) { $label += ' ({0} of {1})' -f $i, $n }
+        Show-Progress ($i - 1) $n $label
         Write-JobLog ('--- {0} {1}' -f $verb, $a.Name)
         if ($What -eq 'uninstall') { $al = @('uninstall', '--id', $a.Id, '--exact', '--source', 'winget', '--silent', '--accept-source-agreements', '--disable-interactivity') }
         else { $al = @($What, '--id', $a.Id) + $script:WingetArgs }
@@ -6035,20 +6313,36 @@ function Invoke-AppJob([string]$What, $Apps) {
         # games from the Store bring (DirectXRuntime) for this one: without --force it would do
         # nothing then. The check of the file stays on.
         if ($a.Id -eq 'Microsoft.DirectX' -and $What -eq 'install') { $al += @('--installer-type', 'exe', '--force') }
+        # This one has to be told its folder: the one its own installer offers
+        if ($a.Id -eq 'Blizzard.BattleNet' -and $What -eq 'install') { $al += @('--location', (Join-Path ${env:ProgramFiles(x86)} 'Battle.net')) }
         $r = $null
-        if ($a.NoAdmin -and $script:IsAdmin -and $What -ne 'uninstall') { $r = Invoke-WingetAsUser $al }
+        if ($a.NoAdmin -and $script:IsAdmin -and $What -ne 'uninstall') { $r = Invoke-WingetAsUser $al $label $i $n }
         else {
-            $r = Invoke-Winget $al
+            $r = Invoke-WingetApp $al $label $i $n
+            # Windows installs one thing at a time: wait up to 2 minutes for the other one
+            for ($k = 0; $k -lt 6 -and $r.Code -eq -1978334974; $k++) {
+                Show-AppStep $label $i $n 0.85 'waiting until another install on this PC is done'
+                for ($j = 0; $j -lt 40 -and -not (Test-JobStop); $j++) { Start-Sleep -Milliseconds 500 }
+                if (Test-JobStop) { break }
+                $r = Invoke-WingetApp $al $label $i $n
+            }
+            # The internet or the maker's server did not answer: once more
+            if ($r.Code -in -1978335224, -1978335157 -and -not (Test-JobStop)) { Write-JobLog 'The download failed. Trying it once more.'; $r = Invoke-WingetApp $al $label $i $n }
+            $twin = $script:AppTwin[[string]$a.Id]
+            if ($twin -and -not (Test-JobStop) -and (($What -eq 'install' -and $r.Code -eq -1978335215) -or ($What -eq 'uninstall' -and $r.Code -eq -1978335212))) {
+                Write-JobLog 'Trying winget''s second package of this app.'
+                $r = Invoke-WingetApp @($al | ForEach-Object { if ($_ -eq $a.Id) { $twin } else { $_ } }) $label $i $n
+            }
             if ($r.Code -in -1978335146, -1978335107 -and $script:IsAdmin) {
                 Write-JobLog 'It does not install with admin rights: trying again without them.'
-                $r = Invoke-WingetAsUser $al
+                $r = Invoke-WingetAsUser $al $label $i $n
             }
         }
         # "Nothing to install" is fine for an install, but an update that was offered was not made
         $ok = ($script:WingetGood -contains $r.Code) -and -not ($What -eq 'upgrade' -and $r.Code -eq -1978335189)
         $out += [pscustomobject]@{ Id = $a.Id; Name = $a.Name; Ok = $ok; Code = $r.Code; Text = (Get-WingetText $r.Code); Restart = ($r.Code -in -1978334967, -1978334965) }
         Write-JobLog ('    ' + (Get-WingetText $r.Code))
-        Show-Progress $i $n ('{0} {1} ({2} of {3})' -f $verb, $a.Name, $i, $n)
+        Show-Progress $i $n $label
         if ($r.Code -is [string]) { break }
     }
     return $out
@@ -6097,6 +6391,7 @@ function Get-AppState {
     $seen = @{}
     $r.Updates = @(Read-UpgradeLines $u.Lines $r.Installed | Where-Object { -not ($_.Id -eq 'EpicGames.EpicGamesLauncher' -and $_.Now -like '0.*') -and -not $seen.ContainsKey($_.Id) -and ($seen[$_.Id] = $true) })
     foreach ($x in $r.Updates) { $r.Installed[$x.Id] = $true }
+    foreach ($k in @($script:AppTwin.Keys)) { if ($r.Installed[$script:AppTwin[$k]]) { $r.Installed[$k] = $true } }
     # winget takes a part that Store games bring for the whole DirectX package: only the files count
     if ($r.Installed['Microsoft.DirectX'] -and @(Get-DxMissing (Get-SysDirs)).Count -gt 0) { [void]$r.Installed.Remove('Microsoft.DirectX') }
     return $r
@@ -6291,18 +6586,74 @@ function Set-DnsChoice([string]$Id) {
 
 # --------------------------------------------------------------- Windows health --
 
-function Invoke-HealthWork {
+# Did Windows note damage in the copy it repairs itself from? This takes seconds
+function Test-StoreDamage {
+    try { return ([string](Repair-WindowsImage -Online -CheckHealth -ErrorAction Stop).ImageHealthState -ne 'Healthy') } catch { return $false }
+}
+
+function Get-CbsLog { return "$env:SystemRoot\Logs\CBS\CBS.log" }
+
+# SFC prints its result in the language of Windows, but writes it into its log in English.
+# $From: how long the log was before SFC started.
+function Get-SfcLogVerdict([long]$From) {
+    try {
+        $f = New-Object IO.FileStream (Get-CbsLog), 'Open', 'Read', 'ReadWrite,Delete'
+        try {
+            # Shorter than before: Windows began a new log in the middle, so a part is missing
+            $whole = ($f.Length -ge $From); $end = $false; $fixed = $false
+            if ($whole) { [void]$f.Seek($From, 'Begin') }
+            $s = New-Object IO.StreamReader $f
+            while ($null -ne ($l = $s.ReadLine())) {
+                $i = $l.IndexOf('[SR]'); if ($i -lt 0) { continue }
+                $w = $l.Substring($i + 4).Trim()
+                if ($w -like 'Cannot repair*') { return 'notfixed' }
+                if ($w -match '^Repair' -and $w -notmatch '^Repairing 0 ') { $fixed = $true }
+                if ($w -like 'Verify complete*') { $end = $true }
+            }
+        } finally { $f.Dispose() }
+        if ($fixed) { return 'repaired' }
+        if ($end -and $whole) { return 'clean' }
+    } catch {}
+    return 'unknown'
+}
+
+function Invoke-SfcRun([string]$Label) {
+    $from = 0; try { $from = (New-Object IO.FileInfo (Get-CbsLog)).Length } catch {}
+    $run = Invoke-ToolRun "$env:SystemRoot\System32\sfc.exe" '/scannow' $Label
+    $v = Get-SfcVerdict $run
+    if ($v -eq 'unknown' -and -not (Test-JobStop)) { $v = Get-SfcLogVerdict $from }
+    return [pscustomobject]@{ Run = $run; Verdict = $v }
+}
+
+# SFC checks every Windows file. The long DISM step repairs the copy SFC takes good files
+# from: it runs first when Windows noted damage there (or for a full scan), and after SFC
+# when SFC could not repair something. Then SFC gets a second try.
+function Invoke-HealthWork([bool]$Full = $false) {
     if (Test-RepairPending) { return [pscustomobject]@{ Pending = $true } }
-    $sys = "$env:SystemRoot\System32"
-    $dism = Invoke-ToolRun "$sys\dism.exe" '/Online /Cleanup-Image /RestoreHealth' 'Step 1 of 2: DISM'
-    $dv = Get-DismVerdict $dism
-    if (Test-JobStop) { return [pscustomobject]@{ Pending = $false; Stopped = $true } }
-    $sfc = Invoke-ToolRun "$sys\sfc.exe" '/scannow' 'Step 2 of 2: SFC'
-    if (Test-JobStop) { return [pscustomobject]@{ Pending = $false; Stopped = $true } }
-    $sv = Get-SfcVerdict $sfc
+    $off = [pscustomobject]@{ Pending = $false; Stopped = $true }
+    $fix = { param($label) Invoke-ToolRun "$env:SystemRoot\System32\dism.exe" '/Online /Cleanup-Image /RestoreHealth' $label }
+    $dism = $null; $dv = 'skip'
+    Show-Progress 0 1 'Asking Windows if it noted any damage'
+    if ($Full -or (Test-StoreDamage)) {
+        $dism = & $fix 'Step 1 of 2: DISM'
+        if (Test-JobStop) { return $off }
+        $dv = Get-DismVerdict $dism
+    }
+    $sfc = Invoke-SfcRun $(if ($dism) { 'Step 2 of 2: SFC' } else { 'Checking every Windows file' })
+    if (Test-JobStop) { return $off }
+    if (-not $dism -and $sfc.Verdict -in 'notfixed', 'fail') {
+        Write-JobLog 'Some files could not be repaired. DISM gets good copies from Windows Update, then SFC tries again.'
+        $dism = & $fix 'Damaged files found, getting good copies: DISM'
+        if (Test-JobStop) { return $off }
+        $dv = Get-DismVerdict $dism
+        $sfc = Invoke-SfcRun 'Repairing the damaged files: SFC'
+        if (Test-JobStop) { return $off }
+    }
+    $sv = $sfc.Verdict
     $s = Get-State; $s.LastHealth = (Get-Date).ToString('s'); Save-State $s
-    $sum = Get-HealthSummary $dv $sv $dism
-    return [pscustomobject]@{ Pending = $false; Stopped = $false; Dism = $dv; Sfc = $sv; Summary = $sum; Words = (@(Get-ToolLastWords $sfc.Text) -join ' ')
+    $sum = Get-HealthSummary $(if ($dv -eq 'skip') { 'ok' } else { $dv }) $sv $dism
+    if ($dv -eq 'skip' -and $sv -eq 'clean') { $sum.Tips = @($sum.Tips) + 'If only Windows updates keep failing, run it again with "Full scan".' }
+    return [pscustomobject]@{ Pending = $false; Stopped = $false; Dism = $dv; Sfc = $sv; Summary = $sum; Words = (@(Get-ToolLastWords $sfc.Run.Text) -join ' ')
                               Need = ($sv -in 'repaired', 'pending', 'notfixed' -or (Test-RepairPending)) }
 }
 
@@ -6391,7 +6742,7 @@ function Update-Kept {
 function New-RepairResult { return [pscustomobject]@{ Ok = $false; Text = ''; Rows = @(); Restart = $false; Count = ''; Open = '' } }
 function New-RepairRow([string]$Kind, [string]$Name, [string]$Text = '') { return [pscustomobject]@{ Kind = $Kind; Name = $Name; Text = $Text } }
 
-function Invoke-Repair([string]$Id) {
+function Invoke-Repair([string]$Id, [bool]$Full = $false) {
     switch ($Id) {
         'explorer' { return (Repair-Explorer) }
         'icons' { return (Repair-Icons) }
@@ -6402,7 +6753,7 @@ function Invoke-Repair([string]$Id) {
         'winget' { return (Repair-Winget) }
         'update' { return (Repair-WindowsUpdate) }
         'network' { return (Repair-Network) }
-        'disk' { return (Repair-Disk) }
+        'disk' { return (Repair-Disk $Full) }
         'memory' { return (Repair-Memory) }
         'recovery' { return (Repair-Recovery) }
         'bios' { return (Repair-Bios) }
@@ -6745,31 +7096,99 @@ function Repair-Network {
 }
 
 # ---- drives
-function Repair-Disk {
+
+# What Windows itself has noted about a drive. It watches every drive while it is used and
+# writes down when a scan or a repair is needed.
+function Get-VolumeState($Volume) {
+    $n = @(); try { $n = @($Volume.CimInstanceProperties['OperationalStatus'].Value) } catch {}
+    if ($n -contains 53263 -or $n -contains 53262) { return 'repair' }
+    if ($n -contains 53261) { return 'scan' }
+    return ''
+}
+
+# All the notes that can be read in seconds: damage found in the last 30 days, drives Windows
+# wants to repair at the next start, and the health each drive reports about itself
+function Get-DriveNotes {
+    $r = [pscustomobject]@{ Scan = @(); Dirty = @(); Rows = @(); Bad = $false }
+    $from = (Get-Date).AddDays(-30)
+    foreach ($p in 'Ntfs', 'Microsoft-Windows-Ntfs') {
+        try {
+            foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = $p; Id = 55; StartTime = $from } -MaxEvents 50 -ErrorAction Stop)) {
+                foreach ($x in @($e.Properties)) { if ([string]$x.Value -match '^([A-Za-z]):') { $r.Scan += $Matches[1].ToUpper(); break } }
+            }
+        } catch {}
+    }
+    try { foreach ($v in @(Get-CimInstance Win32_Volume -Filter 'DriveType=3' -ErrorAction Stop)) { if ($v.DirtyBitSet -and $v.DriveLetter) { $r.Dirty += ([string]$v.DriveLetter).Substring(0, 1) } } } catch {}
+    foreach ($d in @(Get-PhysicalDisk -ErrorAction SilentlyContinue | Sort-Object { [string]$_.DeviceId })) {
+        $h = [string]$d.HealthStatus; $c = $null
+        try { $c = $d | Get-StorageReliabilityCounter -ErrorAction Stop } catch {}
+        # Only NVMe drives have one rule for this number, older ones count it in their own ways
+        $wear = if ($c -and $null -ne $c.Wear -and [string]$d.BusType -eq 'NVMe') { [int]$c.Wear } else { 0 }
+        $t = @(); if ($wear -gt 0) { $t += "$wear% of its life used" }; if ($c -and [int]$c.Temperature -gt 0) { $t += "$([int]$c.Temperature) C" }
+        $t = if ($t.Count) { ' (' + ($t -join ', ') + ')' } else { '' }
+        $n = ([string]$d.FriendlyName).Trim()
+        if ($h -eq 'Healthy' -and $wear -ge 80) { $r.Rows += New-RepairRow 'warn' $n ('Works, but it is near the end of its life' + $t + '. Back up your files and plan a new one.') }
+        elseif ($h -eq 'Healthy') { $r.Rows += New-RepairRow 'ok' $n ('Healthy' + $t) }
+        elseif ($h -in 'Warning', 'Unhealthy') { $r.Bad = $true; $r.Rows += New-RepairRow 'bad' $n 'It reports a problem. Back up your files from it now.' }
+        else { $r.Rows += New-RepairRow 'info' $n 'It does not report its health' }
+    }
+    # 7: a place that cannot be read. 52: the drive says it will fail
+    try {
+        $e = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'disk'; Id = 7, 52; StartTime = $from } -MaxEvents 200 -ErrorAction Stop)
+        if ($e.Count) {
+            $r.Bad = $true; $m = [regex]::Match([string]@($e[0].Properties)[0].Value, 'Harddisk(\d+)')
+            $r.Rows += New-RepairRow 'bad' 'Bad places on a drive' ('Windows noted them {0} times in the last 30 days, the last time on {1}{2}. Back up your files from it now.' -f $e.Count, (Get-DateText $e[0].TimeCreated), $(if ($m.Success) { ' (Disk ' + $m.Groups[1].Value + ' in Disk Management)' } else { '' }))
+        }
+    } catch {}
+    return $r
+}
+
+# Reads the whole file system of a drive while Windows keeps running. /perf makes chkdsk
+# use what the PC has, which is a lot faster. What it found is read from the drive's own
+# state after it, because its text is in the language of Windows.
+function Invoke-DriveScan([string]$Letter, [string]$Label) {
+    $run = Invoke-ToolRun "$env:SystemRoot\System32\chkdsk.exe" ('{0}: /scan /perf' -f $Letter) $Label
+    if (Test-JobStop) { return [pscustomobject]@{ State = 'stopped'; Text = '' } }
+    $s = ''; try { $s = Get-VolumeState @(Get-Volume -DriveLetter $Letter -ErrorAction Stop)[0] } catch {}
+    $words = @(Get-ToolLastWords ([string]$run.Text)) -join ' '
+    $state = if ($s -eq 'repair') { 'repair' } elseif ($null -eq $run.Code) { 'odd' } elseif ([int]$run.Code -eq 0) { 'ok' } elseif ([int]$run.Code -in 1, 2 -and -not $s) { 'fixed' } else { 'odd' }
+    return [pscustomobject]@{ State = $state; Text = $(if ($words) { 'Windows says: ' + $words } else { 'Windows could not check it now (answer {0})' -f $run.Code }) }
+}
+
+# Without $Full only what Windows noted is read, and only a drive with a note is scanned
+function Repair-Disk([bool]$Full = $false) {
     $r = New-RepairResult
     $vols = @(Get-Volume -ErrorAction Stop | Where-Object { $_.DriveLetter -and [string]$_.DriveType -eq 'Fixed' -and [string]$_.FileSystem -eq 'NTFS' } | Sort-Object DriveLetter)
     if ($vols.Count -eq 0) { $r.Text = 'No drive on this PC can be checked this way.'; return $r }
+    Show-Progress 0 1 'Asking Windows what it noted about your drives'
+    $note = Get-DriveNotes
+    $scan = @($vols | Where-Object { $Full -or $note.Scan -contains [string]$_.DriveLetter -or (Get-VolumeState $_) -eq 'scan' } | ForEach-Object { [string]$_.DriveLetter })
     $i = 0; $need = @(); $odd = 0
     foreach ($v in $vols) {
         if (Test-JobStop) { $r.Text = 'Stopped. '; break }
-        Show-Progress $i $vols.Count ('Checking drive {0}: (this can take minutes)' -f $v.DriveLetter)
+        $l = [string]$v.DriveLetter; $n = 'Drive {0}:' -f $l
+        if ($note.Dirty -contains $l -or (-not $Full -and (Get-VolumeState $v) -eq 'repair')) { $need += $l; $r.Rows += New-RepairRow 'warn' $n 'It has errors Windows can repair'; continue }
+        if ($scan -notcontains $l) { $r.Rows += New-RepairRow 'ok' $n 'Windows noted no errors'; continue }
         $i++
-        $code = -1
-        try { $code = [int](Repair-Volume -DriveLetter $v.DriveLetter -Scan -ErrorAction Stop) } catch { Write-JobLog $_.Exception.Message }
-        $n = 'Drive {0}:' -f $v.DriveLetter
-        if ($code -in 0, 4) { $r.Rows += New-RepairRow 'ok' $n 'No errors' }
-        elseif ($code -in 1, 2, 5, 16) { $r.Rows += New-RepairRow 'ok' $n 'Small errors were found and fixed' }
-        elseif ($code -in 6, 7, 13, 15) { $r.Rows += New-RepairRow 'warn' $n 'It has errors Windows can repair'; $need += [string]$v.DriveLetter }
-        else { $odd++; $r.Rows += New-RepairRow 'info' $n $(if ($code -eq 9) { 'Windows is checking it already' } else { 'Windows could not check it now (answer {0})' -f $code }) }
+        $x = Invoke-DriveScan $l $(if ($scan.Count -gt 1) { 'Scanning drive {0}: ({1} of {2})' -f $l, $i, $scan.Count } else { 'Scanning drive {0}:' -f $l })
+        switch ($x.State) {
+            'ok' { $r.Rows += New-RepairRow 'ok' $n 'Scanned, no errors' }
+            'fixed' { $r.Rows += New-RepairRow 'ok' $n 'Scanned, small errors were found and fixed' }
+            'repair' { $need += $l; $r.Rows += New-RepairRow 'warn' $n 'It has errors Windows can repair' }
+            'stopped' { $r.Rows += New-RepairRow 'info' $n 'Not scanned to the end' }
+            default { $odd++; $r.Rows += New-RepairRow 'warn' $n $x.Text }
+        }
     }
     foreach ($v in @(Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter -and [string]$_.DriveType -in 'Fixed', 'Removable' -and ([string]$_.FileSystem -ne 'NTFS' -or [string]$_.DriveType -eq 'Removable') -and ($_.Size -gt 0 -or [string]$_.DriveType -eq 'Fixed') } | Sort-Object DriveLetter)) {
         $r.Rows += New-RepairRow 'info' ('Drive {0}:' -f $v.DriveLetter) ('Not checked ({0})' -f $(if ([string]$v.FileSystem -eq 'NTFS') { 'USB stick or memory card' } elseif ([string]$v.FileSystem) { [string]$v.FileSystem } else { 'locked or not known' }))
     }
+    $r.Rows += $note.Rows
     Show-Progress 1 1 'Done'
-    $r.Ok = ($need.Count -eq 0)
+    $r.Ok = ($need.Count -eq 0 -and -not $note.Bad)
     if ($need.Count -gt 0) { $r.Text += 'Back up your important files first. Then open This PC, right-click the drive, choose Properties > Tools > Check, and let Windows repair it.' }
+    elseif ($note.Bad) { $r.Text += 'A drive reports a problem of its own. That cannot be repaired: copy your files to another drive and replace it.' }
     elseif ($odd -gt 0) { $r.Text += 'Try again after a restart for the drives that could not be checked.' }
-    elseif (-not $r.Text) { $r.Text = 'The file system of the checked drives is fine.' }
+    elseif (-not $r.Text) { $r.Text = $(if ($Full) { 'The file system of the scanned drives is fine.' } else { 'Windows watches your drives all the time and has nothing to report. Files still damaged? Run it again with "Full scan".' }) }
     return $r
 }
 
@@ -7430,7 +7849,7 @@ $script:Xaml = @'
           <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16">
             <Border Style="{StaticResource Panel}" Padding="18,16" Margin="0,0,0,26"><DockPanel><Border DockPanel.Dock="Left" Style="{StaticResource Tile}" VerticalAlignment="Top" Margin="0,2,14,0"><TextBlock Style="{StaticResource TileIcon}" Text="&#xE95E;"/></Border>
               <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="health:ask" Content="Start the scan" Margin="20,0,0,0"/>
-              <StackPanel><TextBlock Style="{StaticResource H2}" Text="Windows health scan"/><TextBlock Style="{StaticResource Muted}" MaxWidth="600" HorizontalAlignment="Left" Margin="0,2,0,0" Text="Runs Windows' own two repair tools, DISM and then sfc /scannow, and tells you in plain words what they found. Takes 10 to 30 minutes, and you can keep using the PC."/>
+              <StackPanel><TextBlock Style="{StaticResource H2}" Text="Windows health scan"/><TextBlock Style="{StaticResource Muted}" MaxWidth="600" HorizontalAlignment="Left" Margin="0,2,0,0" Text="Checks every Windows file with Windows' own tool (sfc /scannow) and replaces damaged ones. DISM only runs when it is needed. Takes 5 to 15 minutes, and you can keep using the PC."/>
                 <TextBlock x:Name="HealthLast" Style="{StaticResource Muted}" Margin="0,6,0,0"/></StackPanel></DockPanel></Border>
             <ItemsControl x:Name="RepairGroups" Focusable="False" ItemTemplate="{StaticResource GroupAct}"/></StackPanel></ScrollViewer></DockPanel>
 
@@ -7503,11 +7922,13 @@ try {
         $global:RigCareReady = $true
     }
     if ($Shared.U) { $script:U = $Shared.U; $script:StateFile = $Shared.StateFile }
+    if ($Shared.Con) { $script:Con = $Shared.Con }
     $Job.Result = & ([ScriptBlock]::Create($Job.Code)) $Job.Data
 } catch { $Job.Error = $_.Exception.Message }
 '@
 
-$script:Shared = [hashtable]::Synchronized(@{ U = $null; StateFile = '' })
+# Con: the hidden console this window runs in, winget shows its progress there
+$script:Shared = [hashtable]::Synchronized(@{ U = $null; StateFile = ''; Con = $(if ($Host.Name -eq 'ConsoleHost') { $Host.UI.RawUI } else { $null }) })
 $script:Lanes = [ordered]@{ first = $null; main = $null; look = $null; apps = $null; icons = $null }
 $script:Waiting = New-Object System.Collections.Generic.List[object]
 
@@ -7743,7 +8164,7 @@ function New-UiGroup([string]$Name, $Rows, [string]$Text = '') {
 # The icons of the lists: the first line that fits the name decides. All of them are in
 # the icon font of Windows 11 and in the one of Windows 10.
 $script:Glyphs = @{
-    group = @(@('^Games and speed|^Game launchers', 0xE7FC), @('^Ads', 0xE789), @('^Privacy', 0xE72E), @('^Search', 0xE721), @('^AI$', 0xE99A), @('^Taskbar', 0xE90E), @('^File Explorer', 0xEC50), @('^Look and feel|^Creative|^Colors', 0xE790), @('^Animations', 0xE714), @('^Windows and power', 0xE945),
+    group = @(@('^Games and speed|^Game launchers', 0xE7FC), @('^Ads', 0xE789), @('^Privacy', 0xE72E), @('^Search', 0xE721), @('^AI( apps)?$', 0xE99A), @('^Taskbar', 0xE90E), @('^File Explorer', 0xEC50), @('^Look and feel|^Creative|^Colors', 0xE790), @('^Animations', 0xE714), @('^Windows and power', 0xE945),
               @('^Browsers$', 0xE774), @('^Browsers, ', 0xE71D), @('^Gaming tools', 0xEC4A), @('^Chat', 0xE8F2), @('^Music', 0xE8D6), @('^Office', 0xE8A5), @('^Utilities', 0xEC7A), @('^PC check', 0xE9D9), @('^Security|safe$|^Better left', 0xEA18), @('^Coding', 0xE943), @('^Files games', 0xE7B8),
               @('^Desktop and Windows|^Windows$', 0xE7F4), @('^Internet', 0xE774), @('^Check the hardware', 0xE950), @('^Windows updates', 0xE895), @('^Extra Windows', 0xEA86), @('^Your choice', 0xE9D5), @('^Most people', 0xE74D), @('^Removed', 0xE7A7), @('^This app', 0xE946), @('^Tips', 0xE82F))
     clean = @(@('^Temp files', 0xE8B7), @('^Installer temp|update files|installer files|^Roblox', 0xE896), @('^Windows Update|^Delivery|^Old update|^Deep', 0xE895), @('^Crash', 0xEBE8), @('shader', 0xF211), @('^Recycle', 0xE74D), @('replays', 0xE714), @('Discord', 0xE8F2), @('Steam|Epic|Minecraft|Medal|Overwolf', 0xE7FC), @('VS Code', 0xE943), @('cache', 0xE774), @('.', 0xE8B7))
@@ -8899,15 +9320,29 @@ function Start-DriveLoad {
     [void](Start-Work 'Reading the drives' '@(Get-Drives | ForEach-Object { [pscustomobject]@{ Id = $_.DeviceID; Label = [string]$_.VolumeName; Free = [double]$_.FreeSpace; Size = [double]$_.Size } })' $null { param($r) Update-Drives $r } 'look')
 }
 
-function Start-CloseApp([string]$Name, [string[]]$Procs, [scriptblock]$Then) {
-    Show-Ask -Title ('Close {0}?' -f $Name) -Text 'Save your work first. Closing it can end calls, downloads and matches. It is asked to close normally, so it can still ask you to save.' -Yes ('Close ' + $Name) -No 'Cancel' -Option 'If it stays open, force it to close' -OptionOn $false -Data ([pscustomobject]@{ Name = $Name; Procs = $Procs; Then = $Then }) -OnYes {
-        param($d, $force)
-        [void](Start-Work ('Closing ' + $d.Name) 'param($d) @(Close-ByName $d.Procs $d.Force)' ([pscustomobject]@{ Procs = $d.Procs; Force = $force }) {
-            param($left, $d)
-            if (@($left | Where-Object { $_ }).Count -gt 0) { Show-Toast ('{0} is still open. Close it from the tray next to the clock.' -f $d.Name) } else { Show-Toast ('{0} is closed.' -f $d.Name) }
-            if ($d.Then) { & $d.Then }
-        } 'main' $null $d)
-    }
+function Start-CloseApp([string]$Name, [string[]]$Procs, [scriptblock]$Then, [bool]$Cache = $false) {
+    Show-Ask -Title ('Close {0}?' -f $Name) -Text 'Save your work first. Closing it can end calls, downloads and matches. It is asked to close normally, so it can still ask you to save.' -Yes ('Close ' + $Name) -No 'Cancel' -Option 'If it stays open, force it to close' -OptionOn $false -Data ([pscustomobject]@{ Name = $Name; Procs = $Procs; Then = $Then; Cache = $Cache }) -OnYes { param($d, $force) Start-CloseWork $d $force }
+}
+
+function Start-CloseWork($App, [bool]$Force) {
+    [void](Start-Work ('Closing ' + $App.Name) 'param($d) @(Close-ByName $d.Procs $d.Force $d.Cache)' ([pscustomobject]@{ Procs = $App.Procs; Force = $Force; Cache = $App.Cache }) {
+        param($left, $t)
+        $d = $t.App; $why = @(@($left) | Where-Object { $_ } | ForEach-Object { [string]$_.Why })
+        if ($why.Count -eq 0) { Show-Toast ('{0} is closed.' -f $d.Name) }
+        elseif (-not $t.Force -and $why -contains 'open') {
+            Show-Ask -Title ('{0} is still open' -f $d.Name) -Text 'It can be asking you something in its own window, or keep running next to the clock. You can force it to close: anything not saved in it is lost.' -Safe -Yes 'Force it to close' -No 'Leave it open' -Data $d -OnYes { param($d) Start-CloseWork $d $true }
+        } else { Show-Ask -Title ('{0} is still open' -f $d.Name) -Text (Get-StillOpenText $why $d.Name) }
+        if ($d.Then) { & $d.Then }
+    } 'main' $null ([pscustomobject]@{ App = $App; Force = $Force }))
+}
+
+# Why an app is open even after RigCare closed it by force, and what helps
+function Get-StillOpenText([string[]]$Why, [string]$Name) {
+    if ($Why -contains 'denied') { return $(if ($script:IsAdmin) { 'Windows or your antivirus does not let RigCare close it. Close it yourself, or restart the PC and clean up before you open it.' } else { 'Windows did not allow it, because RigCare runs without admin rights. Start RigCare again and click "Yes" on the Windows prompt.' }) }
+    if ($Why -contains 'again') { return ('It was closed, but it starts itself again right away. In a browser, open Settings > System and switch off "Continue running background apps" (in Edge also "Startup boost"). Then close {0} again.' -f $Name) }
+    if ($Why -contains 'inside') { return 'RigCare runs inside it, so closing it would close RigCare too. Start RigCare from the desktop instead.' }
+    if ($Why -contains 'never') { return 'It is a part of Windows or an anti-cheat, so RigCare never closes it.' }
+    return 'Close it from the tray next to the clock, or restart the PC and clean up before you open it.'
 }
 
 # --------------------------------------------------------------- quick boost --
@@ -9190,14 +9625,15 @@ function Start-DnsSet($Row) {
 
 function Start-Health {
     if (-not (Test-CanChange)) { return }
-    Show-Ask -Title 'Start the health scan?' -Text 'It takes 10 to 30 minutes. DISM can download good copies of damaged Windows files from Windows Update. Your own files are not touched, and stopping it is safe.' -Yes 'Start the scan' -No 'Cancel' -OnYes {
-        [void](Start-Work 'Windows health scan' 'Invoke-HealthWork' $null {
+    Show-Ask -Title 'Start the health scan?' -Text 'It takes 5 to 15 minutes. Only when Windows files are damaged it takes longer: then DISM gets good copies from Windows Update. Your own files are not touched, and stopping it is safe.' -Yes 'Start the scan' -No 'Cancel' -Option 'Full scan (5 to 15 minutes more, for updates that keep failing)' -OptionOn $false -OnYes {
+        param($none, $full)
+        [void](Start-Work 'Windows health scan' 'param($full) Invoke-HealthWork $full' ([bool]$full) {
             param($r)
             if ($r.Pending) { Show-Ask -Title 'Restart first' -Text 'Windows is waiting for a restart to finish an update or a repair. The scan cannot work until then.' -Yes 'Restart now' -No 'Later' -Safe -OnYes { Start-RestartSoon }; return }
             if ($r.Stopped) { Show-Toast 'The scan was stopped. Nothing is broken by that.'; return }
-            $names = @{ ok = 'The repair store is fine'; source = 'Windows could not get repair files'; admin = 'Needs admin rights'; fail = 'DISM did not finish'
+            $names = @{ ok = 'The repair store is fine'; skip = 'No damage noted in the repair store'; source = 'Windows could not get repair files'; admin = 'Needs admin rights'; fail = 'DISM did not finish'
                         clean = 'No damaged files found'; repaired = 'Damaged files were found and repaired'; notfixed = 'Some files could not be repaired'; pending = 'Waiting for a restart'; unknown = 'Finished' }
-            $good = @('ok', 'clean', 'repaired')
+            $good = @('ok', 'skip', 'clean', 'repaired')
             $rows = @(, @($(if ($good -contains $r.Dism) { 'ok' } else { 'warn' }), $names[[string]$r.Dism], 'DISM')) + @(, @($(if ($good -contains $r.Sfc) { 'ok' } else { 'warn' }), $names[[string]$r.Sfc], $(if ($r.Sfc -eq 'unknown') { $r.Words } else { 'sfc /scannow' })))
             $title = $r.Summary.Big.Substring(0, 1) + $r.Summary.Big.Substring(1).ToLower() + ': ' + $r.Summary.Small
             Show-Ask -Title $title -Text (@($r.Summary.Tips) -join ' ') -Rows $rows -Yes $(if ($r.Need) { 'Restart now' } else { 'Close' }) -No $(if ($r.Need) { 'Later' } else { '' }) -Safe -OnYes $(if ($r.Need) { { Start-RestartSoon } } else { $null })
@@ -9254,9 +9690,9 @@ function Start-Repair($Row) {
     $d = $Row.Def
     $rows = @(@($d.Steps) | ForEach-Object { , @('info', $_, '') })
     if ($d.Side) { $rows += , @('warn', $d.Side, '') }
-    Show-Ask -Title ($d.Name + '?') -Text ('Use it when: ' + $d.When) -Rows $rows -Yes 'Start' -No 'Cancel' -Data $Row -OnYes {
-        param($row)
-        [void](Start-Work $row.Name 'param($id) Invoke-Repair $id' $row.Id {
+    Show-Ask -Title ($d.Name + '?') -Text ('Use it when: ' + $d.When) -Rows $rows -Yes 'Start' -No 'Cancel' -Option ([string]$d.Option) -OptionOn $false -Data $Row -OnYes {
+        param($row, $full)
+        [void](Start-Work $row.Name 'param($d) Invoke-Repair $d.Id $d.Full' ([pscustomobject]@{ Id = $row.Id; Full = [bool]$full }) {
             param($r, $row)
             if ($row.Id -eq 'winget') { Start-AppLoad }
             if ($row.Id -eq 'update') { Update-UpdateInfo }
@@ -9265,7 +9701,7 @@ function Start-Repair($Row) {
                 Show-Countdown ('Save your work now. ' + $r.Text) $r.Count
             } elseif ($r.Restart) { Show-Ask -Title $(if ($r.Ok) { 'Restart to finish' } else { 'Restart first' }) -Text $r.Text -Rows $rows -Yes 'Restart now' -No 'Later' -Safe -OnYes { Start-RestartSoon } }
             else {
-                $t = if ($r.Ok) { 'Done' } elseif ($row.Id -eq 'disk') { 'A drive needs a repair' } else { 'That did not fully work' }
+                $t = if ($r.Ok) { 'Done' } elseif ($row.Id -eq 'disk') { 'A drive needs your attention' } else { 'That did not fully work' }
                 if ($r.Open) { Show-Ask -Title $t -Text $r.Text -Rows $rows -Yes $(if ($r.Open -like 'ms-windows-store*') { 'Open the Store' } else { 'Open Settings' }) -No 'Close' -Data $r.Open -OnYes { param($u) Open-ForUser $u } }
                 else { Show-Ask -Title $t -Text $r.Text -Rows $rows }
             }
@@ -9551,7 +9987,7 @@ function Invoke-Command2([string]$Cmd, $Row) {
         'clean:go' { Start-Clean }
         'clean:last' { if ($script:CleanLog) { Show-CleanList } elseif (Test-Path -LiteralPath (Get-LastCleanFile)) { Open-ForUser (Get-LastCleanFile) } }
         'files:scan' { $UI.FilesNote.Text = 'Checking Visual C++ and DirectX'; Start-FilesLoad }
-        'clean:close' { Start-CloseApp $Row.App @($Row.Target.Procs) { Start-CleanScan } }
+        'clean:close' { Start-CloseApp $Row.App @($Row.Target.Procs) { Start-CleanScan } $true }
         'start:flip' { Start-StartupFlip $Row }
         'bloat:pick' { Update-BloatBar }
         'bloat:remove' { Start-BloatRemove }

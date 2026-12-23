@@ -108,15 +108,29 @@ function Start-DriveLoad {
     [void](Start-Work 'Reading the drives' '@(Get-Drives | ForEach-Object { [pscustomobject]@{ Id = $_.DeviceID; Label = [string]$_.VolumeName; Free = [double]$_.FreeSpace; Size = [double]$_.Size } })' $null { param($r) Update-Drives $r } 'look')
 }
 
-function Start-CloseApp([string]$Name, [string[]]$Procs, [scriptblock]$Then) {
-    Show-Ask -Title ('Close {0}?' -f $Name) -Text 'Save your work first. Closing it can end calls, downloads and matches. It is asked to close normally, so it can still ask you to save.' -Yes ('Close ' + $Name) -No 'Cancel' -Option 'If it stays open, force it to close' -OptionOn $false -Data ([pscustomobject]@{ Name = $Name; Procs = $Procs; Then = $Then }) -OnYes {
-        param($d, $force)
-        [void](Start-Work ('Closing ' + $d.Name) 'param($d) @(Close-ByName $d.Procs $d.Force)' ([pscustomobject]@{ Procs = $d.Procs; Force = $force }) {
-            param($left, $d)
-            if (@($left | Where-Object { $_ }).Count -gt 0) { Show-Toast ('{0} is still open. Close it from the tray next to the clock.' -f $d.Name) } else { Show-Toast ('{0} is closed.' -f $d.Name) }
-            if ($d.Then) { & $d.Then }
-        } 'main' $null $d)
-    }
+function Start-CloseApp([string]$Name, [string[]]$Procs, [scriptblock]$Then, [bool]$Cache = $false) {
+    Show-Ask -Title ('Close {0}?' -f $Name) -Text 'Save your work first. Closing it can end calls, downloads and matches. It is asked to close normally, so it can still ask you to save.' -Yes ('Close ' + $Name) -No 'Cancel' -Option 'If it stays open, force it to close' -OptionOn $false -Data ([pscustomobject]@{ Name = $Name; Procs = $Procs; Then = $Then; Cache = $Cache }) -OnYes { param($d, $force) Start-CloseWork $d $force }
+}
+
+function Start-CloseWork($App, [bool]$Force) {
+    [void](Start-Work ('Closing ' + $App.Name) 'param($d) @(Close-ByName $d.Procs $d.Force $d.Cache)' ([pscustomobject]@{ Procs = $App.Procs; Force = $Force; Cache = $App.Cache }) {
+        param($left, $t)
+        $d = $t.App; $why = @(@($left) | Where-Object { $_ } | ForEach-Object { [string]$_.Why })
+        if ($why.Count -eq 0) { Show-Toast ('{0} is closed.' -f $d.Name) }
+        elseif (-not $t.Force -and $why -contains 'open') {
+            Show-Ask -Title ('{0} is still open' -f $d.Name) -Text 'It can be asking you something in its own window, or keep running next to the clock. You can force it to close: anything not saved in it is lost.' -Safe -Yes 'Force it to close' -No 'Leave it open' -Data $d -OnYes { param($d) Start-CloseWork $d $true }
+        } else { Show-Ask -Title ('{0} is still open' -f $d.Name) -Text (Get-StillOpenText $why $d.Name) }
+        if ($d.Then) { & $d.Then }
+    } 'main' $null ([pscustomobject]@{ App = $App; Force = $Force }))
+}
+
+# Why an app is open even after RigCare closed it by force, and what helps
+function Get-StillOpenText([string[]]$Why, [string]$Name) {
+    if ($Why -contains 'denied') { return $(if ($script:IsAdmin) { 'Windows or your antivirus does not let RigCare close it. Close it yourself, or restart the PC and clean up before you open it.' } else { 'Windows did not allow it, because RigCare runs without admin rights. Start RigCare again and click "Yes" on the Windows prompt.' }) }
+    if ($Why -contains 'again') { return ('It was closed, but it starts itself again right away. In a browser, open Settings > System and switch off "Continue running background apps" (in Edge also "Startup boost"). Then close {0} again.' -f $Name) }
+    if ($Why -contains 'inside') { return 'RigCare runs inside it, so closing it would close RigCare too. Start RigCare from the desktop instead.' }
+    if ($Why -contains 'never') { return 'It is a part of Windows or an anti-cheat, so RigCare never closes it.' }
+    return 'Close it from the tray next to the clock, or restart the PC and clean up before you open it.'
 }
 
 # --------------------------------------------------------------- quick boost --

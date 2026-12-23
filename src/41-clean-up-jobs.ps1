@@ -171,26 +171,30 @@ function Invoke-CleanSteps($Targets, $Shaders, [bool]$Recycle, [bool]$Deep) {
 }
 
 # Closes apps by process name: asks each one to close like clicking its X.
-# With $Force, what is still open after that is ended. Windows parts,
-# anti-cheat and this window are never closed. Returns the names still open.
-function Close-ByName([string[]]$Names, [bool]$Force) {
-    $protect = Get-ProtectedIds
+# With $Force, what is still open after that is ended. Windows parts, anti-cheat and
+# what this window runs in are never closed. $Cache: only Google's own chrome.exe counts
+# as Chrome. Returns what is still open, each with the reason.
+function Close-ByName([string[]]$Names, [bool]$Force, [bool]$Cache = $false) {
     $safe = @($Names | Where-Object { $_ -and $script:NeverClose -notcontains $_ })
-    if ($safe.Count -eq 0) { return @($Names) }
-    $get = { @(Get-Process -Name $safe -ErrorAction SilentlyContinue |
-               Where-Object { $_.SessionId -eq $script:U.Session -and $protect -notcontains $_.Id -and $script:NeverClose -notcontains $_.ProcessName }) }
-    $until = (Get-Date).AddSeconds(6)
-    while ((Get-Date) -lt $until) {
+    if ($safe.Count -eq 0) { return @($Names | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Name = $_; Why = 'never' } }) }
+    $protect = Get-ProtectedIds
+    $all = { @(Get-Process -Name $safe -ErrorAction SilentlyContinue |
+               Where-Object { $_.SessionId -eq $script:U.Session -and $script:NeverClose -notcontains $_.ProcessName -and -not ($Cache -and (Test-OtherChrome $_)) }) }
+    $get = { @(& $all | Where-Object { $protect -notcontains $_.Id }) }
+    # A browser with many windows closes them one by one: while they get fewer it has more
+    # time, at most 20 seconds
+    $end = (Get-Date).AddSeconds(20); $until = (Get-Date).AddSeconds(6); $n = [int]::MaxValue
+    while ((Get-Date) -lt $until -and (Get-Date) -lt $end) {
         $left = @(& $get)
         if ($left.Count -eq 0) { break }
+        if ($left.Count -lt $n) { $until = (Get-Date).AddSeconds(6); $n = $left.Count }
         foreach ($p in $left) { if ($p.MainWindowHandle -ne [IntPtr]::Zero) { try { [void]$p.CloseMainWindow() } catch {} } }
         Start-Sleep -Milliseconds 700
     }
-    if ($Force) {
-        foreach ($p in @(& $get)) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch {} }
-        Start-Sleep -Seconds 1
-    }
-    return @(& $get | ForEach-Object { $_.ProcessName } | Select-Object -Unique)
+    $why = 'open'
+    if ($Force -and @(& $get).Count -gt 0) { $w = Stop-AppProcs $get; if ($w) { $why = $w } }
+    $mine = @(& $get | ForEach-Object { $_.ProcessName })
+    return @(& $all | ForEach-Object { $_.ProcessName } | Select-Object -Unique | ForEach-Object { [pscustomobject]@{ Name = $_; Why = $(if ($mine -contains $_) { $why } else { 'inside' }) } })
 }
 
 # Quick Boost: what it would do on this PC. The tweaks are the ones the Tweaks

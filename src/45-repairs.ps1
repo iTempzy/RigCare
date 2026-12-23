@@ -6,7 +6,7 @@
 function New-RepairResult { return [pscustomobject]@{ Ok = $false; Text = ''; Rows = @(); Restart = $false; Count = ''; Open = '' } }
 function New-RepairRow([string]$Kind, [string]$Name, [string]$Text = '') { return [pscustomobject]@{ Kind = $Kind; Name = $Name; Text = $Text } }
 
-function Invoke-Repair([string]$Id) {
+function Invoke-Repair([string]$Id, [bool]$Full = $false) {
     switch ($Id) {
         'explorer' { return (Repair-Explorer) }
         'icons' { return (Repair-Icons) }
@@ -17,7 +17,7 @@ function Invoke-Repair([string]$Id) {
         'winget' { return (Repair-Winget) }
         'update' { return (Repair-WindowsUpdate) }
         'network' { return (Repair-Network) }
-        'disk' { return (Repair-Disk) }
+        'disk' { return (Repair-Disk $Full) }
         'memory' { return (Repair-Memory) }
         'recovery' { return (Repair-Recovery) }
         'bios' { return (Repair-Bios) }
@@ -360,31 +360,99 @@ function Repair-Network {
 }
 
 # ---- drives
-function Repair-Disk {
+
+# What Windows itself has noted about a drive. It watches every drive while it is used and
+# writes down when a scan or a repair is needed.
+function Get-VolumeState($Volume) {
+    $n = @(); try { $n = @($Volume.CimInstanceProperties['OperationalStatus'].Value) } catch {}
+    if ($n -contains 53263 -or $n -contains 53262) { return 'repair' }
+    if ($n -contains 53261) { return 'scan' }
+    return ''
+}
+
+# All the notes that can be read in seconds: damage found in the last 30 days, drives Windows
+# wants to repair at the next start, and the health each drive reports about itself
+function Get-DriveNotes {
+    $r = [pscustomobject]@{ Scan = @(); Dirty = @(); Rows = @(); Bad = $false }
+    $from = (Get-Date).AddDays(-30)
+    foreach ($p in 'Ntfs', 'Microsoft-Windows-Ntfs') {
+        try {
+            foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = $p; Id = 55; StartTime = $from } -MaxEvents 50 -ErrorAction Stop)) {
+                foreach ($x in @($e.Properties)) { if ([string]$x.Value -match '^([A-Za-z]):') { $r.Scan += $Matches[1].ToUpper(); break } }
+            }
+        } catch {}
+    }
+    try { foreach ($v in @(Get-CimInstance Win32_Volume -Filter 'DriveType=3' -ErrorAction Stop)) { if ($v.DirtyBitSet -and $v.DriveLetter) { $r.Dirty += ([string]$v.DriveLetter).Substring(0, 1) } } } catch {}
+    foreach ($d in @(Get-PhysicalDisk -ErrorAction SilentlyContinue | Sort-Object { [string]$_.DeviceId })) {
+        $h = [string]$d.HealthStatus; $c = $null
+        try { $c = $d | Get-StorageReliabilityCounter -ErrorAction Stop } catch {}
+        # Only NVMe drives have one rule for this number, older ones count it in their own ways
+        $wear = if ($c -and $null -ne $c.Wear -and [string]$d.BusType -eq 'NVMe') { [int]$c.Wear } else { 0 }
+        $t = @(); if ($wear -gt 0) { $t += "$wear% of its life used" }; if ($c -and [int]$c.Temperature -gt 0) { $t += "$([int]$c.Temperature) C" }
+        $t = if ($t.Count) { ' (' + ($t -join ', ') + ')' } else { '' }
+        $n = ([string]$d.FriendlyName).Trim()
+        if ($h -eq 'Healthy' -and $wear -ge 80) { $r.Rows += New-RepairRow 'warn' $n ('Works, but it is near the end of its life' + $t + '. Back up your files and plan a new one.') }
+        elseif ($h -eq 'Healthy') { $r.Rows += New-RepairRow 'ok' $n ('Healthy' + $t) }
+        elseif ($h -in 'Warning', 'Unhealthy') { $r.Bad = $true; $r.Rows += New-RepairRow 'bad' $n 'It reports a problem. Back up your files from it now.' }
+        else { $r.Rows += New-RepairRow 'info' $n 'It does not report its health' }
+    }
+    # 7: a place that cannot be read. 52: the drive says it will fail
+    try {
+        $e = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'disk'; Id = 7, 52; StartTime = $from } -MaxEvents 200 -ErrorAction Stop)
+        if ($e.Count) {
+            $r.Bad = $true; $m = [regex]::Match([string]@($e[0].Properties)[0].Value, 'Harddisk(\d+)')
+            $r.Rows += New-RepairRow 'bad' 'Bad places on a drive' ('Windows noted them {0} times in the last 30 days, the last time on {1}{2}. Back up your files from it now.' -f $e.Count, (Get-DateText $e[0].TimeCreated), $(if ($m.Success) { ' (Disk ' + $m.Groups[1].Value + ' in Disk Management)' } else { '' }))
+        }
+    } catch {}
+    return $r
+}
+
+# Reads the whole file system of a drive while Windows keeps running. /perf makes chkdsk
+# use what the PC has, which is a lot faster. What it found is read from the drive's own
+# state after it, because its text is in the language of Windows.
+function Invoke-DriveScan([string]$Letter, [string]$Label) {
+    $run = Invoke-ToolRun "$env:SystemRoot\System32\chkdsk.exe" ('{0}: /scan /perf' -f $Letter) $Label
+    if (Test-JobStop) { return [pscustomobject]@{ State = 'stopped'; Text = '' } }
+    $s = ''; try { $s = Get-VolumeState @(Get-Volume -DriveLetter $Letter -ErrorAction Stop)[0] } catch {}
+    $words = @(Get-ToolLastWords ([string]$run.Text)) -join ' '
+    $state = if ($s -eq 'repair') { 'repair' } elseif ($null -eq $run.Code) { 'odd' } elseif ([int]$run.Code -eq 0) { 'ok' } elseif ([int]$run.Code -in 1, 2 -and -not $s) { 'fixed' } else { 'odd' }
+    return [pscustomobject]@{ State = $state; Text = $(if ($words) { 'Windows says: ' + $words } else { 'Windows could not check it now (answer {0})' -f $run.Code }) }
+}
+
+# Without $Full only what Windows noted is read, and only a drive with a note is scanned
+function Repair-Disk([bool]$Full = $false) {
     $r = New-RepairResult
     $vols = @(Get-Volume -ErrorAction Stop | Where-Object { $_.DriveLetter -and [string]$_.DriveType -eq 'Fixed' -and [string]$_.FileSystem -eq 'NTFS' } | Sort-Object DriveLetter)
     if ($vols.Count -eq 0) { $r.Text = 'No drive on this PC can be checked this way.'; return $r }
+    Show-Progress 0 1 'Asking Windows what it noted about your drives'
+    $note = Get-DriveNotes
+    $scan = @($vols | Where-Object { $Full -or $note.Scan -contains [string]$_.DriveLetter -or (Get-VolumeState $_) -eq 'scan' } | ForEach-Object { [string]$_.DriveLetter })
     $i = 0; $need = @(); $odd = 0
     foreach ($v in $vols) {
         if (Test-JobStop) { $r.Text = 'Stopped. '; break }
-        Show-Progress $i $vols.Count ('Checking drive {0}: (this can take minutes)' -f $v.DriveLetter)
+        $l = [string]$v.DriveLetter; $n = 'Drive {0}:' -f $l
+        if ($note.Dirty -contains $l -or (-not $Full -and (Get-VolumeState $v) -eq 'repair')) { $need += $l; $r.Rows += New-RepairRow 'warn' $n 'It has errors Windows can repair'; continue }
+        if ($scan -notcontains $l) { $r.Rows += New-RepairRow 'ok' $n 'Windows noted no errors'; continue }
         $i++
-        $code = -1
-        try { $code = [int](Repair-Volume -DriveLetter $v.DriveLetter -Scan -ErrorAction Stop) } catch { Write-JobLog $_.Exception.Message }
-        $n = 'Drive {0}:' -f $v.DriveLetter
-        if ($code -in 0, 4) { $r.Rows += New-RepairRow 'ok' $n 'No errors' }
-        elseif ($code -in 1, 2, 5, 16) { $r.Rows += New-RepairRow 'ok' $n 'Small errors were found and fixed' }
-        elseif ($code -in 6, 7, 13, 15) { $r.Rows += New-RepairRow 'warn' $n 'It has errors Windows can repair'; $need += [string]$v.DriveLetter }
-        else { $odd++; $r.Rows += New-RepairRow 'info' $n $(if ($code -eq 9) { 'Windows is checking it already' } else { 'Windows could not check it now (answer {0})' -f $code }) }
+        $x = Invoke-DriveScan $l $(if ($scan.Count -gt 1) { 'Scanning drive {0}: ({1} of {2})' -f $l, $i, $scan.Count } else { 'Scanning drive {0}:' -f $l })
+        switch ($x.State) {
+            'ok' { $r.Rows += New-RepairRow 'ok' $n 'Scanned, no errors' }
+            'fixed' { $r.Rows += New-RepairRow 'ok' $n 'Scanned, small errors were found and fixed' }
+            'repair' { $need += $l; $r.Rows += New-RepairRow 'warn' $n 'It has errors Windows can repair' }
+            'stopped' { $r.Rows += New-RepairRow 'info' $n 'Not scanned to the end' }
+            default { $odd++; $r.Rows += New-RepairRow 'warn' $n $x.Text }
+        }
     }
     foreach ($v in @(Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter -and [string]$_.DriveType -in 'Fixed', 'Removable' -and ([string]$_.FileSystem -ne 'NTFS' -or [string]$_.DriveType -eq 'Removable') -and ($_.Size -gt 0 -or [string]$_.DriveType -eq 'Fixed') } | Sort-Object DriveLetter)) {
         $r.Rows += New-RepairRow 'info' ('Drive {0}:' -f $v.DriveLetter) ('Not checked ({0})' -f $(if ([string]$v.FileSystem -eq 'NTFS') { 'USB stick or memory card' } elseif ([string]$v.FileSystem) { [string]$v.FileSystem } else { 'locked or not known' }))
     }
+    $r.Rows += $note.Rows
     Show-Progress 1 1 'Done'
-    $r.Ok = ($need.Count -eq 0)
+    $r.Ok = ($need.Count -eq 0 -and -not $note.Bad)
     if ($need.Count -gt 0) { $r.Text += 'Back up your important files first. Then open This PC, right-click the drive, choose Properties > Tools > Check, and let Windows repair it.' }
+    elseif ($note.Bad) { $r.Text += 'A drive reports a problem of its own. That cannot be repaired: copy your files to another drive and replace it.' }
     elseif ($odd -gt 0) { $r.Text += 'Try again after a restart for the drives that could not be checked.' }
-    elseif (-not $r.Text) { $r.Text = 'The file system of the checked drives is fine.' }
+    elseif (-not $r.Text) { $r.Text = $(if ($Full) { 'The file system of the scanned drives is fine.' } else { 'Windows watches your drives all the time and has nothing to report. Files still damaged? Run it again with "Full scan".' }) }
     return $r
 }
 

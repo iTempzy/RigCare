@@ -40,9 +40,10 @@ $script:RepairData = @(
        When = 'apps do not install, or RigCare says winget is missing.'
        Steps = @('Checks winget', 'Switches it on for your account if it is off', 'Loads its app list again, and resets the list to Microsoft''s own sources if it is damaged'); Side = '' },
     @{ Id = 'disk'; Group = 'Check the hardware'; Name = 'Check the drives for errors'
-       Why = 'Looks for damage in the file system of your drives.'
+       Why = 'Drive health and file system damage, in a few seconds.'
        When = 'files are damaged, or a game or app often can not read its files.'
-       Steps = @('Checks each drive while Windows keeps running', 'Windows may fix small errors on the spot'); Side = 'Drives are busy meanwhile. On a big hard disk it can take a long time.' },
+       Steps = @('Reads what Windows noted about each drive', 'Reads the health each drive reports about itself', 'Scans a drive only when Windows noted a problem on it'); Side = ''
+       Option = 'Full scan of every drive (minutes, on a big hard disk much longer)' },
     @{ Id = 'memory'; Group = 'Check the hardware'; Name = 'Test the memory (RAM)'
        Why = 'For crashes at random times, or after XMP, EXPO or overclocking.'
        When = 'the PC crashes or games close at random times.'

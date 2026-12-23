@@ -161,8 +161,7 @@ function Close-SlowApp($App) {
     if ($left.Count -gt 0) {
         Say '   It is still running (often in the tray next to the clock).' Yellow
         if (Ask-YesNo 'Force it to close? Anything unsaved in it is lost.') {
-            foreach ($p in $left) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch {} }
-            Start-Sleep -Seconds 1
+            [void](Stop-AppProcs $get)
         }
     }
     Say ''

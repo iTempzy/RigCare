@@ -2,6 +2,17 @@
 
 Each version below becomes a download on the Releases page. The version number is `$script:Version` in `RigCare.bat` (`PC Cleaner.bat` up to v1.2).
 
+## v2.2
+
+Fixes for what people told me, and a lot more apps.
+
+- **Installing shows what is really going on.** The bar used to stand still until an app was completely done, so a big download like Chrome looked stuck. Now you see how much is downloaded ("45 MB of 169 MB") and when the app's own installer is running. If nothing comes in for a while, RigCare says so, and one click on Stop ends a download at once.
+- **Installing works more often.** RigCare waits when Windows is busy with another install, tries a failed download once more, and has a second way to install Chrome for the days when Google's file is newer than winget's list.
+- **Closing apps works better.** Browsers with many windows get more time to close. If an app stays open, RigCare offers to force it, ends the parts that start again, and tells you why if it still does not work.
+- **Checking the drives takes seconds.** It reads what Windows already noted about each drive and the health the drive reports itself, and only scans a drive when Windows noted a problem on it. The full scan of every drive is still there as a choice.
+- **The health scan is shorter.** It checks every Windows file as before, but the long DISM step only runs when it is needed. You can still choose the full scan. It also understands the result when Windows is not in English.
+- **121 more apps, 315 in total.** New are AI apps, 3D printing, photo tools, remote help, notes and school apps, more tools for coding, and older Visual C++ and Java versions for games.
+
 ## v2.1
 
 Faster, and easier to click.

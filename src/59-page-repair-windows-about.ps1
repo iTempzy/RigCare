@@ -2,14 +2,15 @@
 
 function Start-Health {
     if (-not (Test-CanChange)) { return }
-    Show-Ask -Title 'Start the health scan?' -Text 'It takes 10 to 30 minutes. DISM can download good copies of damaged Windows files from Windows Update. Your own files are not touched, and stopping it is safe.' -Yes 'Start the scan' -No 'Cancel' -OnYes {
-        [void](Start-Work 'Windows health scan' 'Invoke-HealthWork' $null {
+    Show-Ask -Title 'Start the health scan?' -Text 'It takes 5 to 15 minutes. Only when Windows files are damaged it takes longer: then DISM gets good copies from Windows Update. Your own files are not touched, and stopping it is safe.' -Yes 'Start the scan' -No 'Cancel' -Option 'Full scan (5 to 15 minutes more, for updates that keep failing)' -OptionOn $false -OnYes {
+        param($none, $full)
+        [void](Start-Work 'Windows health scan' 'param($full) Invoke-HealthWork $full' ([bool]$full) {
             param($r)
             if ($r.Pending) { Show-Ask -Title 'Restart first' -Text 'Windows is waiting for a restart to finish an update or a repair. The scan cannot work until then.' -Yes 'Restart now' -No 'Later' -Safe -OnYes { Start-RestartSoon }; return }
             if ($r.Stopped) { Show-Toast 'The scan was stopped. Nothing is broken by that.'; return }
-            $names = @{ ok = 'The repair store is fine'; source = 'Windows could not get repair files'; admin = 'Needs admin rights'; fail = 'DISM did not finish'
+            $names = @{ ok = 'The repair store is fine'; skip = 'No damage noted in the repair store'; source = 'Windows could not get repair files'; admin = 'Needs admin rights'; fail = 'DISM did not finish'
                         clean = 'No damaged files found'; repaired = 'Damaged files were found and repaired'; notfixed = 'Some files could not be repaired'; pending = 'Waiting for a restart'; unknown = 'Finished' }
-            $good = @('ok', 'clean', 'repaired')
+            $good = @('ok', 'skip', 'clean', 'repaired')
             $rows = @(, @($(if ($good -contains $r.Dism) { 'ok' } else { 'warn' }), $names[[string]$r.Dism], 'DISM')) + @(, @($(if ($good -contains $r.Sfc) { 'ok' } else { 'warn' }), $names[[string]$r.Sfc], $(if ($r.Sfc -eq 'unknown') { $r.Words } else { 'sfc /scannow' })))
             $title = $r.Summary.Big.Substring(0, 1) + $r.Summary.Big.Substring(1).ToLower() + ': ' + $r.Summary.Small
             Show-Ask -Title $title -Text (@($r.Summary.Tips) -join ' ') -Rows $rows -Yes $(if ($r.Need) { 'Restart now' } else { 'Close' }) -No $(if ($r.Need) { 'Later' } else { '' }) -Safe -OnYes $(if ($r.Need) { { Start-RestartSoon } } else { $null })
@@ -66,9 +67,9 @@ function Start-Repair($Row) {
     $d = $Row.Def
     $rows = @(@($d.Steps) | ForEach-Object { , @('info', $_, '') })
     if ($d.Side) { $rows += , @('warn', $d.Side, '') }
-    Show-Ask -Title ($d.Name + '?') -Text ('Use it when: ' + $d.When) -Rows $rows -Yes 'Start' -No 'Cancel' -Data $Row -OnYes {
-        param($row)
-        [void](Start-Work $row.Name 'param($id) Invoke-Repair $id' $row.Id {
+    Show-Ask -Title ($d.Name + '?') -Text ('Use it when: ' + $d.When) -Rows $rows -Yes 'Start' -No 'Cancel' -Option ([string]$d.Option) -OptionOn $false -Data $Row -OnYes {
+        param($row, $full)
+        [void](Start-Work $row.Name 'param($d) Invoke-Repair $d.Id $d.Full' ([pscustomobject]@{ Id = $row.Id; Full = [bool]$full }) {
             param($r, $row)
             if ($row.Id -eq 'winget') { Start-AppLoad }
             if ($row.Id -eq 'update') { Update-UpdateInfo }
@@ -77,7 +78,7 @@ function Start-Repair($Row) {
                 Show-Countdown ('Save your work now. ' + $r.Text) $r.Count
             } elseif ($r.Restart) { Show-Ask -Title $(if ($r.Ok) { 'Restart to finish' } else { 'Restart first' }) -Text $r.Text -Rows $rows -Yes 'Restart now' -No 'Later' -Safe -OnYes { Start-RestartSoon } }
             else {
-                $t = if ($r.Ok) { 'Done' } elseif ($row.Id -eq 'disk') { 'A drive needs a repair' } else { 'That did not fully work' }
+                $t = if ($r.Ok) { 'Done' } elseif ($row.Id -eq 'disk') { 'A drive needs your attention' } else { 'That did not fully work' }
                 if ($r.Open) { Show-Ask -Title $t -Text $r.Text -Rows $rows -Yes $(if ($r.Open -like 'ms-windows-store*') { 'Open the Store' } else { 'Open Settings' }) -No 'Close' -Data $r.Open -OnYes { param($u) Open-ForUser $u } }
                 else { Show-Ask -Title $t -Text $r.Text -Rows $rows }
             }

@@ -31,14 +31,14 @@ Want to keep it? **About and settings > Keep RigCare on this PC** adds it to the
 | Page | What you can do there |
 |---|---|
 | **Home** | What is due on your PC, and when each job was last done. Below it a check of the RAM speed (is XMP or EXPO on?), the monitor's refresh rate, the graphics driver, the drives and more. **Quick Boost** does the safe basics in one go, after it shows you the list. |
-| **Apps** | 194 apps in one list: browsers, game launchers, chat, music, creative apps, office, tools, security, coding. Click what you want and install it all in one go, update everything at once (**Select all**), or uninstall. Ready-made sets (Everyday, Gaming, Creator, Office and school, Coding, Check this PC), and you can save your own list for the next PC. |
+| **Apps** | 315 apps in one list: browsers, game launchers, chat, music, creative apps, office, AI apps, tools, security, coding. Click what you want and install it all in one go (you see how much is downloaded), update everything at once (**Select all**), or uninstall. Ready-made sets (Everyday, Gaming, Creator, Office and school, Coding, Check this PC), and you can save your own list for the next PC. |
 | **Tweaks** | Over 60 switches that show how your PC is set right now. Each one says what it does, what you will notice, the downside, and exactly what it changes. Switching one off puts your old setting back. |
 | **Clean up** | Temp files, browser, Discord, Steam and launcher caches, crash dumps, Windows Update leftovers and old shader files. Afterwards you can see every deleted file with its full path and size, and open the list as a text file. |
 | **Startup apps** | Choose what starts with Windows. The same switch as in Task Manager. |
 | **Bloatware** | Remove preinstalled apps you do not use. Most can be put back from the same page. |
 | **Games** | What is slowing the PC down right now, a check of the files games need (Visual C++ from 2005 to 2026 and all older DirectX files) with one button that installs what is missing straight from Microsoft, and the best driver settings for your graphics card. |
 | **Internet** | Is it the Wi-Fi, the router or the provider? A connection test with plain answers. Pick a DNS (Cloudflare, Google, Quad9) by its real speed from your PC, or flush it. |
-| **Repair** | The Windows health scan (DISM and `sfc /scannow`) and 13 fixes: Windows Update, network, Start menu, icons, clock, printer, Store, winget, drives, memory test, and restarting into the recovery screen or the BIOS. |
+| **Repair** | The Windows health scan (`sfc /scannow`, and DISM when it is needed) and 13 fixes: Windows Update, network, Start menu, icons, clock, printer, Store, winget, drives, memory test, and restarting into the recovery screen or the BIOS. |
 | **Windows** | How updates arrive (normal, security first, or a pause), Windows features like Sandbox and WSL, and shortcuts to the classic panels. |
 
 ![The Apps page](images/apps.png)

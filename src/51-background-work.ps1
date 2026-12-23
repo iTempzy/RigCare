@@ -27,11 +27,13 @@ try {
         $global:RigCareReady = $true
     }
     if ($Shared.U) { $script:U = $Shared.U; $script:StateFile = $Shared.StateFile }
+    if ($Shared.Con) { $script:Con = $Shared.Con }
     $Job.Result = & ([ScriptBlock]::Create($Job.Code)) $Job.Data
 } catch { $Job.Error = $_.Exception.Message }
 '@
 
-$script:Shared = [hashtable]::Synchronized(@{ U = $null; StateFile = '' })
+# Con: the hidden console this window runs in, winget shows its progress there
+$script:Shared = [hashtable]::Synchronized(@{ U = $null; StateFile = ''; Con = $(if ($Host.Name -eq 'ConsoleHost') { $Host.UI.RawUI } else { $null }) })
 $script:Lanes = [ordered]@{ first = $null; main = $null; look = $null; apps = $null; icons = $null }
 $script:Waiting = New-Object System.Collections.Generic.List[object]
 

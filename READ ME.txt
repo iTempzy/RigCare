@@ -29,7 +29,7 @@ runs in the background.
 WHAT IS IN IT
 Home          What is due, and when each job was last done.
               Below it a check of the RAM, monitor, drives and more.
-Apps          194 apps to install, update or uninstall in one go:
+Apps          315 apps to install, update or uninstall in one go:
               browsers, launchers, chat, music, tools and more.
               Click an app to pick it, or use "Select all".
 Tweaks        Over 60 switches. Each one says what it does, what you

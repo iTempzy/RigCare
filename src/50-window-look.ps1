@@ -494,7 +494,7 @@ $script:Xaml = @'
           <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16">
             <Border Style="{StaticResource Panel}" Padding="18,16" Margin="0,0,0,26"><DockPanel><Border DockPanel.Dock="Left" Style="{StaticResource Tile}" VerticalAlignment="Top" Margin="0,2,14,0"><TextBlock Style="{StaticResource TileIcon}" Text="&#xE95E;"/></Border>
               <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="health:ask" Content="Start the scan" Margin="20,0,0,0"/>
-              <StackPanel><TextBlock Style="{StaticResource H2}" Text="Windows health scan"/><TextBlock Style="{StaticResource Muted}" MaxWidth="600" HorizontalAlignment="Left" Margin="0,2,0,0" Text="Runs Windows' own two repair tools, DISM and then sfc /scannow, and tells you in plain words what they found. Takes 10 to 30 minutes, and you can keep using the PC."/>
+              <StackPanel><TextBlock Style="{StaticResource H2}" Text="Windows health scan"/><TextBlock Style="{StaticResource Muted}" MaxWidth="600" HorizontalAlignment="Left" Margin="0,2,0,0" Text="Checks every Windows file with Windows' own tool (sfc /scannow) and replaces damaged ones. DISM only runs when it is needed. Takes 5 to 15 minutes, and you can keep using the PC."/>
                 <TextBlock x:Name="HealthLast" Style="{StaticResource Muted}" Margin="0,6,0,0"/></StackPanel></DockPanel></Border>
             <ItemsControl x:Name="RepairGroups" Focusable="False" ItemTemplate="{StaticResource GroupAct}"/></StackPanel></ScrollViewer></DockPanel>
 
