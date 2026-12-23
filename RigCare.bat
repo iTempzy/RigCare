@@ -3,11 +3,28 @@
 setlocal
 set "RIGCARE_SELF=%~f0"
 title RigCare - made by Temp
-fltmc >nul 2>&1 || (
+rem ---- always the normal 64-bit PowerShell of Windows, also when a 32-bit program starts this
+set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if exist "%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe" set "PS=%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+if /i "%~1"=="/text" goto text
+
+rem ---- the window: Windows asks for admin rights once. If you click No, it
+rem ---- still opens, but it can only look and not change anything. A copy in the
+rem ---- temp folder is started, so it also works from a zip, a network drive or
+rem ---- a USB stick. The admin part checks that it got exactly this file.
+echo.
+echo   Starting RigCare. Click "Yes" on the Windows prompt.
+echo   (No window? Run it like this for the text version:  RigCare.bat /text)
+"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Host '  Windows does not let scripts run on this PC (Smart App Control or a work policy), so RigCare cannot start.' -ForegroundColor Yellow; exit 3 }; $g={param($z) [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($z)).Replace('-','')}; $f=[string]$env:RIGCARE_SELF; $h=''; try { if (-not $b) { $b=[IO.File]::ReadAllBytes($f) }; $h=& $g $b; $c=[IO.Path]::Combine([IO.Path]::GetTempPath(),'RigCare',$h.Substring(0,16),'RigCare.bat'); $o=$null; try { $o=[IO.File]::ReadAllBytes($c) } catch {}; if (-not $o -or (& $g $o) -ne $h) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($c)); [IO.File]::WriteAllBytes($c,$b) }; $f=$c } catch { if (-not $f) { throw } }; $d=[string][char]34; $x=$env:SystemRoot+'\System32\WindowsPowerShell\v1.0\powershell.exe'; $a='-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -Command '+$d+'$env:PSModulePath=$env:SystemRoot+''\System32\WindowsPowerShell\v1.0\Modules''; $env:RIGCARE_SELF='''+($f -replace '[\x27\u2018-\u201B]','$0$0')+'''; try { $b=[IO.File]::ReadAllBytes($env:RIGCARE_SELF); if ('''+$h+''' -and [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($b)).Replace(''-'','''') -ne '''+$h+''') { throw ''the file was changed while it was starting'' }; $s=[ScriptBlock]::Create([Text.Encoding]::ASCII.GetString($b)) } catch { [void](New-Object -ComObject WScript.Shell).Popup((''RigCare could not start: '' + $_.Exception.Message + ''. Copy RigCare.bat to your desktop and start it from there.''),0,''RigCare'',4144); exit }; . $s'+$d; try { Start-Process -FilePath $x -ArgumentList $a -Verb RunAs -WindowStyle Hidden -ErrorAction Stop } catch { if ($only) { throw }; Start-Process -FilePath $x -ArgumentList $a -WindowStyle Hidden }"
+if errorlevel 3 pause
+exit /b
+
+:text
+"%SystemRoot%\System32\fltmc.exe" >nul 2>&1 || (
     echo.
     echo   RigCare needs admin rights to clean Windows' own temp folders.
     echo   Click "Yes" on the Windows prompt.
-    powershell -NoProfile -Command "try { Start-Process -FilePath $env:RIGCARE_SELF -Verb RunAs -ErrorAction Stop } catch { exit 1 }" || (
+    "%PS%" -NoProfile -ExecutionPolicy Bypass -Command "$d=[string][char]34; $f=$env:RIGCARE_SELF; try { $c=[IO.Path]::Combine([IO.Path]::GetTempPath(),'RigCare','text-'+[IO.File]::GetLastWriteTimeUtc($f).Ticks.ToString('x'),'RigCare.bat'); [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($c)); [IO.File]::Copy($f,$c,$true); $f=$c } catch {}; try { Start-Process -FilePath ($env:SystemRoot+'\System32\cmd.exe') -ArgumentList ('/d /c '+$d+$d+$f+$d+' /text'+$d) -Verb RunAs -ErrorAction Stop } catch { exit 1 }" || (
         echo.
         echo   Nothing was done, because admin rights were not given.
         echo   Run it again and click "Yes" on the Windows prompt.
@@ -16,7 +33,8 @@ fltmc >nul 2>&1 || (
     )
     exit /b
 )
-powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([ScriptBlock]::Create([IO.File]::ReadAllText($env:RIGCARE_SELF)))"
+set "RIGCARE_MODE=text"
+"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "& ([ScriptBlock]::Create([IO.File]::ReadAllText($env:RIGCARE_SELF)))"
 exit /b
 #>
 
@@ -24,54 +42,89 @@ exit /b
 #  RIGCARE  -  made by Temp
 #  Copyright (c) 2026 Temp. All rights reserved. See the LICENSE file.
 #
-#  The lines above only start this file as admin. Everything below is the
-#  PowerShell that does the work. Open the file in Notepad to read all of it.
+#  The lines above only start this file. Everything below is the PowerShell
+#  that does the work. Open the file in Notepad to read all of it.
 #
-#  [Q] Quick Boost     cleanup, old shaders and the recommended tweaks in one
-#                      go. Shows the list first and asks once.
-#  [1] PC Cleanup      temp files, browser and app caches, crash dumps,
-#                      Windows Update leftovers, old installer files.
-#                      Shows what it found and asks before deleting. Can
-#                      close open apps first (it asks, and warns you).
-#                      H runs Windows' own health scan (DISM, then
-#                      sfc /scannow) and then asks: restart now or later?
-#  [2] Shader Cleanup  GPU shader cache files your games stopped using: kept
-#                      if used in the last 30 days (90 days, by last change,
-#                      when Windows does not record when files are opened).
-#  [3] Speed Tweaks    PC check (RAM speed, refresh rate, drivers, restarts,
-#                      drive health...) plus safe gaming tweaks you pick one
-#                      by one, a GPU guide for your card and a PC report.
-#                      The old values are saved first, so "Revert" puts them
-#                      all back. A System Restore point is offered too.
-#  [4] Startup Apps    choose what starts with Windows (same switch as
-#                      Task Manager > Startup apps).
-#  [5] Bloatware       removes preinstalled apps you tick. "Restore" puts
-#                      them back.
-#  [6] Game Check      what slows your PC down right now (it can close an app,
-#                      after asking), an internet check (ping) and a game
-#                      files check (Visual C++ and DirectX). Its F key
-#                      installs missing Visual C++ from Microsoft with winget,
-#                      after you say yes. DNS: flush it, or pick Automatic,
-#                      Cloudflare, Google or Quad9 (it tests which is fastest).
-#  [7] Tips            what to run and when, and an app update check.
+#  Two ways to start it:
+#    - double-click RigCare.bat
+#    - paste this into PowerShell (it gets the same file from GitHub):
+#        irm https://github.com/iTempzy/RigCare/releases/latest/download/RigCare.bat | iex
 #
-#  Press ? (or F1) on a screen to see what each item does and its downside.
+#  What is where in this file:
+#    part 1   settings, helpers, and the text version (RigCare.bat /text):
+#             cleanup, old shaders, PC check, tweaks, startup apps, bloatware,
+#             game check, DNS, Windows health scan
+#    part 2   the lists: apps, tweaks, repairs, Windows features
+#    part 3   the work behind the window: one switch per tweak with its own
+#             undo, installing apps with winget, repairs, updates
+#    part 4   the window: how it looks, and what each button does
+#
+#  How it stays safe:
+#    - it shows what it will do and asks first
+#    - the old value of every setting is saved before it is changed, and each
+#      change is read back after
+#    - your files, passwords, logins and game saves are never touched
+#    - apps come from winget, which checks each download before it runs
+#
 #  Internet: once a day it asks GitHub for RigCare's newest version number.
-#  Nothing about you or your PC is sent.
-#
-#  Never touched: your own files, game saves, passwords, logins, browser
-#  history and bookmarks, Spotify songs. Caches of open apps are skipped
-#  (unless you let it close them), files in use are skipped, files newer than
-#  24 hours in temp folders are kept, and folder links are never followed.
+#  Nothing about you or your PC is sent. winget is asked for app updates when
+#  you open the window.
 # =============================================================================
+
+# Started with the one-line command: it runs inside someone's own PowerShell
+# window, so nothing is defined or changed there. The file is saved in the temp
+# folder and started like a downloaded one, in its own process.
+if (-not $env:RIGCARE_SELF -and -not (Test-Path variable:global:RigCareJob)) {
+    & {
+        if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Host '  Windows does not let scripts run on this PC (Smart App Control or a work policy), so RigCare cannot start.' -ForegroundColor Yellow; return }
+        if ([Environment]::OSVersion.Platform -ne 'Win32NT') { Write-Host '  RigCare is for Windows 10 and 11.'; return }
+        $own = {}.Ast
+        while ($own.Parent) { $own = $own.Parent }
+        $own = $own.Extent.Text
+        if ($own.Length -lt 100000 -or $own -notmatch '(?m)^# RigCare: end of file') {
+            Write-Host '  The download was cut off. Check your internet and run the command again.' -ForegroundColor Yellow
+            return
+        }
+        Write-Host ''
+        Write-Host '  Starting RigCare. Click "Yes" on the Windows prompt.' -ForegroundColor Cyan
+        # A .bat file needs Windows line endings
+        $b = [Text.Encoding]::ASCII.GetBytes($own.Replace("`r`n", "`n").Replace("`n", "`r`n")); $only = $false
+        try {
+            if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
+                # This is the 32-bit PowerShell: the saved file starts the normal one
+                $f = Join-Path ([IO.Path]::GetTempPath()) 'RigCare\RigCare.bat'
+                [void][IO.Directory]::CreateDirectory((Split-Path -Parent $f))
+                [IO.File]::WriteAllBytes($f, $b)
+                Start-Process -FilePath (Join-Path $env:SystemRoot 'Sysnative\cmd.exe') -ArgumentList ('/d /c ""' + $f + '""') -WindowStyle Hidden -ErrorAction Stop
+            } else {
+                # The same start as in the first lines of this file, with the text that was just downloaded
+                & ([ScriptBlock]::Create([regex]::Match($own, '(?m)^"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "(if \(.+)"\r?$').Groups[1].Value))
+            }
+        } catch {
+            Write-Host ('  RigCare could not start: ' + $_.Exception.Message) -ForegroundColor Yellow
+            Write-Host '  Is the drive full? Free some space, or download the zip from GitHub.' -ForegroundColor Yellow
+        }
+    }
+    return
+}
+
+$script:RepoFile = 'https://github.com/iTempzy/RigCare/releases/latest/download/RigCare.bat'
+
+# This file's own text, whichever way it was started
+$ownAst = {}.Ast
+while ($ownAst.Parent) { $ownAst = $ownAst.Parent }
 
 # Many checks below expect missing folders, apps or settings, so errors are
 # quiet by default. Every change is checked after it is made (each tweak is
 # read back, each deleted file is counted), so a failure is shown, not hidden.
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference    = 'SilentlyContinue'
+# Only modules that need admin rights to change are loaded
+$env:PSModulePath = "$env:ProgramFiles\WindowsPowerShell\Modules;$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
+# On some PCs a part of Windows never answers: ask 15 seconds, then go on without it
+$PSDefaultParameterValues['Get-CimInstance:OperationTimeoutSec'] = 15
 
-$script:Version = '1.3.1'
+$script:Version = '2.0'
 $script:IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 $script:Files = 0
@@ -298,15 +351,23 @@ function Get-Drives {
 # admin account had to approve the admin prompt).
 function Get-TargetUser {
     $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $sid = $me
     $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
-    try {
-        $explorer = @(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | Where-Object { $_.SessionId -eq $session })[0]
-        if ($explorer) {
-            $owner = Invoke-CimMethod -InputObject $explorer -MethodName GetOwnerSid
-            if ($owner.Sid) { $sid = $owner.Sid }
+    $sid = $null
+    if ($script:IsAdmin) {
+        # Get-Process also works on a PC where the slower way below never answers
+        try {
+            $p = @(Get-Process -Name explorer -IncludeUserName -ErrorAction Stop | Where-Object { $_.SessionId -eq $session -and $_.UserName })[0]
+            if ($p) { $sid = ([Security.Principal.NTAccount]$p.UserName).Translate([Security.Principal.SecurityIdentifier]).Value }
+        } catch {}
+        if (-not $sid) {
+            try {
+                $explorer = @(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" -ErrorAction Stop | Where-Object { $_.SessionId -eq $session })[0]
+                if ($explorer) { $sid = [string](Invoke-CimMethod -InputObject $explorer -MethodName GetOwnerSid -OperationTimeoutSec 15 -ErrorAction Stop).Sid }
+            } catch {}
         }
-    } catch {}
+    }
+    # Without admin rights it is always your own account that runs this
+    if (-not $sid) { $sid = $me }
     if ($sid -ne $me) {
         $prof = $null
         try { $prof = (Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid" -ErrorAction Stop).ProfileImagePath } catch {}
@@ -345,24 +406,80 @@ function Get-DataFolder([string]$Local) {
     } catch { return $old }
 }
 
-function Get-State {
+# Reads a small file. Another part of RigCare, or an antivirus, can hold it for
+# a moment: then it tries again for up to half a second.
+function Read-SmallFile([string]$Path) {
+    for ($i = 0; ; $i++) {
+        try { return [IO.File]::ReadAllText($Path) }
+        catch [IO.IOException] { if ($i -ge 15 -or $_.Exception -is [IO.FileNotFoundException] -or $_.Exception -is [IO.DirectoryNotFoundException]) { throw } }
+        Start-Sleep -Milliseconds 35
+    }
+}
+
+# Is it there? While it is being swapped for a newer one it can be gone for a moment.
+function Test-SmallFile([string]$Path) {
+    if (Test-Path -LiteralPath $Path) { return $true }
+    if (-not (Test-Path -LiteralPath (Split-Path -Parent $Path))) { return $false }
+    Start-Sleep -Milliseconds 40
+    return (Test-Path -LiteralPath $Path)
+}
+
+# Written to a new file first and then swapped in one step, so a crash or a full
+# drive never leaves half a file
+function Write-SmallFile([string]$Path, [string]$Text) {
+    $dir = Split-Path -Parent $Path
+    if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop) }
+    $tmp = '{0}.{1}.new' -f $Path, [Threading.Thread]::CurrentThread.ManagedThreadId
+    # Flush: really on the drive before the swap, so a power cut cannot leave an empty file
+    $by = (New-Object Text.UTF8Encoding $false).GetBytes($Text)
+    $fs = New-Object IO.FileStream $tmp, ([IO.FileMode]::Create), ([IO.FileAccess]::Write), ([IO.FileShare]::None)
+    try { $fs.Write($by, 0, $by.Length); $fs.Flush($true) } finally { $fs.Dispose() }
+    for ($i = 0; ; $i++) {
+        try { if (Test-Path -LiteralPath $Path) { [IO.File]::Replace($tmp, $Path, [NullString]::Value) } else { [IO.File]::Move($tmp, $Path) }; return }
+        catch [IO.IOException] { if ($i -ge 15) { throw } }
+        Start-Sleep -Milliseconds 35
+    }
+}
+
+function Get-State([switch]$Strict) {
     $s = [ordered]@{ LastPc = ''; LastShader = ''; LastDeep = ''; LastTweaks = ''; TotalFreed = 0.0
-                     LastUpdateCheck = ''; LatestVersion = ''; LastHealth = ''; DnsBackup = '' }
+                     LastUpdateCheck = ''; LatestVersion = ''; LastHealth = ''; DnsBackup = ''; Theme = ''; DamagedTold = '' }
+    $text = ''
+    # Not readable right now is not the same as empty: with -Strict it is an error
+    try { if (Test-SmallFile $script:StateFile) { $text = Read-SmallFile $script:StateFile } } catch { if ($Strict) { throw } }
     try {
-        $j = [IO.File]::ReadAllText($script:StateFile) | ConvertFrom-Json
-        foreach ($k in @($s.Keys)) {
-            if ($null -ne $j.$k -and '' -ne [string]$j.$k) { $s[$k] = $j.$k }
+        if ($text) {
+            $j = $text | ConvertFrom-Json
+            foreach ($k in @($s.Keys)) {
+                if ($null -ne $j.$k -and '' -ne [string]$j.$k) { $s[$k] = $j.$k }
+            }
         }
     } catch {}
+    # How it was when it was read: saving writes only what changed since
+    $was = @{}
+    foreach ($k in @($s.Keys)) { $was[$k] = [string]$s[$k] }
+    $s['Was'] = $was
     return $s
 }
 
+# Several parts of RigCare can save at the same time. Each writes only its own
+# change, one after the other, so none of them undoes what another one saved.
 function Save-State($State) {
+    $lock = $null; $mine = $false
     try {
-        $dir = Split-Path -Parent $script:StateFile
-        if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
-        [IO.File]::WriteAllText($script:StateFile, ([pscustomobject]$State | ConvertTo-Json))
+        try {
+            $lock = New-Object Threading.Mutex $false, 'Local\RigCare state'
+            try { $mine = $lock.WaitOne(3000) } catch [Threading.AbandonedMutexException] { $mine = $true }
+        } catch {}
+        $now = Get-State -Strict
+        $now.Remove('Was')
+        foreach ($k in @($now.Keys)) {
+            if (-not $State.Was -or [string]$State.$k -cne [string]$State.Was[$k]) { $now[$k] = $State.$k }
+        }
+        Write-SmallFile $script:StateFile ([pscustomobject]$now | ConvertTo-Json)
+        if ($State.Was) { foreach ($k in @($now.Keys)) { $State.Was[$k] = [string]$State.$k } }
     } catch {}
+    finally { if ($lock) { if ($mine) { try { $lock.ReleaseMutex() } catch {} }; $lock.Dispose() } }
 }
 
 function Get-DaysSince($Value) {
@@ -409,6 +526,8 @@ function Invoke-Tree([IO.FileSystemInfo]$Item, [bool]$Delete, $Cutoff = $null) {
         if ($Item.CreationTime -gt $Cutoff) { return 0.0 }                                  # made recently (a new folder too)
         if ($Item -is [IO.FileInfo] -and $Item.LastWriteTime -gt $Cutoff) { return 0.0 }   # changed recently
     }
+    # The window was closed in the middle of a cleanup: nothing more is deleted
+    if ($Delete -and (Test-JobStop 'now')) { return 0.0 }
     if ($Item -is [IO.DirectoryInfo]) {
         $bytes = 0.0
         if (-not ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -418,7 +537,7 @@ function Invoke-Tree([IO.FileSystemInfo]$Item, [bool]$Delete, $Cutoff = $null) {
         }
         # Delete() without "recursive" only removes an EMPTY folder: a folder
         # that still holds a kept or locked file stays where it is.
-        if ($Delete) { try { $Item.Delete() } catch {} }
+        if ($Delete) { try { $Item.Delete(); if ($null -ne $script:Gone) { Add-Gone $Item.FullName -1 } } catch {} }
         return $bytes
     }
     $len = [double]$Item.Length
@@ -427,8 +546,9 @@ function Invoke-Tree([IO.FileSystemInfo]$Item, [bool]$Delete, $Cutoff = $null) {
         if ($Item.Attributes -band [IO.FileAttributes]::ReadOnly) { $Item.Attributes = [IO.FileAttributes]::Normal }
         $Item.Delete()
         $script:Files++
+        if ($null -ne $script:Gone) { Add-Gone $Item.FullName $len }
         return $len
-    } catch { return 0.0 }
+    } catch { $script:InUse++; return 0.0 }
 }
 
 # ---------------------------------------------------------- PC Cleanup list --
@@ -455,8 +575,13 @@ function Get-CleanupTargets {
     $list += New-Target 'Temporary files' 'Temp files (your account)' @($script:U.Temp) -MinAge 24 -Exclude @('claude')
     $list += New-Target 'Temporary files' 'Temp files (Windows)' @("$W\Temp") -MinAge 24 -Admin
     $list += New-Target 'Temporary files' 'Installer temp files' @("$L\SquirrelTemp") -MinAge 24
-    $list += New-Target 'Windows Update leftovers' 'Windows Update downloads' @("$W\SoftwareDistribution\Download") -MinAge 24 -Admin
+    $list += New-Target 'Windows Update leftovers' 'Windows Update downloads' @("$W\SoftwareDistribution\Download") -MinAge 240 -Admin    # 10 days: a newer one may still wait to install
     $list += New-Target 'Windows Update leftovers' 'Delivery Optimization cache' -Special 'do' -Admin
+    # The Windows Update repair sets its old files aside. After 10 days they can go.
+    $aside = @('SoftwareDistribution.rigcare-*', 'System32\catroot2.rigcare-*' | ForEach-Object { Get-Item -Path (Join-Path $W $_) -Force -ErrorAction SilentlyContinue })
+    if ($aside.Count -gt 0) {
+        $list += New-Target 'Windows Update leftovers' 'Old update files set aside by a repair' @($W, "$W\System32") -Filter '*.rigcare-2*' -Special 'aside' -Admin
+    }
     $list += New-Target 'Crash dumps and error reports' 'Crash dumps and error reports' @(
         "$L\CrashDumps", "$L\Microsoft\Windows\WER\ReportArchive", "$L\Microsoft\Windows\WER\ReportQueue",
         "$env:ProgramData\Microsoft\Windows\WER\ReportArchive", "$env:ProgramData\Microsoft\Windows\WER\ReportQueue",
@@ -494,14 +619,16 @@ function Get-CleanupTargets {
     # Games and launchers
     $steam = $null
     try { $steam = (Get-ItemProperty -LiteralPath ($script:U.Reg + '\Software\Valve\Steam') -ErrorAction Stop).SteamPath } catch {}
-    $sp = @("$L\Steam\htmlcache")
+    # The small browser inside a launcher keeps site logins next to its cache: only the cache folders go
+    $web = { param([string]$Root) foreach ($x in $parts + @('GrShaderCache', 'ShaderCache', 'GraphiteDawnCache')) { "$Root\$x"; "$Root\*\$x" } }
+    $sp = @(& $web "$L\Steam\htmlcache")
     if ($steam) { $steam = $steam -replace '/', '\'; $sp += @("$steam\appcache\httpcache", "$steam\logs", "$steam\dumps") }
     $list += New-Target 'Game and launcher caches' 'Steam web cache and logs' $sp -Procs @('steam', 'steamwebhelper') -App 'Steam'
-    $list += New-Target 'Game and launcher caches' 'Epic Games web cache' @("$L\EpicGamesLauncher\Saved\webcache*") -Procs @('EpicGamesLauncher', 'EpicWebHelper') -App 'Epic Games'
+    $list += New-Target 'Game and launcher caches' 'Epic Games web cache' @(& $web "$L\EpicGamesLauncher\Saved\webcache*") -Procs @('EpicGamesLauncher', 'EpicWebHelper') -App 'Epic Games'
     $list += New-Target 'Game and launcher caches' 'Roblox update downloads' @("$L\Roblox\Downloads") -Procs @('RobloxPlayerBeta', 'RobloxStudioBeta') -App 'Roblox' -Game
-    $list += New-Target 'Game and launcher caches' 'Minecraft launcher web cache' @("$R\.minecraft\webcache2") -Procs @('MinecraftLauncher', 'Minecraft') -App 'Minecraft Launcher' -Game
+    $list += New-Target 'Game and launcher caches' 'Minecraft launcher web cache' @(& $web "$R\.minecraft\webcache2") -Procs @('MinecraftLauncher', 'Minecraft') -App 'Minecraft Launcher' -Game
     $list += New-Target 'Game and launcher caches' 'Medal cache' @("$R\Medal\Cache", "$R\Medal\Code Cache", "$R\Medal\GPUCache") -Procs @('Medal*') -App 'Medal'
-    $list += New-Target 'Game and launcher caches' 'Overwolf cache' @("$L\Overwolf\CefBrowserCache") -Procs @('Overwolf*') -App 'Overwolf'
+    $list += New-Target 'Game and launcher caches' 'Overwolf cache' @(& $web "$L\Overwolf\CefBrowserCache") -Procs @('Overwolf*') -App 'Overwolf'
 
     $list += New-Target 'App caches' 'VS Code cache' @("$R\Code\Cache", "$R\Code\CachedData", "$R\Code\Code Cache", "$R\Code\GPUCache", "$R\Code\CachedExtensionVSIXs", "$R\Code\logs") -Procs @('Code') -App 'VS Code'
 
@@ -651,11 +778,17 @@ function Invoke-Target($Target, [bool]$Delete) {
         else { $items = @(Get-Item -LiteralPath $pattern -Force -ErrorAction SilentlyContinue) }
         foreach ($it in $items) {
             if (-not $it) { continue }
+            # A cleanup folder that is a link to another place is left alone (only your own Temp
+            # folder may be moved with one), and so is a wrong setting that makes it a whole drive
+            if (($it.Attributes -band [IO.FileAttributes]::ReparsePoint) -and ($script:U.Other -or $pattern -ne $script:U.Temp)) { continue }
             if ($it -is [IO.DirectoryInfo]) {
+                if ($null -eq $it.Parent) { continue }
                 $kids = @()
                 try { $kids = $it.GetFileSystemInfos($filter) } catch {}
                 foreach ($c in $kids) {
                     if ($Target.Exclude -contains $c.Name) { continue }
+                    # Set aside by a repair: only after 10 days, whatever was scanned before
+                    if ($Target.Special -eq 'aside' -and -not ($c.Name -match '\.rigcare-(\d{8})-\d{6}$' -and $Matches[1] -le (Get-Date).AddDays(-10).ToString('yyyyMMdd'))) { continue }
                     $bytes += Invoke-Tree $c $Delete $cutoff
                 }
             } else {
@@ -688,7 +821,14 @@ function Clear-Recycle {
     foreach ($dir in @(Get-RecycleFolders)) {
         $kids = @()
         try { $kids = $dir.GetFileSystemInfos() } catch {}
-        foreach ($c in $kids) { if ($c.Name -ne 'desktop.ini') { [void](Invoke-Tree $c $true) } }
+        foreach ($c in $kids) { if ($c.Name -ne 'desktop.ini' -and $c.Name -notlike '$I*') { [void](Invoke-Tree $c $true) } }
+        # The small $I file holds the old name and place. It goes last, and stays when its
+        # file is in use: then that file can still be seen and put back
+        foreach ($c in $kids) {
+            if ($c.Name -notlike '$I*') { continue }
+            $r = Join-Path $dir.FullName ('$R' + $c.Name.Substring(2))
+            if (-not [IO.File]::Exists($r) -and -not [IO.Directory]::Exists($r)) { [void](Invoke-Tree $c $true) }
+        }
     }
 }
 
@@ -717,8 +857,9 @@ function Show-CleanupHelp {
         @('Temporary files', 'Files Windows and apps leave behind while they install or work.',
           'Files from the last 24 hours are kept, in case an app still needs them.',
           'Downside: none. Apps make new ones when they need them.'),
-        @('Windows Update leftovers', 'Update files Windows already installed, and its copies for sharing',
-          'updates with other PCs. Downside: none, Windows gets what it needs again.'),
+        @('Windows Update leftovers', 'Update files Windows downloaded more than 10 days ago, and its copies',
+          'for sharing updates with other PCs. Downside: an old update that is',
+          'not installed yet downloads again.'),
         @('Crash dumps and error reports', 'Reports Windows saved after an app or Windows crashed.',
           'Downside: those old reports can no longer be sent to Microsoft.'),
         @('Browser and Discord caches', 'Copies of pictures, videos and website code, kept to load faster.',
@@ -940,7 +1081,8 @@ function Get-ShaderFolders {
         @('AMD OpenGL cache', "$L\AMD\OglCache"),
         @('Intel shader cache', "$LL\Intel\ShaderCache"))
     foreach ($a in $all) {
-        if (Test-Path -LiteralPath $a[1]) { [pscustomobject]@{ Name = $a[0]; Path = $a[1] } }
+        $d = Get-Item -LiteralPath $a[1] -Force -ErrorAction SilentlyContinue
+        if ($d -is [IO.DirectoryInfo] -and -not ($d.Attributes -band [IO.FileAttributes]::ReparsePoint)) { [pscustomobject]@{ Name = $a[0]; Path = $a[1] } }
     }
 }
 
@@ -981,6 +1123,7 @@ function Remove-OldShaders($Scan) {
     foreach ($x in $Scan.Old) {
         $i++
         if ($i % 20 -eq 0 -or $i -eq $total) { Show-Progress $i $total 'Removing old shader files' }
+        if (Test-JobStop 'now') { break }
         try {
             $x.Refresh()
             if (-not $x.Exists) { continue }
@@ -991,6 +1134,7 @@ function Remove-OldShaders($Scan) {
             if ($x.Attributes -band [IO.FileAttributes]::ReadOnly) { $x.Attributes = [IO.FileAttributes]::Normal }
             $x.Delete()
             $res.Files++; $res.Bytes += $len
+            if ($null -ne $script:Gone) { Add-Gone $x.FullName $len }
         } catch { $res.Busy++ }
     }
     return $res
@@ -1069,6 +1213,8 @@ function Invoke-ShaderCleanup {
 
 $script:GuidRx = '[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}'
 $script:HighPerf = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
+$script:Balanced = '381b4222-f694-41f0-9685-ff5bb260df2e'
+$script:OwnPlan = '52696743-6172-4502-8e54-656d70000001'    # only on a PC without High performance
 $script:AccessKeys = @(@('StickyKeys', '510'), @('Keyboard Response', '126'), @('ToggleKeys', '62'))
 $script:Backup = @{}
 
@@ -1220,7 +1366,7 @@ function Get-PcChecks($Pc) {
     }
     $sys = @(Get-Drives | Where-Object { $_.DeviceID -eq $env:SystemDrive })[0]
     if ($sys -and ([double]$sys.FreeSpace / [double]$sys.Size) -lt 0.15) {
-        $c += New-Check 'warn' ('{0} is almost full ({1} free).' -f $env:SystemDrive, (Format-Size ([double]$sys.FreeSpace))) 'Run PC Cleanup, and keep big games on another drive.'
+        $c += New-Check 'warn' ('{0} is almost full ({1} free).' -f $env:SystemDrive, (Format-Size ([double]$sys.FreeSpace))) 'Clean up this PC, and keep big games on another drive.'
     }
     # Restarts: with Fast Startup on, "Shut down" does not reset Windows, only Restart does
     try {
@@ -1276,7 +1422,7 @@ function Get-ActivePlanName {
 function Test-PerformancePlan {
     $g = Get-ActivePlan
     if (-not $g) { return $false }
-    if ($g -in @($script:HighPerf, 'e9a42b02-d5df-448d-aa00-03f14749eb61')) { return $true }
+    if ($g -in @($script:HighPerf, $script:OwnPlan, 'e9a42b02-d5df-448d-aa00-03f14749eb61')) { return $true }
     $q = (& powercfg.exe /q $g 54533251-82be-4824-96c1-47b60b740d00 893dee8e-2bef-41e0-89c6-b55d0929964c 2>$null) -join "`n"
     $hex = @([regex]::Matches($q, '0x[0-9a-fA-F]{8}') | ForEach-Object { $_.Value })
     if ($hex.Count -lt 2) { return $false }
@@ -1314,6 +1460,8 @@ function Test-Tweak([string]$Id) {
         }
         'pagefile' { try { return [bool](Get-CimInstance Win32_ComputerSystem).AutomaticManagedPagefile } catch { return $false } }
     }
+    $def = Get-TweakDef $Id
+    if ($def) { return (Test-TweakData $def) }
     return $false
 }
 
@@ -1355,9 +1503,9 @@ $script:TweakHelp = @{
                    'Downside: none. It is already on for most PCs.')
     recording  = @('Does: turns off Xbox Game Bar captures, including the background',
                    'recording that keeps the last minutes of your game.',
-                   'You notice: a few more FPS, mostly on weaker PCs.',
-                   'Downside: Game Bar cannot record clips until you undo it. NVIDIA, AMD',
-                   'and Medal clipping still work.')
+                   'You notice: a few more FPS on weaker PCs, if it was recording before.',
+                   'Downside: Game Bar cannot record clips, and its screenshots may stop',
+                   'too, until you undo it. NVIDIA, AMD and Medal clips still work.')
     mouse      = @('Does: turns off "Enhance pointer precision", which moves the pointer',
                    'farther when you move the mouse faster.',
                    'You notice: aim feels the same every time: the same hand move always',
@@ -1371,8 +1519,8 @@ $script:TweakHelp = @{
     telemetry  = @('Does: stops the "Connected User Experiences and Telemetry" service,',
                    'which sends usage data to Microsoft.',
                    'You notice: a bit less background activity. It does not add FPS.',
-                   'Downside: Feedback Hub and Windows Insider builds may not work until',
-                   'you undo it.')
+                   'Downside: Xbox achievements in PC games may stop unlocking. Feedback',
+                   'Hub and Windows Insider builds may not work until you undo it.')
     hags       = @('Does: turns on Hardware-accelerated GPU scheduling: the graphics card',
                    'manages its own work instead of Windows doing it.',
                    'You notice: RTX 40 and 50 need it for DLSS Frame Generation. Other',
@@ -1421,11 +1569,11 @@ function Get-Tweaks($Pc) {
         $t += New-Tweak 'power' 'High performance power plan' 'steadier clocks, more heat and power at idle' 'already on' $false $false
     }
     $t += New-Tweak 'gamemode' 'Game Mode on' 'Windows gives the game priority' 'already on' $true $false
-    $t += New-Tweak 'recording' 'Xbox background recording off' 'more FPS (keep it if you clip with Win+Alt+G)' 'already off' $true $false
+    $t += New-Tweak 'recording' 'Xbox background recording off' 'helps if Game Bar was recording in the background' 'already off' $true $false
     $t += New-Tweak 'mouse' 'Mouse acceleration off' 'same hand move = same aim, every time' 'already off' $true $false
     $t += New-Tweak 'sticky' 'Sticky Keys popup off' 'no popup when you spam Shift in a game' 'already off' $true $true
     if (Get-Service -Name DiagTrack -ErrorAction SilentlyContinue) {
-        $t += New-Tweak 'telemetry' 'Windows telemetry service off' 'less background activity, not more FPS' 'already off' $true $false
+        $t += New-Tweak 'telemetry' 'Windows telemetry service off' 'less background activity, not more FPS' 'already off' $false $false
     }
     if (@($Pc.Gpus | Where-Object { $_.Name -match 'RTX|GTX 1[06]\d\d|Radeon RX [5-9]\d{3}|Arc(?:\(TM\))?\s+[AB]\d' }).Count -gt 0) {
         $fg = @($Pc.Gpus | Where-Object { $_.Name -match 'RTX [45]0\d\d' }).Count -gt 0
@@ -1446,62 +1594,167 @@ function Get-BackupFile { Join-Path (Split-Path -Parent $script:StateFile) 'twea
 
 function Read-Backup {
     $script:Backup = @{}
+    $script:BackupDamaged = $false
+    $f = Get-BackupFile
+    if (-not (Test-SmallFile $f)) { return }
+    # Not readable right now is not the same as empty: then nothing may be changed
+    try { $text = Read-SmallFile $f } catch { throw 'the saved old settings could not be read, so nothing was changed. Try again in a moment' }
+    $ok = $false
     try {
-        $parsed = [IO.File]::ReadAllText((Get-BackupFile)) | ConvertFrom-Json
-        foreach ($e in $parsed) { if ($e.Key) { $script:Backup[[string]$e.Key] = $e } }
+        if ($text.Trim([char[]]" `t`r`n`0")) {
+            $parsed = $text | ConvertFrom-Json -ErrorAction Stop
+            foreach ($e in $parsed) {
+                if (-not $e.Key) { continue }
+                if ([string]$e.Kind -eq 'reg') {
+                    # Always the registry part of the person who is signed in now, whatever the
+                    # file says, and the key is made from the path that will really be written
+                    $e.Path = [string]$e.Path -replace '^(HKCU:|Registry::HKEY_USERS\\S-1-[\d-]+)(?=\\)', $script:U.Reg
+                    $e.Key = 'reg|' + $e.Path + '|' + $e.Name
+                    # The only such key RigCare makes is empty. One that names a program is never put back.
+                    if ($e.Existed -and $e.Path -like '*\InprocServer32' -and [string]$e.Value) { continue }
+                    # An update server goes back only as an empty one, whatever the file says. That holds updates
+                    # back just like before, but no file can point Windows to a server (also not one on this PC)
+                    if ($e.Existed -and [string]$e.Name -in 'WUServer', 'WUStatusServer') {
+                        $e | Add-Member -NotePropertyName Type -NotePropertyValue 'String' -Force
+                        $e | Add-Member -NotePropertyName Value -NotePropertyValue ' ' -Force
+                    }
+                }
+                if (-not $script:Backup.ContainsKey([string]$e.Key)) { $script:Backup[[string]$e.Key] = $e }
+            }
+            $ok = $true
+        }
     } catch {}
+    if (-not $ok) {
+        # Damaged (a power cut can do that). It is put aside, never deleted: some values can still be read from it
+        $script:Backup = @{}
+        try { [IO.File]::Move($f, ('{0}.damaged-{1:yyyy-MM-dd-HHmmss}' -f $f, (Get-Date))) }
+        catch { throw 'the file with the saved old settings is damaged and could not be put aside, so nothing was changed' }
+        $script:BackupDamaged = $true
+    }
 }
 
+# The newest damaged file, once: the window says it one time
+function Get-DamagedBackup {
+    $f = Get-BackupFile
+    $d = @(Get-ChildItem -LiteralPath (Split-Path -Parent $f) -Filter ((Split-Path -Leaf $f) + '.damaged-*') -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending)[0]
+    if (-not $d) { return '' }
+    $s = Get-State
+    if ([string]$s.DamagedTold -eq $d.Name) { return '' }
+    $s.DamagedTold = $d.Name
+    Save-State $s
+    return $d.Name
+}
+
+# Says if it worked
 function Write-Backup {
-    try {
-        $f = Get-BackupFile
-        $dir = Split-Path -Parent $f
-        if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
-        [IO.File]::WriteAllText($f, (ConvertTo-Json -InputObject @($script:Backup.Values) -Depth 4))
-    } catch {}
+    try { Write-SmallFile (Get-BackupFile) (ConvertTo-Json -InputObject @($script:Backup.Values) -Depth 4); return $true }
+    catch { return $false }
 }
 
-# Only the FIRST original is kept, so applying twice never loses the real old value
+# Only the FIRST original is kept, so applying twice never loses the real old
+# value. It is on disk before the change is made: if it cannot be saved, the
+# change is not made.
 function Save-Original([string]$Key, $Entry) {
-    if (-not $script:Backup.ContainsKey($Key)) { $script:Backup[$Key] = $Entry }
+    if ($script:Backup.ContainsKey($Key)) { return }
+    $script:Backup[$Key] = $Entry
+    if (-not (Write-Backup)) {
+        $script:Backup.Remove($Key)
+        throw 'the old setting could not be saved, so nothing was changed'
+    }
+}
+
+# Saves something that is not a registry value as it is now
+function Save-Special([string]$Key) {
+    if ($script:Backup.ContainsKey($Key)) { return }
+    $e = switch ($Key) {
+        'power' { [pscustomobject]@{ Key = 'power'; Kind = 'power'; Guid = (Get-ActivePlan) } }
+        'svc|DiagTrack' {
+            $s = Get-Service -Name DiagTrack -ErrorAction Stop
+            [pscustomobject]@{ Key = 'svc|DiagTrack'; Kind = 'svc'; Name = 'DiagTrack'; StartType = [string]$s.StartType; Running = ([string]$s.Status -eq 'Running') }
+        }
+        'hiber' {
+            $k = 'HKLM:\SYSTEM\CurrentControlSet\Control\Power'
+            [pscustomobject]@{ Key = 'hiber'; Kind = 'hiber'; On = (Test-Hibernation); Type = (Get-RegValue $k 'HiberFileType'); Size = (Get-RegValue $k 'HiberFileSizePercent') }
+        }
+        'domode' { [pscustomobject]@{ Key = 'domode'; Kind = 'domode'; Mode = [string](Get-DODownloadMode -ErrorAction Stop) } }
+    }
+    Save-Original $Key $e
+}
+
+# Saves one registry value as it is now (or that it was not there)
+function Save-RegValue([string]$Path, [string]$Name) {
+    $key = "reg|$Path|$Name"
+    if ($script:Backup.ContainsKey($key)) { return }
+    $existed = $false; $old = $null; $kind = $null
+    $vn = if ($Name -eq '(default)') { '' } else { $Name }
+    if (Test-Path -LiteralPath $Path) {
+        # Not readable means not known: then it is not changed either
+        $item = Get-Item -LiteralPath $Path -ErrorAction Stop
+        if ($item.GetValueNames() -contains $vn) {
+            $existed = $true
+            $old = $item.GetValue($vn, $null, 'DoNotExpandEnvironmentNames')
+            $kind = [string]$item.GetValueKind($vn)
+            if ($old -is [byte[]]) { $old = [Convert]::ToBase64String($old) }
+        }
+    }
+    if ($Path -like '*\InprocServer32' -and [string]$old) { throw 'another program has put its own file there, so RigCare leaves it alone' }
+    Save-Original $key ([pscustomobject]@{ Key = $key; Kind = 'reg'; Path = $Path; Name = $Name; Existed = $existed; Type = $kind; Value = $old })
 }
 
 function Set-Reg([string]$Path, [string]$Name, $Value, [string]$Type) {
-    $key = "reg|$Path|$Name"
-    if (-not $script:Backup.ContainsKey($key)) {
-        $existed = $false; $old = $null; $kind = $null
-        try {
-            $item = Get-Item -LiteralPath $Path -ErrorAction Stop
-            if ($item.GetValueNames() -contains $Name) {
-                $existed = $true
-                $old = $item.GetValue($Name, $null, 'DoNotExpandEnvironmentNames')
-                $kind = [string]$item.GetValueKind($Name)
-                if ($old -is [byte[]]) { $old = [Convert]::ToBase64String($old) }
-            }
-        } catch {}
-        $script:Backup[$key] = [pscustomobject]@{ Key = $key; Kind = 'reg'; Path = $Path; Name = $Name; Existed = $existed; Type = $kind; Value = $old }
-    }
+    Save-RegValue $Path $Name
+    Write-Reg $Path $Name $Value $Type
+}
+
+# The key itself is never replaced ("New-Item -Force" on a key that is there would empty it).
+# '(default)' is the key's own unnamed value.
+function Write-Reg([string]$Path, [string]$Name, $Value, [string]$Type) {
     if (-not (Test-Path -LiteralPath $Path)) { [void](New-Item -Path $Path -Force -ErrorAction Stop) }
+    if ($Name -eq '(default)') { Set-Item -LiteralPath $Path -Value ([string]$Value) -ErrorAction Stop; return }
     [void](New-ItemProperty -LiteralPath $Path -Name $Name -Value $Value -PropertyType $Type -Force -ErrorAction Stop)
+}
+
+function Remove-Reg([string]$Path, [string]$Name) {
+    if ($Name -eq '(default)') {
+        # PowerShell cannot take away an empty unnamed value, .NET can
+        if (Test-Path -LiteralPath $Path) {
+            $k = (Get-Item -LiteralPath $Path -ErrorAction Stop).OpenSubKey('', $true)
+            try { $k.DeleteValue('', $false) } finally { $k.Close() }
+        }
+    } elseif ($null -ne (Get-RegValue $Path $Name)) { Remove-ItemProperty -LiteralPath $Path -Name $Name -ErrorAction Stop }
+    # The classic right-click menu works by its keys being there at all, so those
+    # (and only those) are removed too
+    if ($Name -eq '(default)' -and $Path.EndsWith('\InprocServer32')) {
+        $key = Split-Path -Parent $Path
+        foreach ($k in $script:ClassicKeys) { if ($key.EndsWith($k) -and (Test-Path -LiteralPath $key)) { Remove-Item -LiteralPath $key -Recurse -Force -ErrorAction Stop } }
+    }
 }
 
 # "Optimizations for windowed games" lives in one text value shared with other
 # Windows graphics settings ("Key=Value;Key=Value;"). Read it as a list so a
 # change keeps every other setting in it (Auto HDR, VRR...).
-function Get-DxSettings {
-    $raw = Get-RegValue "$($script:U.Reg)\Software\Microsoft\DirectX\UserGpuPreferences" 'DirectXUserGlobalSettings'
+function ConvertTo-DxMap([string]$Text) {
     $map = [ordered]@{}
-    foreach ($part in ([string]$raw -split ';')) {
+    foreach ($part in ($Text -split ';')) {
         $kv = $part.Split([char[]]@('='), 2)
         if ($kv.Count -eq 2 -and $kv[0].Trim()) { $map[$kv[0].Trim()] = $kv[1].Trim() }
     }
     return $map
 }
 
+function Join-DxMap($Map) {
+    if ($Map.Count -eq 0) { return '' }
+    return (@($Map.Keys | ForEach-Object { $_ + '=' + $Map[$_] }) -join ';') + ';'
+}
+
+function Get-DxSettings {
+    return (ConvertTo-DxMap ([string](Get-RegValue "$($script:U.Reg)\Software\Microsoft\DirectX\UserGpuPreferences" 'DirectXUserGlobalSettings')))
+}
+
 function Set-DxSetting([string]$Name, [string]$Value) {
     $map = Get-DxSettings
     $map[$Name] = $Value
-    $text = (@($map.Keys | ForEach-Object { $_ + '=' + $map[$_] }) -join ';') + ';'
+    $text = Join-DxMap $map
     # Set-Reg saves the exact old text (or that there was none), so Revert puts it back as it was
     Set-Reg "$($script:U.Reg)\Software\Microsoft\DirectX\UserGpuPreferences" 'DirectXUserGlobalSettings' $text 'String'
 }
@@ -1518,12 +1771,13 @@ function Invoke-Tweak($Tweak) {
     Save-Original "tweak|$($Tweak.Id)" ([pscustomobject]@{ Key = "tweak|$($Tweak.Id)"; Kind = 'tweak'; Name = $Tweak.Name })
     switch ($Tweak.Id) {
         'power' {
-            Save-Original 'power' ([pscustomobject]@{ Key = 'power'; Kind = 'power'; Guid = (Get-ActivePlan) })
+            Save-Special 'power'
             & powercfg.exe /setactive $script:HighPerf 2>$null | Out-Null
             if ((Get-ActivePlan) -ne $script:HighPerf) {
-                # High performance was removed from this PC: restore it from Windows' defaults
-                $g = [regex]::Match(((& powercfg.exe /duplicatescheme $script:HighPerf 2>$null) -join ' '), $script:GuidRx).Value
-                if ($g) { & powercfg.exe /setactive $g 2>$null | Out-Null }
+                # High performance is not on this PC: a copy made from Windows' defaults, always
+                # with the same id, so it can be removed again and there is never a second one
+                & powercfg.exe /duplicatescheme $script:HighPerf $script:OwnPlan 2>$null | Out-Null
+                & powercfg.exe /setactive $script:OwnPlan 2>$null | Out-Null
             }
         }
         'gamemode' {
@@ -1548,9 +1802,7 @@ function Invoke-Tweak($Tweak) {
             }
         }
         'telemetry' {
-            $s = Get-Service -Name DiagTrack
-            Save-Original 'svc|DiagTrack' ([pscustomobject]@{ Key = 'svc|DiagTrack'; Kind = 'svc'; Name = 'DiagTrack'
-                                                              StartType = [string]$s.StartType; Running = ([string]$s.Status -eq 'Running') })
+            Save-Special 'svc|DiagTrack'
             Stop-Service -Name DiagTrack -Force -ErrorAction SilentlyContinue
             Set-Service -Name DiagTrack -StartupType Disabled -ErrorAction Stop
         }
@@ -1566,45 +1818,119 @@ function Invoke-Tweak($Tweak) {
             Save-Original 'pagefile' ([pscustomobject]@{ Key = 'pagefile'; Kind = 'pagefile'; Auto = [bool]$cs.AutomaticManagedPagefile })
             Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = $true } -ErrorAction Stop
         }
+        default { $def = Get-TweakDef $Tweak.Id; if ($def) { Set-TweakData $def } }
     }
 }
 
-# Puts every saved original value back, then forgets the backup
-function Invoke-Revert {
-    Read-Backup
-    foreach ($e in @($script:Backup.Values)) {
-        try {
-            if ($e.Kind -eq 'reg') {
+# RigCare's own power plan goes again, once another one is in use
+function Remove-OwnPlan {
+    if ((Get-ActivePlan) -ne $script:OwnPlan) { & powercfg.exe /delete $script:OwnPlan 2>$null | Out-Null }
+}
+
+function Restore-Plan([string]$Guid) {
+    $list = (& powercfg.exe /list 2>$null) -join ' '
+    # Your old plan was removed since (its tool was uninstalled): Windows' own plan instead
+    if ($list -match $script:GuidRx -and $list -notlike "*$Guid*") {
+        if ($list -notlike "*$($script:Balanced)*") { return $true }
+        $Guid = $script:Balanced
+    }
+    & powercfg.exe /setactive $Guid 2>$null | Out-Null
+    if ((Get-ActivePlan) -ne $Guid) { return $false }
+    Remove-OwnPlan
+    return $true
+}
+
+# These two values hold several settings at once. Only RigCare's own part goes
+# back: what you changed in the others since then stays. Says if it did that.
+function Restore-SharedValue($e) {
+    $now = Get-RegValue $e.Path $e.Name
+    if ($null -eq $now) { return $false }
+    if ($e.Name -eq 'DirectXUserGlobalSettings') {
+        $k = 'SwapEffectUpgradeEnable'
+        $map = ConvertTo-DxMap ([string]$now)
+        $old = ConvertTo-DxMap $(if ($e.Existed) { [string]$e.Value } else { '' })
+        if ($old.Contains($k)) { $map[$k] = $old[$k] } elseif ($map.Contains($k)) { $map.Remove($k) }
+        $text = Join-DxMap $map
+        if ($map.Count -eq 0 -and -not $e.Existed) { Remove-Reg $e.Path $e.Name }
+        elseif ($text -eq (Join-DxMap $old)) { Write-Reg $e.Path $e.Name ([string]$e.Value) 'String' }
+        else { Write-Reg $e.Path $e.Name $text 'String' }
+        return $true
+    }
+    if ($e.Name -eq 'Flags' -and $e.Path -like '*\Control Panel\Accessibility\*') {
+        $n = 0; $o = 4
+        if (-not [int]::TryParse([string]$now, [ref]$n)) { return $false }
+        if ($e.Existed -and -not [int]::TryParse([string]$e.Value, [ref]$o)) { return $false }
+        $new = [string](($n -band (-bnot 4)) -bor ($o -band 4))
+        $std = @($script:AccessKeys | Where-Object { $e.Path.EndsWith('\' + $_[0]) } | ForEach-Object { $_[1] })[0]
+        if (-not $e.Existed -and $new -eq $std) { Remove-Reg $e.Path $e.Name } else { Write-Reg $e.Path $e.Name $new 'String' }
+        return $true
+    }
+    return $false
+}
+
+# Puts one saved value back. Says if it worked. Only values RigCare's own
+# tweaks can write are accepted (Test-KnownEntry).
+function Restore-Entry($e) {
+    if (-not (Test-KnownEntry $e)) { return $false }
+    try {
+        switch ([string]$e.Kind) {
+            'reg' {
+                if (Restore-SharedValue $e) { return $true }
                 if ($e.Existed) {
+                    # Already right: Windows guards a few values, and then even writing the same one fails
+                    $now = Get-RegValue $e.Path $e.Name
+                    if ($null -ne $now -and [string]$e.Type -in 'String', 'DWord' -and [string]$now -ceq [string]$e.Value) { return $true }
                     $v = $e.Value
                     if ($e.Type -eq 'Binary') { $v = [Convert]::FromBase64String([string]$v) }
                     elseif ($e.Type -eq 'MultiString') { $v = [string[]]@($v) }
-                    if (-not (Test-Path -LiteralPath $e.Path)) { [void](New-Item -Path $e.Path -Force) }
-                    [void](New-ItemProperty -LiteralPath $e.Path -Name $e.Name -Value $v -PropertyType $e.Type -Force)
-                } else {
-                    Remove-ItemProperty -LiteralPath $e.Path -Name $e.Name -ErrorAction SilentlyContinue
-                }
-            } elseif ($e.Kind -eq 'power' -and $e.Guid) {
-                & powercfg.exe /setactive $e.Guid 2>$null | Out-Null
-            } elseif ($e.Kind -eq 'svc') {
-                Set-Service -Name $e.Name -StartupType $e.StartType
-                if ($e.Running) { Start-Service -Name $e.Name -ErrorAction SilentlyContinue }
-            } elseif ($e.Kind -eq 'pagefile') {
-                $cs = Get-CimInstance Win32_ComputerSystem
-                Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = [bool]$e.Auto }
+                    Write-Reg $e.Path $e.Name $v ([string]$e.Type)
+                } else { Remove-Reg $e.Path $e.Name }
             }
-        } catch {}
+            'power' { if ($e.Guid) { return (Restore-Plan ([string]$e.Guid)) } }
+            'svc' {
+                Set-Service -Name $e.Name -StartupType $e.StartType -ErrorAction Stop
+                if ($e.Running) { Start-Service -Name $e.Name -ErrorAction SilentlyContinue }
+            }
+            'pagefile' {
+                $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop
+                Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = [bool]$e.Auto } -ErrorAction Stop
+            }
+            'hiber' { return (Restore-Hibernation $e) }
+            'domode' { Set-DODownloadMode -DownloadMode ([string]$e.Mode) -ErrorAction Stop; return ([string](Get-DODownloadMode) -eq [string]$e.Mode) }
+        }
+        return $true
+    } catch { return $false }
+}
+
+# Puts every saved value back. A value that could not be put back stays in the
+# backup, so it can be tried again later. Returns how many are left.
+function Invoke-Revert {
+    Read-Backup
+    if ($script:BackupDamaged) { throw 'the file with the saved old settings is damaged, so nothing was put back. It is kept in the folder with RigCare''s saved data' }
+    foreach ($e in @($script:Backup.Values)) {
+        if ($e.Kind -eq 'tweak') { continue }
+        if (Restore-Entry $e) { $script:Backup.Remove([string]$e.Key) }
+    }
+    # A tweak whose values are all back is not "changed by RigCare" any more, also when another one is left
+    foreach ($e in @($script:Backup.Values | Where-Object { $_.Kind -eq 'tweak' })) {
+        if (-not (Test-TweakSaved ([string]$e.Key).Substring(6))) { $script:Backup.Remove([string]$e.Key) }
     }
     Update-MouseNow
-    try { Remove-Item -LiteralPath (Get-BackupFile) -Force -ErrorAction Stop } catch {}
-    $script:Backup = @{}
+    $left = @($script:Backup.Values | Where-Object { $_.Kind -ne 'tweak' }).Count
+    if ($left -eq 0) {
+        $script:Backup = @{}
+        # Empty first: if it cannot be deleted, it does not offer the old values a second time
+        [void](Write-Backup)
+        try { Remove-Item -LiteralPath (Get-BackupFile) -Force -ErrorAction Stop } catch {}
+    } else { [void](Write-Backup) }
+    return $left
 }
 
 function Get-AppliedNames {
     $names = @($script:Backup.Values | Where-Object { $_.Kind -eq 'tweak' } | ForEach-Object { $_.Name })
     # Values saved by a tweak that did not fully apply have no name: still say they are there
     if ($names.Count -eq 0 -and $script:Backup.Count -gt 0) {
-        $names = @('{0} saved setting(s) from tweaks that did not fully apply' -f $script:Backup.Count)
+        $names = @('{0} setting(s) that were changed back to the Windows default' -f $script:Backup.Count)
     }
     return $names
 }
@@ -1661,6 +1987,8 @@ function Invoke-SpeedTweaks {
     $keys = Get-ItemKeys @('a', 'd', 'g', 'n', 'r')
     Read-Backup
     $msg = ''
+    $lost = Get-DamagedBackup
+    if ($lost) { $msg = "The saved old settings were damaged (a power cut can do that).`n   Revert cannot put back what was changed before that. The file is kept as`n   " + $lost }
     while ($true) {
         Show-TweakList $pc $checks $tweaks $keys $msg
         $msg = ''
@@ -1690,9 +2018,10 @@ function Invoke-SpeedTweaks {
             Say ''
             Say ('   This puts back: ' + ($names -join ', ')) White
             if (Ask-YesNo 'Revert all tweaks to how they were before?') {
-                Invoke-Revert
+                $left = Invoke-Revert
                 $s = Get-State; $s.LastTweaks = ''; Save-State $s
-                Show-Box 'REVERTED' 'Everything is back to how it was.' Cyan
+                if ($left -gt 0) { Show-Box 'ALMOST DONE' ('{0} setting(s) could not be put back: try again.' -f $left) Yellow }
+                else { Show-Box 'REVERTED' 'Everything is back to how it was.' Cyan }
                 Say ''
                 Say '   Restart your PC to finish.' Yellow
                 Wait-Back
@@ -1720,8 +2049,9 @@ function Confirm-Tweaks($Todo) {
     }
     if (@($Todo | Where-Object { $_.Id -eq 'telemetry' }).Count -gt 0) {
         Say ''
-        Say '   Telemetry off means less background activity, not more FPS. Feedback Hub' DarkGray
-        Say '   and Windows Insider builds may not work until you Revert it.' DarkGray
+        Say '   Telemetry off means less background activity, not more FPS. Xbox' DarkGray
+        Say '   achievements in PC games may stop unlocking, and Feedback Hub and Windows' DarkGray
+        Say '   Insider builds may not work until you Revert it.' DarkGray
     }
     Say ''
     Say '   The old settings are saved first. If you do not notice a difference,' DarkGray
@@ -1774,7 +2104,7 @@ function Invoke-TweakList($Todo) {
             $script:Backup.Remove("tweak|$($t.Id)")
             Say-Parts '   !!  ' Red $t.Name White '   could not be changed on this PC' DarkGray
         }
-        Write-Backup
+        [void](Write-Backup)
     }
     if ($res.Good -gt 0) {
         $s = Get-State
@@ -1910,7 +2240,7 @@ function Write-GpuTier([string]$Tier, [bool]$Mine) {
             Say '   driver 610.47 (May 2026): its settings are in the NVIDIA App now.'
             Say ''
             Show-Set 'HAGS (GPU scheduling)' 'On'
-            Say-Note 'DLSS Frame Generation needs it (the HAGS tweak in Speed Tweaks).'
+            Say-Note 'DLSS Frame Generation needs it (the HAGS tweak).'
             Show-Set 'Low Latency Mode' 'On'
             Say-Note 'In games with NVIDIA Reflex, turn Reflex on: it takes over from this.'
             Show-Set 'DLSS Super Resolution' 'Recommended'
@@ -1972,8 +2302,8 @@ function Write-GpuTier([string]$Tier, [bool]$Mine) {
             Say '   Keep the driver up to date with the Intel Driver & Support Assistant'
             Say '   app. Use XeSS or FSR in the games that have them.'
             Say '   Built-in graphics: two RAM sticks (dual channel) make a big difference.'
-            Say '   Laptops with two GPUs: Windows graphics settings (W) can set a game to'
-            Say '   "High performance" so it runs on the stronger GPU.'
+            Say '   Laptops with two GPUs: in the Windows graphics settings you can set a'
+            Say '   game to "High performance", so it runs on the stronger GPU.'
         }
     }
     Say ''
@@ -2275,18 +2605,20 @@ function Show-StartupApps {
 # Package name, the name people know it by, ticked by default (1) or your call (0).
 # Never listed: Store, Xbox apps (games need them), Photos, Paint, Notepad,
 # Calculator, Media Player, Snipping Tool, Terminal, codecs, Windows Security.
+# Not ticked by default: apps some people use, and four Microsoft took out of its Store
+# (Paint 3D, 3D Viewer, 3D Builder, Maps), because those may not come back.
 $script:BloatList = @(
     @('Microsoft.BingNews', 'Microsoft News', 1), @('Microsoft.BingWeather', 'Weather', 1),
     @('Microsoft.Getstarted', 'Tips', 1), @('Microsoft.MicrosoftSolitaireCollection', 'Solitaire Collection', 1),
     @('Microsoft.People', 'People', 1), @('Microsoft.WindowsFeedbackHub', 'Feedback Hub', 1),
-    @('Microsoft.WindowsMaps', 'Maps', 1), @('Microsoft.ZuneVideo', 'Movies & TV', 1),
+    @('Microsoft.WindowsMaps', 'Maps', 0), @('Microsoft.ZuneVideo', 'Movies & TV', 1),
     @('Microsoft.MicrosoftOfficeHub', 'Microsoft 365 (Office) hub', 1), @('Microsoft.PowerAutomateDesktop', 'Power Automate', 1),
     @('Microsoft.549981C3F5F10', 'Cortana', 1), @('Clipchamp.Clipchamp', 'Clipchamp', 1),
     @('Microsoft.Windows.DevHome', 'Dev Home', 1), @('microsoft.windowscommunicationsapps', 'Mail and Calendar (old)', 1),
     @('Microsoft.SkypeApp', 'Skype', 1), @('MicrosoftTeams', 'Teams (personal)', 1),
-    @('Microsoft.MixedReality.Portal', 'Mixed Reality Portal', 1), @('Microsoft.3DBuilder', '3D Builder', 1),
-    @('Microsoft.Microsoft3DViewer', '3D Viewer', 1), @('Microsoft.Print3D', 'Print 3D', 1),
-    @('Microsoft.MSPaint', 'Paint 3D', 1), @('Microsoft.OneConnect', 'Mobile Plans', 1),
+    @('Microsoft.MixedReality.Portal', 'Mixed Reality Portal', 1), @('Microsoft.3DBuilder', '3D Builder', 0),
+    @('Microsoft.Microsoft3DViewer', '3D Viewer', 0), @('Microsoft.Print3D', 'Print 3D', 1),
+    @('Microsoft.MSPaint', 'Paint 3D', 0), @('Microsoft.OneConnect', 'Mobile Plans', 1),
     @('Microsoft.Wallet', 'Microsoft Pay', 1), @('Microsoft.Messaging', 'Messaging', 1),
     @('MicrosoftCorporationII.MicrosoftFamily', 'Microsoft Family', 1),
     # Store apps are named Publisher.AppName: these match the app name right after
@@ -2323,20 +2655,20 @@ function Get-BloatApps($Installed) {
 # ---- the list of removed apps, so they can be put back
 function Get-RemovedFile { Join-Path (Split-Path -Parent $script:StateFile) 'removed-apps.json' }
 
+# An error when it is there but cannot be read: an empty list would lose the others
 function Read-Removed {
+    $f = Get-RemovedFile
+    if (-not (Test-SmallFile $f)) { return @() }
+    try { $text = Read-SmallFile $f } catch { throw 'the list of removed apps could not be read. Try again in a moment' }
     $list = @()
-    try { $list = @([IO.File]::ReadAllText((Get-RemovedFile)) | ConvertFrom-Json | ForEach-Object { $_ }) } catch {}
+    try { $list = @($text | ConvertFrom-Json | ForEach-Object { $_ }) } catch {}
     return @($list | Where-Object { $_.Pkg })
 }
 
 function Write-Removed($List) {
-    try {
-        $f = Get-RemovedFile
-        if (@($List).Count -eq 0) { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue; return }
-        $dir = Split-Path -Parent $f
-        if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
-        [IO.File]::WriteAllText($f, (ConvertTo-Json -InputObject @($List)))
-    } catch {}
+    $f = Get-RemovedFile
+    if (@($List).Count -eq 0) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force -ErrorAction Stop }; return }
+    Write-SmallFile $f (ConvertTo-Json -InputObject @($List | Select-Object Name, Pkg, Family))
 }
 
 function Show-BloatHelp {
@@ -2348,8 +2680,9 @@ function Show-BloatHelp {
           'or Teams for work or school. Tick one only if you never open it.'),
         @('What you notice', 'A cleaner Start menu and fewer apps updating in the background. It frees',
           'a little space. It does not raise FPS.'),
-        @('Undo', 'Remove Bloatware > R puts them back. If Windows no longer has a copy, get',
-          'the app again for free from the Microsoft Store.'))
+        @('Undo', 'Remove Bloatware > R puts them back while Windows still has a copy. If it',
+          'does not, get the app from the Microsoft Store. A few old ones are no',
+          'longer there: Paint 3D, 3D Viewer, 3D Builder and Maps.'))
 }
 
 function Show-Bloatware {
@@ -2429,23 +2762,7 @@ function Show-Bloatware {
 
 function Remove-BloatApps($Sel) {
     Show-Screen 'REMOVE BLOATWARE' $true
-    $removed = @(Read-Removed)
-    $done = 0; $i = 0
-    foreach ($a in $Sel) {
-        $i++
-        Show-Progress $i $Sel.Count ('Removing: ' + $a.Name)
-        $ok = $true
-        foreach ($p in $a.Packages) {
-            try {
-                if ($script:U.Other) { Remove-AppxPackage -Package $p.PackageFullName -User $script:U.Sid -ErrorAction Stop }
-                else { Remove-AppxPackage -Package $p.PackageFullName -ErrorAction Stop }
-                $removed += [pscustomobject]@{ Name = $a.Name; Pkg = $p.Name; Family = $p.PackageFamilyName }
-            } catch { $ok = $false }
-        }
-        if ($ok) { $done++ }
-        $a | Add-Member -NotePropertyName Ok -NotePropertyValue $ok -Force
-    }
-    Write-Removed $removed
+    $done = Invoke-BloatRemove $Sel
     Clear-ProgressLine
     foreach ($a in $Sel) {
         if ($a.Ok) { Say-Parts '   OK  ' Green $a.Name White }
@@ -2457,6 +2774,35 @@ function Remove-BloatApps($Sel) {
                        'It frees a little space. It does not raise FPS.')
     }
     Wait-Back
+}
+
+# Removes the picked apps for this account and notes each one, so it can be put
+# back. Each app gets .Ok; returns how many are gone.
+function Invoke-BloatRemove($Sel) {
+    # What came back since (from the Store, or with a Windows update) goes off the list
+    $have = @(Get-UserApps | ForEach-Object { $_.Name })
+    $removed = @(Read-Removed | Where-Object { $have -notcontains $_.Pkg })
+    $done = 0; $i = 0
+    foreach ($a in @($Sel)) {
+        if (Test-JobStop) { break }
+        $i++
+        Show-Progress $i @($Sel).Count ('Removing: ' + $a.Name)
+        $ok = $true
+        foreach ($p in $a.Packages) {
+            # On the list first, so it can always be put back. Not on the list: not removed.
+            $new = [pscustomobject]@{ Name = $a.Name; Pkg = $p.Name; Family = $p.PackageFamilyName }
+            $was = @($removed | Where-Object { $_.Pkg -ne $new.Pkg })
+            Write-Removed (@($was) + @($new))
+            try {
+                if ($script:U.Other) { Remove-AppxPackage -Package $p.PackageFullName -User $script:U.Sid -ErrorAction Stop }
+                else { Remove-AppxPackage -Package $p.PackageFullName -ErrorAction Stop }
+                $removed = @($was) + @($new)
+            } catch { $ok = $false; Write-Removed $removed }
+        }
+        if ($ok) { $done++ }
+        $a | Add-Member -NotePropertyName Ok -NotePropertyValue $ok -Force
+    }
+    return $done
 }
 
 # A bundle (several packages in one) lists its app package for each kind of
@@ -2504,6 +2850,35 @@ function Resolve-Manifest([string]$Location) {
 # Puts removed apps back from the copy Windows keeps, or sends you to the Store
 function Restore-BloatApps($Removed) {
     Show-Screen 'REMOVE BLOATWARE' $true
+    $left = @(Invoke-BloatRestore $Removed)
+    Clear-ProgressLine
+    $back = @($Removed | Where-Object { $_.Ok } | ForEach-Object { $_.Name } | Select-Object -Unique)
+    $store = @($left | ForEach-Object { $_.Name } | Select-Object -Unique)
+    foreach ($n in $back) { Say-Parts '   OK  ' Green $n White }
+    foreach ($n in $store) { Say-Parts '   >>  ' Yellow $n White '   get it from the Microsoft Store' DarkGray }
+    $sub = if ($back.Count -gt 0) { 'They are back in the Start menu.' } else { 'See below for the others.' }
+    Show-Box ('{0} APPS RESTORED' -f $back.Count) $sub Cyan
+    if ($store.Count -gt 0) {
+        Say ''
+        if ($script:U.Other) {
+            Say '   This window runs as the admin account, and Windows only puts an app back' DarkGray
+            Say '   for the account that asks. Sign in to this PC as the person who uses it,' DarkGray
+            Say '   open the Microsoft Store, search for the ones marked >> and click Get.' DarkGray
+        } else {
+            Say '   Windows no longer had a copy of the ones marked >>. Search for them in' DarkGray
+            Say '   the Microsoft Store app and click Get. If one is not there, Microsoft' DarkGray
+            Say '   does not offer it any more.' DarkGray
+        }
+        Say '   Once installed from the Store, they leave this list by themselves.' DarkGray
+        if (Ask-YesNo 'Forget them here instead (the list of removed apps is cleared)?') { Write-Removed @() }
+    }
+    Wait-Back
+}
+
+# Puts removed apps back from the copy Windows keeps. Each app gets .Ok;
+# returns the ones Windows has no copy of any more.
+# $Keep: the others on the list, which stay on it.
+function Invoke-BloatRestore($Removed, $Keep = @()) {
     $installed = @(Get-UserApps | ForEach-Object { $_.Name })
     $left = @(); $i = 0
     if (-not $script:U.Other) {
@@ -2527,29 +2902,9 @@ function Restore-BloatApps($Removed) {
         $r | Add-Member -NotePropertyName Ok -NotePropertyValue $ok -Force
         if (-not $ok) { $left += $r }
     }
-    Clear-ProgressLine
-    $back = @($Removed | Where-Object { $_.Ok } | ForEach-Object { $_.Name } | Select-Object -Unique)
-    $store = @($left | ForEach-Object { $_.Name } | Select-Object -Unique)
-    foreach ($n in $back) { Say-Parts '   OK  ' Green $n White }
-    foreach ($n in $store) { Say-Parts '   >>  ' Yellow $n White '   get it from the Microsoft Store' DarkGray }
     # Only the apps that are back come off the list: the rest can still be restored later
-    Write-Removed $left
-    $sub = if ($back.Count -gt 0) { 'They are back in the Start menu.' } else { 'See below for the others.' }
-    Show-Box ('{0} APPS RESTORED' -f $back.Count) $sub Cyan
-    if ($store.Count -gt 0) {
-        Say ''
-        if ($script:U.Other) {
-            Say '   This window runs as the admin account, and Windows only puts an app back' DarkGray
-            Say '   for the account that asks. Sign in to this PC as the person who uses it,' DarkGray
-            Say '   open the Microsoft Store, search for the ones marked >> and click Get.' DarkGray
-        } else {
-            Say '   Windows no longer had a copy of the ones marked >>. Search for them in' DarkGray
-            Say '   the Microsoft Store app and click Get: they install for free.' DarkGray
-        }
-        Say '   Once installed from the Store, they leave this list by themselves.' DarkGray
-        if (Ask-YesNo 'Forget them here instead (the list of removed apps is cleared)?') { Write-Removed @() }
-    }
-    Wait-Back
+    Write-Removed (@($Keep) + @($left))
+    return $left
 }
 
 # ------------------------------------------------------------- [Q] quick boost --
@@ -3150,14 +3505,22 @@ $script:DxFiles = @((24..43 | ForEach-Object { "d3dx9_$_.dll" }) + @('d3dx10.dll
 # Older Visual C++ versions some games still need, and a file that shows each is there
 $script:OldVc = @(@('2013', 'msvcr120.dll', 'msvcp120.dll'), @('2012', 'msvcr110.dll', 'msvcp110.dll'), @('2010', 'msvcr100.dll', 'msvcp100.dll'))
 
-# Visual C++ 2008 lives in WinSxS, not in System32: look there, then in the list of installed programs
-function Test-Vc2008([string]$Arch) {
-    $pre = if ($Arch -eq 'x64') { 'amd64_' } else { 'x86_' }
-    foreach ($d in @(Get-ChildItem -LiteralPath "$env:SystemRoot\WinSxS" -Directory -Filter ($pre + 'microsoft.vc90.crt_*') -ErrorAction SilentlyContinue)) {
-        if (Test-Path -LiteralPath (Join-Path $d.FullName 'msvcr90.dll')) { return $true }
-    }
+# Visual C++ 2005 and 2008 live in WinSxS, not in System32. Windows 11 brings a part of them
+# itself (msvcr80.dll, msvcr90.dll), so that part proves nothing: look for the package in the
+# list of installed programs, then for a file only the package brings
+function Test-VcSxs([string]$Year, [string]$Arch) {
     $keys = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
-    return @(Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue | Where-Object { [string]$_.DisplayName -match ('Visual C\+\+ 2008 .*' + $Arch) }).Count -gt 0
+    if (@(Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue | Where-Object { $d = [string]$_.DisplayName
+           # The 32-bit one of 2005 has no "x86" in its name
+           $d -match ('Visual C\+\+ ' + $Year + ' ') -and $d -notmatch 'Express|Edition|Studio' -and $(if ($Arch -eq 'x64') { $d -match 'x64' } else { $d -notmatch 'x64|ia64' }) }).Count -gt 0) { return $true }
+    $n = if ($Year -eq '2005') { '80' } else { '90' }
+    $pre = if ($Arch -eq 'x64') { 'amd64_' } else { 'x86_' }
+    foreach ($top in "$env:SystemRoot\WinSxS", "$env:SystemRoot\WinSxS\Fusion") {
+        foreach ($d in @(Get-ChildItem -LiteralPath $top -Directory -Filter ($pre + ('microsoft.vc{0}.mfc_*' -f $n)) -ErrorAction SilentlyContinue)) {
+            if (@(Get-ChildItem -LiteralPath $d.FullName -Recurse -File -Filter ('mfc{0}.dll' -f $n) -ErrorAction SilentlyContinue).Count -gt 0) { return $true }
+        }
+    }
+    return $false
 }
 
 # One older Visual C++ version: which kinds (64-bit, 32-bit) are missing
@@ -3166,7 +3529,7 @@ function Get-OldVcMissing($Dirs, [string]$Year, [string[]]$Files) {
     foreach ($k in @(@('64-bit', $Dirs.X64, 'x64'), @('32-bit', $Dirs.X86, 'x86'))) {
         if (-not $k[1]) { continue }
         $ok = $true
-        if ($Year -eq '2008') { $ok = Test-Vc2008 $k[2] }
+        if ($Year -in '2008', '2005') { $ok = Test-VcSxs $Year $k[2] }
         else { foreach ($f in $Files) { if (-not (Test-Path -LiteralPath (Join-Path $k[1] $f))) { $ok = $false } } }
         if (-not $ok) { $miss += $k[0] }
     }
@@ -3207,7 +3570,7 @@ function Get-VcFixList($Dirs) {
             $l += [pscustomobject]@{ Id = ('Microsoft.VCRedist.2015+.' + $k[0]); Name = ('Visual C++ 2015-2026 ' + $k[1]) }
         }
     }
-    foreach ($v in @(@($script:OldVc) + , @('2008'))) {
+    foreach ($v in @(@($script:OldVc) + , @('2008') + , @('2005'))) {
         foreach ($m in (Get-OldVcMissing $Dirs $v[0] @($v | Select-Object -Skip 1))) {
             $arch = if ($m -eq '64-bit') { 'x64' } else { 'x86' }
             $l += [pscustomobject]@{ Id = ('Microsoft.VCRedist.{0}.{1}' -f $v[0], $arch); Name = ('Visual C++ {0} {1}' -f $v[0], $m) }
@@ -3290,7 +3653,7 @@ function Show-GameFiles {
         Say ''
         Say '   Older Visual C++ (only some older games need these)' White
         $oldBad = $false
-        foreach ($v in @(@($script:OldVc) + , @('2008'))) {
+        foreach ($v in @(@($script:OldVc) + , @('2008') + , @('2005'))) {
             $miss = Get-OldVcMissing $dirs $v[0] @($v | Select-Object -Skip 1)
             if ($miss.Count -eq 0) { Show-Row ('   ' + $v[0]) 'OK' Green 'Gray' 32 }
             else { $oldBad = $true; Show-Row ('   ' + $v[0]) ('missing: ' + ($miss -join ' and ')) DarkYellow 'Gray' 32 }
@@ -3396,7 +3759,7 @@ function Split-Servers([string]$Text) { return , @(($Text -split '[ ,;]+') | Whe
 # it was set by hand or comes automatically from the router
 function Get-DnsInfo($Link) {
     $r = [pscustomobject]@{ IfIndex = $Link.IfIndex; Alias = $Link.Adapter; V4 = @(); V6 = @(); Hand4 = @(); Hand6 = @()
-                            Dhcp4 = @(); Id = 'auto'; Label = '' }
+                            Dhcp4 = @(); Id = 'auto'; Label = ''; OneNet = $false }
     if (-not $Link.IfIndex) { return $r }
     try { $r.V4 = @((Get-DnsClientServerAddress -InterfaceIndex $Link.IfIndex -AddressFamily IPv4 -ErrorAction Stop).ServerAddresses) } catch {}
     try { $r.V6 = @((Get-DnsClientServerAddress -InterfaceIndex $Link.IfIndex -AddressFamily IPv6 -ErrorAction Stop).ServerAddresses) } catch {}
@@ -3405,6 +3768,8 @@ function Get-DnsInfo($Link) {
         $k6 = Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\' + $Link.Guid) -ErrorAction SilentlyContinue
         if ($k4) { $r.Hand4 = Split-Servers ([string]$k4.NameServer); $r.Dhcp4 = Split-Servers ([string]$k4.DhcpNameServer) }
         if ($k6) { $r.Hand6 = Split-Servers ([string]$k6.NameServer) }
+        # Set in Windows Settings for one Wi-Fi network only: in use, but not from the router and not in the place above
+        if ($k4 -and @($r.Hand4).Count -eq 0 -and @($r.V4).Count -gt 0 -and @($r.Dhcp4).Count -gt 0 -and (@($r.V4 | Sort-Object) -join ',') -ne (@($r.Dhcp4 | Sort-Object) -join ',')) { $r.Hand4 = @($r.V4); $r.OneNet = $true }
     }
     $hand = @($r.Hand4 + $r.Hand6)
     if ($hand.Count -eq 0) {
@@ -3506,18 +3871,21 @@ function Test-DnsSet([int]$IfIndex, [string[]]$V4) {
 }
 
 function Switch-Dns($Info, [string[]]$V4, [string[]]$V6, [bool]$V6Only = $false) {
+    # The DNS of one Wi-Fi network is not the DNS of the adapter: Windows uses it again by itself
+    # when the adapter has none. Written to the adapter it would also count in every other network.
+    [string[]]$back = @(); if (-not $Info.OneNet) { $back = @($Info.Hand4) }
     try {
         Set-DnsServers $Info.IfIndex $V4 $V6
         if (-not (Test-DnsSet $Info.IfIndex $V4)) { Set-DnsServers $Info.IfIndex $V4 @() }
         if (-not (Test-DnsSet $Info.IfIndex $V4)) { throw 'the new DNS did not stick' }
     }
     catch {
-        try { Set-DnsServers $Info.IfIndex $Info.Hand4 $Info.Hand6 } catch {}
+        try { Set-DnsServers $Info.IfIndex $back $Info.Hand6 } catch {}
         return ('error: ' + $_.Exception.Message)
     }
     [void](Clear-DnsCache)
     if (Test-DnsWorks $V6Only) { return 'ok' }
-    try { Set-DnsServers $Info.IfIndex $Info.Hand4 $Info.Hand6 } catch {}
+    try { Set-DnsServers $Info.IfIndex $back $Info.Hand6 } catch {}
     [void](Clear-DnsCache)
     return 'reverted'
 }
@@ -3635,7 +4003,7 @@ function Show-Dns {
         if ($k -eq 'n' -or $k -eq 'esc') { return }
 
         # Change the DNS
-        if ($k -eq 'o') { $name = 'your old DNS'; $v4 = @($old.V4); $v6 = @($old.V6) }
+        if ($k -eq 'o') { $name = 'your old DNS'; $v4 = @(if (-not $old.OneNet) { $old.V4 }); $v6 = @($old.V6) }
         else {
             $p = $script:DnsList[[int]$k - 1]
             $name = $p.Name; $v4 = @($p.V4); $v6 = @($p.V6)
@@ -3643,14 +4011,31 @@ function Show-Dns {
         }
         if (-not (Ask-YesNo ('Switch the DNS of {0} to {1}?' -f $info.Alias, $name))) { continue }
         # A DNS you set by hand yourself (not one of these) is kept, so O can put it back
-        if ($info.Id -eq 'hand' -and $k -ne 'o') {
+        # (Automatic leaves the DNS of one Wi-Fi network as it is: nothing to save then)
+        if ($info.Id -eq 'hand' -and $k -ne 'o' -and -not ($k -eq '1' -and $info.OneNet -and @($info.Hand6).Count -eq 0)) {
             $s = Get-State
-            $s.DnsBackup = ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ Alias = $info.Alias; V4 = @($info.Hand4); V6 = @($info.Hand6) })
+            $s.DnsBackup = ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ Alias = $info.Alias; V4 = @($info.Hand4); V6 = @($info.Hand6); OneNet = [bool]$info.OneNet })
+            $mine = [string]$s.DnsBackup
             Save-State $s
+            if ([string](Get-State).DnsBackup -cne $mine) { $msg += , @('Yellow', 'Your old DNS could not be saved, so nothing was changed.'); continue }
         }
         $res = Switch-Dns $info $v4 $v6 ([bool]$link.V6)
+        if ($res -eq 'ok' -and $k -eq '1' -and $old -and $old.OneNet -and @($old.V6).Count -eq 0) { $s = Get-State; $s.DnsBackup = ''; Save-State $s }
+        if ($res -eq 'ok' -and $k -eq '1' -and (Get-DnsInfo $link).OneNet) {
+            $msg += , @('Yellow', 'This network has its own DNS, set in Windows Settings, and that one is in use now.')
+            $msg += , @('DarkGray', 'Change it in Settings > Network & internet > Wi-Fi > your network.')
+            continue
+        }
         if ($res -eq 'ok') {
-            if ($k -eq 'o') { $s = Get-State; $s.DnsBackup = ''; Save-State $s }
+            if ($k -eq 'o') {
+                $s = Get-State; $s.DnsBackup = ''; Save-State $s
+                if ($old.OneNet) { Start-Sleep -Milliseconds 800 }
+                if ($old.OneNet -and -not (Get-DnsInfo $link).OneNet) {
+                    $msg += , @('Yellow', 'Your old DNS was set for one Wi-Fi network only, and not for this one.')
+                    $msg += , @('DarkGray', 'Here it is Automatic now. In that network, Windows uses your old DNS again by itself.')
+                    continue
+                }
+            }
             $msg += , @('Green', ('Done: {0} now uses {1}. Names work, checked just now.' -f $info.Alias, $name))
             $msg += , @('DarkGray', 'Already open apps and games pick it up when they connect again.')
         } elseif ($res -eq 'reverted') {
@@ -3671,9 +4056,8 @@ function Test-RepairPending {
 # What a tool printed: SFC writes UTF-16, DISM the console code page
 function ConvertFrom-ToolBytes([byte[]]$Bytes) {
     if (-not $Bytes -or $Bytes.Length -eq 0) { return '' }
-    $look = [math]::Min($Bytes.Length, 400); $zero = 0
-    for ($i = 1; $i -lt $look; $i += 2) { if ($Bytes[$i] -eq 0) { $zero++ } }
-    if ($zero -gt $look / 4) { return [Text.Encoding]::Unicode.GetString($Bytes).Replace([string][char]0, '') }
+    # Console text never holds a zero byte; UTF-16 always does (spaces, digits, line ends), in every language
+    if ([Array]::IndexOf($Bytes, [byte]0) -ge 0) { return [Text.Encoding]::Unicode.GetString($Bytes).Replace([string][char]0, '') }
     $enc = [Text.Encoding]::Default
     try { $enc = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage) } catch {}
     return $enc.GetString($Bytes)
@@ -3716,6 +4100,8 @@ function Invoke-ToolRun([string]$Exe, [string]$ArgLine, [string]$Label) {
             $task = $stream.ReadAsync($buf, 0, $buf.Length)
         }
         Show-Progress ([int]($pct * 10)) 1000 ('{0}, {1} min' -f $Label, [int]((Get-Date) - $t0).TotalMinutes)
+        # Stopping DISM or SFC is safe: Windows keeps the files it had
+        if (Test-JobStop) { try { $p.Kill() } catch {}; break }
     }
     $p.WaitForExit()
     if ($errTask) { try { [void]$errTask.Wait(5000) } catch {} }
@@ -3749,8 +4135,8 @@ function Get-DismVerdict($Run) {
     $c = [int]$Run.Code
     if ($c -eq 0 -or $c -eq 3010) { return 'ok' }
     if ($c -eq 740) { return 'admin' }
-    # 0x800F081F, 0x800F0906, 0x800F0907, 0x800F0950: no repair files (internet, or a policy)
-    if (@(-2146498529, -2146498298, -2146498297, -2146498224) -contains $c) { return 'source' }
+    # 0x800F081F, 0x800F0906, 0x800F0907, 0x800F0915, 0x800F0950: no repair files (internet, or a policy)
+    if (@(-2146498529, -2146498298, -2146498297, -2146498283, -2146498224) -contains $c) { return 'source' }
     return 'fail'
 }
 
@@ -3896,22 +4282,9 @@ function Invoke-HealthScan {
         Say '   Windows says:' DarkGray
         foreach ($w in $words) { foreach ($l in (Format-Wrap $w 72)) { Say ('      ' + $l) DarkGray } }
     }
-    $big = switch ($sv) { 'clean' { if ($dv -eq 'ok') { 'HEALTHY' } else { 'MOSTLY OK' } } 'repaired' { 'REPAIRED' } 'unknown' { 'SCAN DONE' } default { 'NEEDS A LOOK' } }
-    $small = switch ($sv) { 'clean' { 'Windows files are fine' } 'repaired' { 'restart to finish the repair' } 'unknown' { 'read Windows'' message above' } default { 'see the steps below' } }
-    $col = switch ($sv) { 'clean' { if ($dv -eq 'ok') { 'Green' } else { 'Yellow' } } 'repaired' { 'Cyan' } 'unknown' { 'Cyan' } default { 'Yellow' } }
-    Show-Box $big $small $col
-
-    $tips = @()
-    if ($dv -eq 'source') { $tips += 'DISM needs the internet to get repair files. Check the connection and run the scan again.' }
-    elseif ($dv -ne 'ok') { $code = if ($null -ne $dism.Code) { '0x{0:X8}' -f [int]$dism.Code } else { 'none' }; $tips += ('DISM stopped (code {0}). Restart the PC and run the scan again.' -f $code) }
-    switch ($sv) {
-        'clean'    { $tips += 'No repair was needed. If Windows still has problems, they come from a driver or an app, not from damaged Windows files.' }
-        'repaired' { $tips += 'Windows replaced the damaged files with good copies. Restart to finish, then run the scan once more to confirm.' }
-        'notfixed' { $tips += 'Restart, then run the scan again: the second run often repairs the rest. If it still cannot, Settings > System > Recovery > "Fix problems using Windows Update" reinstalls Windows and keeps your files and apps.' }
-        'pending'  { $tips += 'Restart the PC, then run the scan again.' }
-        'unknown'  { $tips += 'Windows is not in English here, so read its message above.' }
-        default    { $tips += 'Restart the PC and run the scan again.' }
-    }
+    $sum = Get-HealthSummary $dv $sv $dism
+    Show-Box $sum.Big $sum.Small $sum.Color
+    $tips = $sum.Tips
     Say ''
     Say '   WHAT THIS MEANS FOR YOU' Cyan
     foreach ($t in $tips) { foreach ($l in (Format-Wrap $t 76)) { Say ('   ' + $l) } }
@@ -3922,10 +4295,29 @@ function Invoke-HealthScan {
     Wait-Back
 }
 
+# What the results of DISM ($dv) and SFC ($sv) mean, in plain words
+function Get-HealthSummary([string]$dv, [string]$sv, $dism) {
+    $big = switch ($sv) { 'clean' { if ($dv -eq 'ok') { 'HEALTHY' } else { 'MOSTLY OK' } } 'repaired' { 'REPAIRED' } 'unknown' { 'SCAN DONE' } default { 'NEEDS A LOOK' } }
+    $small = switch ($sv) { 'clean' { 'Windows files are fine' } 'repaired' { 'restart to finish the repair' } 'unknown' { 'see what Windows itself says' } default { 'see the steps below' } }
+    $col = switch ($sv) { 'clean' { if ($dv -eq 'ok') { 'Green' } else { 'Yellow' } } 'repaired' { 'Cyan' } 'unknown' { 'Cyan' } default { 'Yellow' } }
+    $tips = @()
+    if ($dv -eq 'source') { $tips += 'DISM could not get the repair files. Check the internet, install all Windows updates, restart, and run the scan again.' }
+    elseif ($dv -ne 'ok') { $code = if ($null -ne $dism.Code) { '0x{0:X8}' -f [int]$dism.Code } else { 'none' }; $tips += ('DISM stopped (code {0}). Restart the PC and run the scan again.' -f $code) }
+    switch ($sv) {
+        'clean'    { $tips += 'No repair was needed. If Windows still has problems, they come from a driver or an app, not from damaged Windows files.' }
+        'repaired' { $tips += 'Windows replaced the damaged files with good copies. Restart to finish, then run the scan once more to confirm.' }
+        'notfixed' { $tips += 'Restart, then run the scan again: the second run often repairs the rest. If it still cannot, Settings > System > Recovery > "Fix problems using Windows Update" reinstalls Windows and keeps your files and apps.' }
+        'pending'  { $tips += 'Restart the PC, then run the scan again.' }
+        'unknown'  { $tips += 'Windows is not in English here, so RigCare cannot read the result. Windows'' own message says if files were damaged and repaired.' }
+        default    { $tips += 'Restart the PC and run the scan again.' }
+    }
+    return [pscustomobject]@{ Big = $big; Small = $small; Color = $col; Tips = @($tips) }
+}
+
 # ------------------------------------------------------------- update check --
 
-$script:RepoApi = 'https://api.github.com/repos/iTempzy/pc-cleaner-and-optimizer/releases/latest'
-$script:RepoPage = 'https://github.com/iTempzy/pc-cleaner-and-optimizer/releases/latest'
+$script:RepoApi = 'https://api.github.com/repos/iTempzy/RigCare/releases/latest'
+$script:RepoPage = 'https://github.com/iTempzy/RigCare/releases/latest'
 
 # Asks GitHub for the newest version number, at most once a day. Only the
 # version number is read; nothing about you or your PC is sent. It runs in the
@@ -4166,12 +4558,4911 @@ function Start-Main {
     } finally { try { [Console]::CursorVisible = $true } catch {} }
 }
 
-# ------------------------------------------------------------------ start --
-try {
-    Start-Main
-} catch {
-    Write-Host ''
-    Write-Host ('  Something went wrong: ' + $_.Exception.Message) -ForegroundColor Red
-    Write-Host '  Press any key to close.' -ForegroundColor DarkGray
-    try { [void][Console]::ReadKey($true) } catch {}
+# =============================================================================
+#  PART 2: the lists. Tweaks, apps, repairs and Windows features. Plain data:
+#  nothing here does anything by itself.
+# =============================================================================
+
+# ---- tweaks. Each value: hive, key, name, type, value when ON, Windows' own value
+# ($null = the value is not there). Each one was checked against Microsoft's
+# documentation or Windows' own files, by two separate checks, in December 2026.
+$script:TweakGroups = @('Games and speed', 'Ads and suggestions', 'Privacy', 'Search', 'AI', 'Taskbar and Start', 'File Explorer', 'Look and feel', 'Windows and power')
+$script:TweakData = @(
+    @{ Id = 'adid'; Name = 'No advertising ID'; Group = 'Ads and suggestions'; Level = 'safe'; Rec = $true; Apply = 'now'; Pol = @('SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo', 'DisabledByGroupPolicy'); Keep = $true
+       Why = 'Apps can not follow what you like across apps.'
+       Does = 'Stops Windows apps from using your personal ad number to follow what you like across apps.'
+       Notice = 'Nothing changes on screen. You may still see ads in apps, but they are not matched to you.'; Down = 'Ads in apps can be less relevant. It does not reduce how many ads you see.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo', 'Enabled', 'DWord', 0, 1)) },
+    @{ Id = 'tailored'; Name = 'No personalized offers'; Group = 'Ads and suggestions'; Level = 'safe'; Rec = $true; Apply = 'now'; Keep = $true
+       Why = 'Microsoft does not use your diagnostic data to pick offers.'
+       Does = 'Stops Microsoft from using your diagnostic data to pick tips, ads and offers for you.'
+       Notice = 'Tips and offers that still appear are general, not based on what you do on the PC.'; Down = 'None for most people. Tips can be less relevant.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Privacy', 'TailoredExperiencesWithDiagnosticDataEnabled', 'DWord', 0, 1)) },
+    @{ Id = 'silentapps'; Name = 'No apps installed on their own'; Group = 'Ads and suggestions'; Level = 'safe'; Rec = $true; Apply = 'now'
+       Why = 'Windows stops adding promoted apps and games.'
+       Does = 'Stops Windows from quietly adding promoted apps and games to your Start menu.'
+       Notice = 'New promoted apps you did not ask for no longer appear.'; Down = 'None. Apps that are already there stay until you remove them.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SilentInstalledAppsEnabled', 'DWord', 0, 1)) },
+    @{ Id = 'startads'; Name = 'No tips or app ads in Start'; Group = 'Ads and suggestions'; Level = 'safe'; Rec = $true; Apply = 'explorer'; Min = 22621
+       Why = 'Start shows only your own files and apps.'
+       Does = 'Removes tips, app promotions and suggested apps from the Start menu.'
+       Notice = 'The Recommended (or Recent) part of Start shows only your own files and apps.'; Down = 'None for most people.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'Start_IrisRecommendations', 'DWord', 0, $null)) },
+    @{ Id = 'startaccount'; Name = 'No account notices in Start'; Group = 'Ads and suggestions'; Level = 'safe'; Rec = $false; Apply = 'explorer'; Min = 22621
+       Why = 'No "back up your PC" dot on your picture.'
+       Does = 'Removes Microsoft account reminders from your profile picture in Start, such as "back up your PC" or "sign in".'
+       Notice = 'No more dot or message on your picture in the Start menu.'; Down = 'You could miss a real account message, for example that your cloud storage is full.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'Start_AccountNotifications', 'DWord', 0, $null)) },
+    @{ Id = 'startsites'; Name = 'No websites in the Start menu'; Group = 'Ads and suggestions'; Level = 'safe'; Rec = $true; Apply = 'explorer'; Min = 22621
+       Why = 'Start does not show sites from your browsing history.'
+       Does = 'Stops Start from showing websites taken from your browsing history.'
+       Notice = 'Only apps and files appear in the Recommended part of Start.'; Down = 'None for most people.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'Start_RecoPersonalizedSites', 'DWord', 0, $null)) },
+    @{ Id = 'startads10'; Name = 'No app suggestions in Start'; Group = 'Ads and suggestions'; Level = 'safe'; Rec = $true; Apply = 'signout'; Min = 16299; Max = 19045
+       Why = 'No suggested Store apps in the Start list.'
+       Does = 'Removes the suggested Store apps that Windows 10 puts in the Start menu.'
+       Notice = 'No more "Suggested" app in the Start list.'; Down = 'None for most people.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SystemPaneSuggestionsEnabled', 'DWord', 0, 1)
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SubscribedContent-338388Enabled', 'DWord', 0, $null)) },
+    @{ Id = 'locktips'; Name = 'No tips or ads on the lock screen'; Group = 'Ads and suggestions'; Level = 'safe'; Rec = $true; Apply = 'signout'
+       Why = 'Only your picture and the clock.'
+       Does = 'Removes the "fun facts, tips and tricks" text from the lock screen.'
+       Notice = 'The lock screen shows only your picture, the clock and your own widgets.'; Down = 'If your lock screen is set to Windows Spotlight, its picture facts can still show. Choose Picture instead.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'RotatingLockScreenOverlayEnabled', 'DWord', 0, 1)) },
+    @{ Id = 'tips'; Name = 'No Windows tips pop-ups'; Group = 'Ads and suggestions'; Level = 'safe'; Rec = $true; Apply = 'now'
+       Why = 'Fewer pop-ups in the corner. App notifications stay.'
+       Does = 'Stops the pop-ups with tips and suggestions about using Windows.'
+       Notice = 'Fewer pop-ups in the bottom right corner. Normal app notifications still work.'; Down = 'Beginners may miss a helpful tip.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SoftLandingEnabled', 'DWord', 0, 1)
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SubscribedContent-338389Enabled', 'DWord', 0, 1)) },
+    @{ Id = 'welcome'; Name = 'No welcome page after updates'; Group = 'Ads and suggestions'; Level = 'safe'; Rec = $true; Apply = 'now'; Min = 15063
+       Why = 'You go straight to your desktop.'
+       Does = 'Stops the ''what''s new and suggested'' page that opens after some updates.'
+       Notice = 'After an update you go straight to your desktop.'; Down = 'You will not be shown new Windows features.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SubscribedContent-310093Enabled', 'DWord', 0, $null)) },
+    @{ Id = 'finishsetup'; Name = 'No "finish setting up your PC" screens'; Group = 'Ads and suggestions'; Level = 'safe'; Rec = $true; Apply = 'signout'; Min = 18362
+       Why = 'No full-screen offers when you sign in.'
+       Does = 'Stops, in most cases, the full-screen page that asks you to finish setting up your PC and offers OneDrive, Microsoft 365 and more.'
+       Notice = 'No more setup page with "Remind me in 3 days" when you sign in. It can still come back after a big update.'; Down = 'None. You can still set these things up yourself in Settings.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement', 'ScoobeSystemSettingEnabled', 'DWord', 0, $null)) },
+    @{ Id = 'settingsads'; Name = 'No suggestions in Settings'; Group = 'Ads and suggestions'; Level = 'safe'; Rec = $true; Apply = 'now'; Min = 16299
+       Why = 'No Microsoft 365 or Game Pass cards.'
+       Does = 'Removes suggested content and offers from the Settings app.'
+       Notice = 'The Settings home page looks calmer, with fewer cards for Microsoft 365 or Game Pass.'; Down = 'None for most people.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SubscribedContent-338393Enabled', 'DWord', 0, $null)
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SubscribedContent-353694Enabled', 'DWord', 0, $null)
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SubscribedContent-353696Enabled', 'DWord', 0, $null)) },
+    @{ Id = 'settingsaccount'; Name = 'No account notices in Settings'; Group = 'Ads and suggestions'; Level = 'safe'; Rec = $false; Apply = 'now'; Min = 22621
+       Why = 'No account banners in the Settings app.'
+       Does = 'Removes Microsoft account messages from the Settings app.'
+       Notice = 'No more banners about your account, backup or storage in Settings.'; Down = 'You could miss a real message about your account or a payment.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\SystemSettings\AccountNotifications', 'EnableAccountNotifications', 'DWord', 0, $null)) },
+    @{ Id = 'explorerads'; Name = 'No sync app banners in Explorer'; Group = 'Ads and suggestions'; Level = 'safe'; Rec = $true; Apply = 'explorer'; Min = 14393
+       Why = 'No OneDrive offers above your files.'
+       Does = 'Stops OneDrive and other sync apps from showing banners in Explorer.'
+       Notice = 'No more OneDrive offers above your files.'; Down = 'You also miss real notices from a sync app inside Explorer. Its tray icon still warns you.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'ShowSyncProviderNotifications', 'DWord', 0, $null)) },
+    @{ Id = 'diagdata'; Name = 'Send only the required diagnostic data'; Group = 'Privacy'; Level = 'safe'; Rec = $true; Apply = 'restart'; Min = 18362; Pol = @('SOFTWARE\Policies\Microsoft\Windows\DataCollection', 'AllowTelemetry'); Keep = $true
+       Why = 'The optional part, such as browsing and app use, stays off.'
+       Does = 'Turns off the optional diagnostic data, such as browsing in Edge, app use and larger crash reports. The small required part stays on.'
+       Notice = 'In Settings, "Send optional diagnostic data" shows as off.'; Down = 'You cannot join the Windows Insider program while it is off.'
+       Reg = @(
+           , @('HKLM', 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection', 'AllowTelemetry', 'Upto', 1, 1)
+           , @('HKLM', 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection', 'MaxTelemetryAllowed', 'Upto', 1, 1)) },
+    @{ Id = 'feedback'; Name = 'Never ask for feedback'; Group = 'Privacy'; Level = 'safe'; Rec = $true; Apply = 'now'
+       Why = 'No more small surveys.'
+       Does = 'Stops Windows from asking you to rate it or answer small surveys.'
+       Notice = 'No more feedback pop-ups. "Feedback frequency" in Settings shows Never.'; Down = 'None for most people.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Siuf\Rules', 'NumberOfSIUFInPeriod', 'DWord', 0, $null)
+           , @('HKCU', 'Software\Microsoft\Siuf\Rules', 'PeriodInNanoSeconds', 'DWord', 0, $null)) },
+    @{ Id = 'typing'; Name = 'Do not send typing samples'; Group = 'Privacy'; Level = 'safe'; Rec = $true; Apply = 'now'; Min = 17134; Keep = $true
+       Why = 'What you type is not sent to improve suggestions.'
+       Does = 'Stops Windows from sending samples of your typing and handwriting to Microsoft.'
+       Notice = 'Nothing changes when you type.'; Down = 'None for most people.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Input\TIPC', 'Enabled', 'DWord', 0, $null)) },
+    @{ Id = 'apptracking'; Name = 'Do not track which apps you open'; Group = 'Privacy'; Level = 'safe'; Rec = $false; Apply = 'explorer'
+       Why = 'Start stops counting your most used apps.'
+       Does = 'Stops Windows from counting which apps you open to sort Start and search.'
+       Notice = 'The "Most used" apps list in Start goes away.'; Down = 'Search puts your favorite apps on top less often, and the Run box (Windows key + R) stops remembering what you typed.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'Start_TrackProgs', 'DWord', 0, 1)) },
+    @{ Id = 'dictionary'; Name = 'No personal typing dictionary'; Group = 'Privacy'; Level = 'safe'; Rec = $false; Apply = 'signout'
+       Why = 'Windows does not learn your words and names.'
+       Does = 'Stops Windows from learning your words, names and handwriting to build a personal dictionary.'
+       Notice = 'Word suggestions no longer learn from what you type.'; Down = 'Suggestions and handwriting get less accurate, mostly on tablets and with the touch keyboard.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\InputPersonalization', 'RestrictImplicitTextCollection', 'DWord', 1, 0)
+           , @('HKCU', 'Software\Microsoft\InputPersonalization', 'RestrictImplicitInkCollection', 'DWord', 1, 0)
+           , @('HKCU', 'Software\Microsoft\InputPersonalization\TrainedDataStore', 'HarvestContacts', 'DWord', 0, 1)
+           , @('HKCU', 'Software\Microsoft\Personalization\Settings', 'AcceptedPrivacyPolicy', 'DWord', 0, 1)) },
+    @{ Id = 'speech'; Name = 'No online speech recognition'; Group = 'Privacy'; Level = 'safe'; Rec = $false; Apply = 'now'; Min = 18362; Keep = $true
+       Why = 'Your voice is not sent to Microsoft to turn it into text.'
+       Does = 'Stops Windows from sending your voice to Microsoft to turn it into text.'
+       Notice = 'Voice typing (Windows key + H) may ask you to turn it on again.'; Down = 'Voice typing and apps that use Microsoft''s online speech stop working. Speech tools that work on the PC itself still work.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy', 'HasAccepted', 'DWord', 0, $null)) },
+    @{ Id = 'languages'; Name = 'Do not hand out your language list'; Group = 'Privacy'; Level = 'safe'; Rec = $false; Apply = 'now'
+       Why = 'Websites can not read which languages you use.'
+       Does = 'Stops Windows from giving websites the list of languages you use.'
+       Notice = 'Most people see no change. Chrome, Edge and Firefox send their own language list, which you change inside the browser.'; Down = 'Sites may choose the wrong language, which is annoying if you use more than one.'
+       Reg = @(
+           , @('HKCU', 'Control Panel\International\User Profile', 'HttpAcceptLanguageOptOut', 'DWord', 1, $null)) },
+    @{ Id = 'timeline'; Name = 'No activity history (Timeline)'; Group = 'Privacy'; Level = 'care'; Rec = $false; Apply = 'restart'; Min = 16299; Max = 19045
+       Why = 'Windows does not keep a list of what you opened.'
+       Does = 'Stops Windows from keeping a list of the apps, files and pages you opened.'
+       Notice = 'Timeline (Windows key + Tab) stops filling up.'; Down = 'Settings says the page is managed by your organization. Clipboard sync between your devices may stop working.'
+       Reg = @(
+           , @('HKLM', 'SOFTWARE\Policies\Microsoft\Windows\System', 'EnableActivityFeed', 'DWord', 0, $null)
+           , @('HKLM', 'SOFTWARE\Policies\Microsoft\Windows\System', 'PublishUserActivities', 'DWord', 0, $null)
+           , @('HKLM', 'SOFTWARE\Policies\Microsoft\Windows\System', 'UploadUserActivities', 'DWord', 0, $null)) },
+    @{ Id = 'sharing'; Name = 'Do not share updates with other PCs'; Group = 'Privacy'; Level = 'safe'; Rec = $false; Apply = 'now'; Min = 19041; Need = 'domode'; Pol = @('SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization', 'DODownloadMode')
+       Why = 'Your upload stays free while updates download.'
+       Does = 'Your PC gets updates only from Microsoft and never sends pieces of them to other PCs.'
+       Notice = 'Nothing on screen. Your upload stays free while updates download.'; Down = 'If you have several PCs at home, each one downloads the full update by itself.'
+       Reg = @() },
+    @{ Id = 'highlights'; Name = 'No search highlights'; Group = 'Search'; Level = 'safe'; Rec = $false; Apply = 'explorer'; Min = 19041; Page = 'ms-settings:search-permissions'
+       Why = 'No daily pictures and news in the search box.'
+       Does = 'Removes the daily pictures, news and trends from Windows search.'
+       Notice = 'The search box has no little drawing, and search opens with your own recent items.'; Down = 'None for most people.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\SearchSettings', 'IsDynamicSearchBoxEnabled', 'DWord', 0, $null)
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Feeds\DSB', 'ShowDynamicContent', 'DWord', 0, $null, 'win10')) },
+    @{ Id = 'websearch'; Name = 'No web results in search'; Group = 'Search'; Level = 'safe'; Rec = $false; Apply = 'now'; Min = 26100; Ubr = 9278; Page = 'ms-settings:search-permissions'
+       Why = 'Search looks only on your PC.'
+       Does = 'Stops Windows search from showing Bing results. Your search looks only on your PC.'
+       Notice = 'When you type in Start you see apps, settings and files, not web links.'; Down = 'You need to open your browser to search the web. Microsoft adds this step by step. If Start still shows them after this, your Windows does not have the switch yet.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\SearchSettings', 'IsWebSuggestionsEnabled', 'DWord', 0, $null)) },
+    @{ Id = 'storesearch'; Name = 'No Store apps in search'; Group = 'Search'; Level = 'safe'; Rec = $false; Apply = 'now'; Min = 26100; Ubr = 9278; Page = 'ms-settings:search-permissions'
+       Why = 'Only apps you already have.'
+       Does = 'Stops Windows search from offering Microsoft Store apps you do not have.'
+       Notice = 'Search shows only apps that are on your PC.'; Down = 'You need to open the Store to look for new apps. Microsoft adds this step by step. If Start still shows them after this, your Windows does not have the switch yet.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\SearchSettings', 'IsStoreSuggestionsEnabled', 'DWord', 0, $null)) },
+    @{ Id = 'websearchold'; Name = 'No web results in search (older way)'; Group = 'Search'; Level = 'care'; Rec = $false; Apply = 'restart'; Min = 19041; Unless = 'websearch'
+       Why = 'Search looks only on your PC.'
+       Does = 'Stops Bing results when you search in Start.'
+       Notice = 'When you type in Start you see apps, settings and files, not web links.'; Down = 'File Explorer also stops remembering and suggesting your old searches.'
+       Reg = @(
+           , @('HKCU', 'Software\Policies\Microsoft\Windows\Explorer', 'DisableSearchBoxSuggestions', 'DWord', 1, $null)) },
+    @{ Id = 'askcopilot'; Name = 'Hide "Ask Copilot" on the taskbar'; Group = 'AI'; Level = 'safe'; Rec = $false; Apply = 'explorer'; Min = 26100
+       Why = 'The normal search box comes back.'
+       Does = 'Hides the "Ask Copilot" box that some PCs have on the taskbar.'
+       Notice = 'The Ask Copilot box disappears and the normal search comes back.'; Down = 'None. You can still open the Copilot app if you have it.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'TaskbarCompanion', 'DWord', 0, $null)) },
+    @{ Id = 'recall'; Name = 'Block Recall from saving snapshots'; Group = 'AI'; Level = 'care'; Rec = $false; Apply = 'restart'; Min = 26100
+       Why = 'Recall is told not to store pictures of your screen.'
+       Does = 'Tells Windows not to save pictures of your screen for Recall. Only Copilot+ PCs have Recall; on other PCs this changes nothing.'
+       Notice = 'In Settings, the Recall snapshot switch is off and locked.'; Down = 'If you use Recall now, all your saved snapshots are DELETED and undo does not bring them back. Settings also says it is managed by your organization.'
+       Reg = @(
+           , @('HKLM', 'SOFTWARE\Policies\Microsoft\Windows\WindowsAI', 'DisableAIDataAnalysis', 'DWord', 1, $null)) },
+    @{ Id = 'clicktodo'; Name = 'No Click to Do'; Group = 'AI'; Level = 'safe'; Rec = $false; Apply = 'signout'; Min = 26100
+       Why = 'Windows key + click does not open the AI menu.'
+       Does = 'Turns off the AI menu that reads what is on your screen when you press Windows key + click.'
+       Notice = 'Windows key + click no longer opens the AI menu.'; Down = 'You lose quick actions such as copying text out of a picture on the screen.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\Shell\ClickToDo', 'DisableClickToDo', 'DWord', 1, $null)) },
+    @{ Id = 'paintai'; Name = 'No AI pictures in Paint'; Group = 'AI'; Level = 'safe'; Rec = $false; Apply = 'now'; Min = 22621
+       Why = 'No Image Creator, Cocreator or generative fill.'
+       Does = 'Turns off Image Creator and Cocreator in Paint, and generative fill where Paint supports the setting.'
+       Notice = 'The AI picture buttons stop working or disappear. Other AI tools in Paint can stay.'; Down = 'You cannot make pictures with AI in Paint.'
+       Reg = @(
+           , @('HKLM', 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint', 'DisableImageCreator', 'DWord', 1, $null)
+           , @('HKLM', 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint', 'DisableCocreator', 'DWord', 1, $null)
+           , @('HKLM', 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint', 'DisableGenerativeFill', 'DWord', 1, $null)) },
+    @{ Id = 'notepadai'; Name = 'No AI in Notepad'; Group = 'AI'; Level = 'safe'; Rec = $false; Apply = 'now'; Min = 22621
+       Why = 'No Copilot button in Notepad.'
+       Does = 'Turns off the AI writing tools in Notepad.'
+       Notice = 'The Copilot button in Notepad stops working or disappears.'; Down = 'You cannot rewrite or shorten text with AI in Notepad.'
+       Reg = @(
+           , @('HKLM', 'SOFTWARE\Policies\WindowsNotepad', 'DisableAIFeatures', 'DWord', 1, $null)) },
+    @{ Id = 'endtask'; Name = '"End task" when you right-click the taskbar'; Group = 'Taskbar and Start'; Level = 'safe'; Rec = $true; Apply = 'explorer'; Min = 22631
+       Why = 'Close a frozen app without Task Manager.'
+       Does = 'Adds "End task" when you right-click an open app on the taskbar.'
+       Notice = 'A frozen app can be closed in two clicks, without Task Manager.'; Down = 'It closes the app at once. Unsaved work in that app is lost.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings', 'TaskbarEndTask', 'DWord', 1, $null)) },
+    @{ Id = 'taskbarleft'; Name = 'Taskbar icons on the left'; Group = 'Taskbar and Start'; Level = 'safe'; Rec = $false; Apply = 'explorer'; Min = 22000
+       Why = 'Like Windows 10.'
+       Does = 'Moves Start and the taskbar icons to the left, like Windows 10.'
+       Notice = 'The Start button sits in the bottom left corner.'; Down = 'None. It is a matter of taste.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'TaskbarAl', 'DWord', 0, 1)) },
+    @{ Id = 'taskview'; Name = 'Hide the Task View button'; Group = 'Taskbar and Start'; Level = 'safe'; Rec = $false; Apply = 'explorer'; Pol = @('SOFTWARE\Policies\Microsoft\Windows\Explorer', 'HideTaskViewButton')
+       Why = 'Windows key + Tab still works.'
+       Does = 'Removes the Task View button from the taskbar.'
+       Notice = 'One icon less next to Search.'; Down = 'Use Win+Tab instead. The shortcut still works.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'ShowTaskViewButton', 'DWord', 0, $null)) },
+    @{ Id = 'applabels'; Name = 'Show app names on the taskbar'; Group = 'Taskbar and Start'; Level = 'safe'; Rec = $false; Apply = 'explorer'; Min = 22631; Win10 = $true
+       Why = 'Every window gets its own button with its name.'
+       Does = 'Each window gets its own taskbar button with its name.'
+       Notice = 'Wide buttons with text instead of stacked icons.'; Down = 'The taskbar fills up faster when many windows are open.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'TaskbarGlomLevel', 'DWord', 2, $null)
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'MMTaskbarGlomLevel', 'DWord', 2, $null)) },
+    @{ Id = 'seconds'; Name = 'Seconds in the taskbar clock'; Group = 'Taskbar and Start'; Level = 'safe'; Rec = $false; Apply = 'explorer'; Min = 22631; Win10 = $true
+       Why = 'The clock ticks every second.'
+       Does = 'Shows hours, minutes and seconds in the taskbar clock.'
+       Notice = 'The clock ticks every second.'; Down = 'Uses a little more power. Windows says so itself, so skip it on a laptop battery.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'ShowSecondsInSystemClock', 'DWord', 1, $null)) },
+    @{ Id = 'extensions'; Name = 'Show file name extensions'; Group = 'File Explorer'; Level = 'safe'; Rec = $true; Apply = 'explorer'
+       Why = 'You see .pdf, .jpg or .exe, so fakes are easy to spot.'
+       Does = 'Shows the ending of every file name, such as .pdf, .jpg or .exe.'
+       Notice = 'Files read as photo.jpg instead of photo. A fake "invoice.pdf.exe" is easy to spot.'; Down = 'When you rename a file you can delete the ending by mistake. Windows warns you first.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'HideFileExt', 'DWord', 0, 1)) },
+    @{ Id = 'hiddenfiles'; Name = 'Show hidden files and folders'; Group = 'File Explorer'; Level = 'safe'; Rec = $false; Apply = 'explorer'
+       Why = 'Shows folders such as AppData.'
+       Does = 'Shows files and folders that are marked hidden, such as AppData.'
+       Notice = 'Faded icons appear in many folders.'; Down = 'More clutter, and it is easier to delete something an app needs.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'Hidden', 'DWord', 1, 2)) },
+    @{ Id = 'thispc'; Name = 'Explorer opens on This PC'; Group = 'File Explorer'; Level = 'safe'; Rec = $false; Apply = 'explorer'
+       Why = 'You see your drives first, not Home.'
+       Does = 'New Explorer windows open on This PC (your drives) instead of Home or Quick access.'
+       Notice = 'Win+E shows your drives.'; Down = 'Recent and pinned files are one click further away.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'LaunchTo', 'DWord', 1, $null)) },
+    @{ Id = 'classicmenu'; Name = 'Full right-click menu'; Group = 'File Explorer'; Level = 'safe'; Rec = $false; Apply = 'explorer'; Min = 22000
+       Why = 'No more "Show more options".'
+       Does = 'Right-click shows the full older menu at once, without "Show more options".'
+       Notice = 'The menu is plain and long, with every app''s entries.'; Down = 'You lose the new menu design. Microsoft does not document this, so a Windows update can bring the new menu back.'
+       Reg = @(
+           , @('HKCU', 'Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32', '(default)', 'String', '', $null)
+           , @('HKCU', 'Software\Classes\CLSID\{51668040-5e31-4023-bbe3-149163bd80f1}\InprocServer32', '(default)', 'String', '', $null, 'class')) },
+    @{ Id = 'compact'; Name = 'Compact view in Explorer'; Group = 'File Explorer'; Level = 'safe'; Rec = $false; Apply = 'explorer'; Min = 22000
+       Why = 'More files fit on the screen.'
+       Does = 'Puts less empty space between files and folders.'
+       Notice = 'More files fit on the screen.'; Down = 'Harder to hit with a finger on a touch screen.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'UseCompactMode', 'DWord', 1, $null)) },
+    @{ Id = 'navfollow'; Name = 'The list on the left follows your folder'; Group = 'File Explorer'; Level = 'safe'; Rec = $false; Apply = 'explorer'
+       Why = 'You always see where you are.'
+       Does = 'Opens the folder tree on the left to the folder you are in.'
+       Notice = 'You always see where you are in the tree.'; Down = 'The left list gets long and can jump while you browse.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'NavPaneExpandToCurrentFolder', 'DWord', 1, $null)) },
+    @{ Id = 'hidehome'; Name = 'Hide Home in Explorer'; Group = 'File Explorer'; Level = 'safe'; Rec = $false; Apply = 'explorer'; Min = 22621
+       Why = 'A shorter list on the left.'
+       Does = 'Removes "Home" from the left side of File Explorer.'
+       Notice = 'The list on the left is shorter. In a few older programs Home still shows.'; Down = 'Home can still open as the start page, unless "Explorer opens on This PC" is on too.'
+       Reg = @(
+           , @('HKCU', 'Software\Classes\CLSID\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}', 'System.IsPinnedToNameSpaceTree', 'DWord', 0, $null)) },
+    @{ Id = 'hidegallery'; Name = 'Hide Gallery in Explorer'; Group = 'File Explorer'; Level = 'safe'; Rec = $false; Apply = 'explorer'; Min = 22631
+       Why = 'A shorter list on the left. Your pictures stay.'
+       Does = 'Removes "Gallery" from the left side of File Explorer.'
+       Notice = 'The Gallery line is gone. Your pictures are not touched.'; Down = 'The Gallery photo view is no longer one click away.'
+       Reg = @(
+           , @('HKCU', 'Software\Classes\CLSID\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}', 'System.IsPinnedToNameSpaceTree', 'DWord', 0, $null)) },
+    @{ Id = 'longpaths'; Name = 'Allow very long file paths'; Group = 'File Explorer'; Level = 'safe'; Rec = $false; Apply = 'restart'; Min = 14393
+       Why = 'Fewer "path too long" errors in coding tools and mods.'
+       Does = 'Lets programs that support it use paths longer than 260 characters.'
+       Notice = 'Fewer "path too long" errors in coding tools, Git and some game mods.'; Down = 'Only programs made for it use this. Explorer itself can still refuse very long paths.'
+       Reg = @(
+           , @('HKLM', 'SYSTEM\CurrentControlSet\Control\FileSystem', 'LongPathsEnabled', 'DWord', 1, 0)) },
+    @{ Id = 'dark'; Name = 'Dark mode for Windows and apps'; Group = 'Look and feel'; Level = 'safe'; Rec = $false; Apply = 'explorer'
+       Why = 'Taskbar, Start, Settings and most apps.'
+       Does = 'Turns the taskbar, Start, Settings and apps that support it dark.'
+       Notice = 'Dark windows and a dark taskbar straight away.'; Down = 'Some older programs stay white. The wallpaper does not change.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize', 'AppsUseLightTheme', 'DWord', 0, 1)
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize', 'SystemUsesLightTheme', 'DWord', 0, 1)) },
+    @{ Id = 'snap'; Name = 'No Snap layouts pop-up'; Group = 'Look and feel'; Level = 'safe'; Rec = $false; Apply = 'signout'; Min = 22000
+       Why = 'Nothing pops up when you maximize or drag a window.'
+       Does = 'Stops the layout boxes over the maximize button and at the top of the screen.'
+       Notice = 'Nothing pops up when you go to maximize or drag a window.'; Down = 'Snap itself still works by dragging to an edge or with Win+arrows. Win+Z may still open the layouts.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'EnableSnapAssistFlyout', 'DWord', 0, $null)
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'EnableSnapBar', 'DWord', 0, $null)) },
+    @{ Id = 'signinblur'; Name = 'Clear picture on the sign-in screen'; Group = 'Look and feel'; Level = 'safe'; Rec = $false; Apply = 'signout'; Min = 18362
+       Why = 'No blur behind the password box.'
+       Does = 'Removes the blur from the picture behind the password box.'
+       Notice = 'The sign-in picture stays sharp.'; Down = 'Text can be harder to read on a busy picture. This is a Windows policy, so a Settings page may say that some settings are managed by your organization.'
+       Reg = @(
+           , @('HKLM', 'SOFTWARE\Policies\Microsoft\Windows\System', 'DisableAcrylicBackgroundOnLogon', 'DWord', 1, $null)) },
+    @{ Id = 'menus'; Name = 'Faster submenus'; Group = 'Look and feel'; Level = 'safe'; Rec = $false; Apply = 'signout'
+       Why = 'Side menus open after 0.1 instead of 0.4 seconds.'
+       Does = 'Side menus open after 0.1 second instead of 0.4 second.'
+       Notice = 'Older style menus feel snappier. It is not real extra speed.'; Down = 'Side menus can open by accident when the mouse passes over them.'
+       Reg = @(
+           , @('HKCU', 'Control Panel\Desktop', 'MenuShowDelay', 'String', '100', '400')) },
+    @{ Id = 'autoplay'; Name = 'No AutoPlay for USB sticks and discs'; Group = 'Look and feel'; Level = 'safe'; Rec = $false; Apply = 'now'; Pol = @('SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer', 'NoDriveTypeAutoRun')
+       Why = 'Nothing starts by itself when you plug something in.'
+       Does = 'Windows does nothing by itself when you plug in a USB stick, card or disc.'
+       Notice = 'No pop-up. You open the drive yourself in Explorer.'; Down = 'One extra step for people who like the pop-up or automatic photo import.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers', 'DisableAutoplay', 'DWord', 1, 0)) },
+    @{ Id = 'edgeback'; Name = 'Edge does not run in the background'; Group = 'Games and speed'; Level = 'care'; Rec = $false; Apply = 'restart'
+       Why = 'Frees some memory when Edge is closed.'
+       Does = 'Stops Microsoft Edge from starting with Windows and from staying open after you close it.'
+       Notice = 'Less memory is used when Edge is closed.'; Down = 'Edge opens a little slower the first time, and its web apps send no notifications while it is closed. Its menu says "Managed by your organization". Without that message: Edge > Settings > System > Startup boost.'
+       Reg = @(
+           , @('HKLM', 'SOFTWARE\Policies\Microsoft\Edge', 'StartupBoostEnabled', 'DWord', 0, $null)
+           , @('HKLM', 'SOFTWARE\Policies\Microsoft\Edge', 'BackgroundModeEnabled', 'DWord', 0, $null)) },
+    @{ Id = 'startdelay'; Name = 'Startup apps open sooner'; Group = 'Games and speed'; Level = 'care'; Rec = $false; Apply = 'signout'
+       Why = 'Windows does not wait before it starts them.'
+       Does = 'Explorer starts your start-up apps right after sign-in instead of waiting until the PC is calm.'
+       Notice = 'Apps like Discord or Steam appear earlier after sign-in. Most Store apps do not change.'; Down = 'The desktop can feel slower in the first seconds, most of all on a hard disk or an older PC. It does not make Windows start faster.'
+       Reg = @(
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize', 'StartupDelayInMSec', 'DWord', 0, $null)
+           , @('HKCU', 'Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize', 'WaitForIdleState', 'DWord', 0, $null)) },
+    @{ Id = 'faststartup'; Name = 'Shut down fully (Fast Startup off)'; Group = 'Windows and power'; Level = 'safe'; Rec = $false; Apply = 'now'; Need = 'hiber'; Pol = @('SOFTWARE\Policies\Microsoft\Windows\System', 'HiberbootEnabled')
+       Why = 'Fixes some driver, dual-boot and update problems.'
+       Does = '"Shut down" becomes a full shut down, and every start is a clean start.'
+       Notice = 'Fixes some driver, dual-boot and update problems. Start takes a little longer.'; Down = 'Slower start, clearly so on a hard disk. A big Windows update can switch it back on.'
+       Reg = @(
+           , @('HKLM', 'SYSTEM\CurrentControlSet\Control\Session Manager\Power', 'HiberbootEnabled', 'DWord', 0, 1)) },
+    @{ Id = 'hibernation'; Name = 'No hibernation (frees several GB)'; Group = 'Windows and power'; Level = 'care'; Rec = $false; Apply = 'now'; Need = 'desktop'
+       Why = 'Deletes the big hibernation file on drive C.'
+       Does = 'Removes the Hibernate option and deletes its large file from drive C.'
+       Notice = 'Several GB free at once. The default file is 40% of your memory, so about 6 GB on a 16 GB PC and 13 GB on 32 GB.'; Down = 'No Hibernate and no Fast Startup. If the power fails while the PC sleeps, unsaved work is lost.'
+       Reg = @() },
+    @{ Id = 'numlock'; Name = 'Num Lock on at start'; Group = 'Windows and power'; Level = 'safe'; Rec = $false; Apply = 'restart'; Need = 'desktop'
+       Why = 'Type your PIN on the number pad right away.'
+       Does = 'Tries to switch Num Lock on when Windows starts. It does not work on every PC.'
+       Notice = 'You can type a PIN on the number pad right away.'; Down = 'None on a keyboard with a number pad.'
+       Reg = @(
+           , @('HKCU', 'Control Panel\Keyboard', 'InitialKeyboardIndicators', 'Bit2', '2', '2147483648')
+           , @('HKUD', 'Control Panel\Keyboard', 'InitialKeyboardIndicators', 'Bit2', '2', '2147483648')) },
+    @{ Id = 'verbose'; Name = 'Detailed start and shut down messages'; Group = 'Windows and power'; Level = 'safe'; Rec = $false; Apply = 'restart'
+       Why = 'See what Windows is doing while you wait.'
+       Does = 'Shows what Windows is doing at start, sign-in, sign-out and shut down.'
+       Notice = 'Text such as "Starting services" instead of only "Please wait".'; Down = 'More technical text. It does not make anything faster.'
+       Reg = @(
+           , @('HKLM', 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System', 'VerboseStatus', 'DWord', 1, $null)) },
+    @{ Id = 'crashinfo'; Name = 'Details on the blue crash screen'; Group = 'Windows and power'; Level = 'safe'; Rec = $false; Apply = 'restart'; Max = 22631
+       Why = 'Useful for someone who repairs your PC.'
+       Does = 'Adds the technical numbers to the blue crash screen.'
+       Notice = 'Nothing, until Windows crashes. Then extra numbers appear in a corner.'; Down = 'Only useful to someone who repairs PCs. The same numbers are also in the Event Viewer.'
+       Reg = @(
+           , @('HKLM', 'SYSTEM\CurrentControlSet\Control\CrashControl', 'DisplayParameters', 'DWord', 1, $null)) },
+    @{ Id = 'nodrivers'; Name = 'No drivers through Windows Update'; Group = 'Windows and power'; Level = 'care'; Rec = $false; Apply = 'now'; Need = 'pro'
+       Why = 'For people who install their own graphics and chipset drivers.'
+       Does = 'Stops Windows Update from adding or replacing drivers with its monthly updates.'
+       Notice = 'Drivers no longer show up under optional updates.'; Down = 'A new device may not work until you install its driver yourself, and driver security fixes no longer come by themselves. Windows may treat this PC as managed, so some new features can arrive later.'
+       Reg = @(
+           , @('HKLM', 'SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate', 'ExcludeWUDriversInQualityUpdate', 'DWord', 1, $null)) },
+    @{ Id = 'restartnotice'; Name = 'Tell me before an update restart'; Group = 'Windows and power'; Level = 'safe'; Rec = $false; Apply = 'now'; Min = 22000
+       Why = 'A restart for updates is not a surprise.'
+       Does = 'Switches on the Windows option that shows a message when a restart is needed to finish an update.'
+       Notice = 'A notification before Windows restarts for updates.'; Down = 'One more notification after updates.'
+       Reg = @(
+           , @('HKLM', 'SOFTWARE\Microsoft\WindowsUpdate\UX\Settings', 'RestartNotificationsAllowed2', 'DWord', 1, $null)) })
+
+# ---- apps: id | name | category | what it is | home page | flags
+# (t = popular, u = installs without admin rights, b = has a paid version, x = free trial only)
+$script:AppCats = @('Browsers', 'Game launchers', 'Gaming tools', 'Chat and calls', 'Music and video', 'Creative', 'Office and documents', 'Utilities', 'PC check and drivers', 'Security', 'Coding', 'Files games need')
+$script:AppText = @'
+Google.Chrome|Google Chrome|Browsers|Google's web browser, the most used one|https://www.google.com/chrome/|t
+Mozilla.Firefox|Firefox|Browsers|Independent web browser with strong tracking protection|https://www.firefox.com/|t
+Brave.Brave|Brave|Browsers|Browser that blocks ads and trackers by default|https://brave.com/|t
+Microsoft.Edge|Microsoft Edge|Browsers|Microsoft's web browser, for PCs where it is missing|https://www.microsoft.com/edge|
+Opera.Opera|Opera|Browsers|Browser with a sidebar for chats and tools|https://www.opera.com/|
+Opera.OperaGX|Opera GX|Browsers|Browser for gamers with CPU and RAM limits|https://www.opera.com/gx|t
+Vivaldi.Vivaldi|Vivaldi|Browsers|Browser you can customize, with tab stacks and notes|https://vivaldi.com/|
+LibreWolf.LibreWolf|LibreWolf|Browsers|Firefox version with stricter privacy settings|https://librewolf.net/|
+Zen-Team.Zen-Browser|Zen Browser|Browsers|Calm Firefox-based browser with vertical tabs|https://zen-browser.app/|
+Waterfox.Waterfox|Waterfox|Browsers|Firefox-based browser without telemetry|https://www.waterfox.com/|
+Ablaze.Floorp|Floorp|Browsers|Flexible Firefox-based browser made in Japan|https://floorp.app/|
+DuckDuckGo.DesktopBrowser|DuckDuckGo|Browsers|Simple private browser from the search engine|https://duckduckgo.com/windows|
+TorProject.TorBrowser|Tor Browser|Browsers|Browses through the Tor network to hide who you are|https://www.torproject.org/|
+MullvadVPN.MullvadBrowser|Mullvad Browser|Browsers|Tor-style privacy browser, without the Tor network|https://mullvad.net/browser|
+eloston.ungoogled-chromium|Ungoogled Chromium|Browsers|Chromium without the links to Google services|https://github.com/ungoogled-software/ungoogled-chromium|
+Discord.Discord|Discord|Chat and calls|Voice, video and text chat for friends and communities|https://discord.com/|tb
+Telegram.TelegramDesktop|Telegram|Chat and calls|Fast cloud messenger with big groups and file sharing|https://desktop.telegram.org/|tb
+OpenWhisperSystems.Signal|Signal|Chat and calls|Private encrypted messenger, needs the phone app|https://signal.org/|t
+Zoom.Zoom|Zoom|Chat and calls|Video meetings and calls|https://www.zoom.com/|tb
+SlackTechnologies.Slack|Slack|Chat and calls|Team chat with channels, for work|https://slack.com/|b
+Microsoft.Teams|Microsoft Teams|Chat and calls|Chat, calls and meetings for work, school and home|https://www.microsoft.com/microsoft-teams/|b
+Rakuten.Viber|Viber|Chat and calls|Messages and calls, linked to your phone number|https://www.viber.com/|
+TeamSpeakSystems.TeamSpeakClient|TeamSpeak 3|Chat and calls|Low-delay voice chat on private servers|https://www.teamspeak.com/|
+Mumble.Mumble.Client|Mumble|Chat and calls|Open-source voice chat with very low delay|https://www.mumble.info/|
+Element.Element|Element|Chat and calls|Encrypted chat on the open Matrix network|https://element.io/|
+Mozilla.Thunderbird|Thunderbird|Chat and calls|Email, calendar and contacts in one app|https://www.thunderbird.net/|t
+Proton.ProtonMail|Proton Mail|Chat and calls|Encrypted email app, free accounts get a 14-day trial|https://proton.me/mail|x
+Cisco.Webex|Webex|Chat and calls|Meetings, calls and messages from Cisco|https://www.webex.com/|b
+Beeper.Beeper|Beeper|Chat and calls|Puts WhatsApp, Telegram and other chats in one inbox|https://www.beeper.com/|b
+Ferdium.Ferdium|Ferdium|Chat and calls|Opens many web chat services in one window|https://ferdium.org/|
+Valve.Steam|Steam|Game launchers|The largest PC game store and library|https://store.steampowered.com/about/|t
+EpicGames.EpicGamesLauncher|Epic Games Launcher|Game launchers|Epic's store, Fortnite and free games every week. This is the older (Legacy) launcher|https://store.epicgames.com/|t
+ElectronicArts.EADesktop|EA app|Game launchers|Launcher and store for EA games|https://www.ea.com/ea-app|t
+Ubisoft.Connect|Ubisoft Connect|Game launchers|Launcher and store for Ubisoft games|https://www.ubisoft.com/ubisoft-connect|t
+GOG.Galaxy|GOG Galaxy|Game launchers|Store with DRM-free games and one shared library|https://www.gog.com/galaxy|t
+RockstarGames.Launcher|Rockstar Games Launcher|Game launchers|Launcher for GTA and Red Dead games|https://www.rockstargames.com/downloads|
+Amazon.Games|Amazon Games|Game launchers|Installs the PC games you claim with Amazon Prime|https://gaming.amazon.com/amazon-games-app|
+Mojang.MinecraftLauncher|Minecraft Launcher|Game launchers|Official launcher, you need to own the game|https://www.minecraft.net/download|t
+PrismLauncher.PrismLauncher|Prism Launcher|Game launchers|Minecraft launcher for many separate modded setups|https://prismlauncher.org/|t
+Modrinth.ModrinthApp|Modrinth App|Game launchers|Finds and plays Minecraft mods and modpacks|https://modrinth.com/app|
+Moonsworth.LunarClient|Lunar Client|Game launchers|Minecraft client with built-in mods for more FPS|https://www.lunarclient.com/|b
+Playnite.Playnite|Playnite|Game launchers|One library for the games from all your launchers|https://playnite.link/|t
+HeroicGamesLauncher.HeroicGamesLauncher|Heroic Games Launcher|Game launchers|Light launcher for Epic, GOG and Amazon games|https://heroicgameslauncher.com/|
+ItchIo.Itch|itch|Game launchers|Store and launcher for indie games|https://itch.io/app|
+Guru3D.Afterburner|MSI Afterburner|Gaming tools|Graphics card tuning, fan curves and an FPS overlay|https://www.msi.com/Landing/afterburner/graphics-cards|t
+Guru3D.RTSS|RivaTuner Statistics|Gaming tools|FPS limiter and on-screen FPS counter (RTSS)|https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/|t
+CXWorld.CapFrameX|CapFrameX|Gaming tools|Records and compares FPS and frame times|https://www.capframex.com/|
+Nvidia.GeForceNow|GeForce NOW|Gaming tools|Plays your games from NVIDIA's cloud servers|https://www.nvidia.com/geforce-now/|b
+Parsec.Parsec|Parsec|Gaming tools|Low-delay remote desktop for playing with friends|https://parsec.app/|b
+MoonlightGameStreamingProject.Moonlight|Moonlight|Gaming tools|Plays games streamed from your other PC|https://moonlight-stream.org/|
+LizardByte.Sunshine|Sunshine|Gaming tools|Streams this PC's games to Moonlight devices|https://github.com/LizardByte/Sunshine|
+Valve.SteamLink|Steam Link|Gaming tools|Plays games streamed from another PC with Steam|https://store.steampowered.com/remoteplay|
+PlayStation.PSRemotePlay|PS Remote Play|Gaming tools|Plays your PS4 or PS5 games on this PC|https://www.playstation.com/en-us/remote-play/|
+FACEITLTD.FACEITClient|FACEIT|Gaming tools|Matchmaking and tournaments for CS2 and more|https://www.faceit.com/|b
+FACEITLTD.FACEITAC|FACEIT Anti-Cheat|Gaming tools|Needed for FACEIT matches, runs a system driver|https://www.faceit.com/|
+NexusMods.Vortex|Vortex|Gaming tools|Mod manager from Nexus Mods|https://github.com/Nexus-Mods/Vortex|t
+ModOrganizer2.modorganizer|Mod Organizer 2|Gaming tools|Mod manager for Skyrim, Fallout and similar games|https://github.com/ModOrganizer2/modorganizer|
+ebkr.r2modman|r2modman|Gaming tools|Mod manager for Thunderstore games|https://github.com/ebkr/r2modmanPlus|
+SteelSeries.GG|SteelSeries GG|Gaming tools|Settings for SteelSeries mice, keyboards and headsets|https://steelseries.com/gg|
+Logitech.GHUB|Logitech G HUB|Gaming tools|Settings for Logitech G gaming gear|https://www.logitechg.com/en-us/software/ghub|t
+Corsair.iCUE.5|Corsair iCUE|Gaming tools|Lights, fans and settings for Corsair gear|https://www.corsair.com/icue|
+RazerInc.RazerInstaller.Synapse4|Razer Synapse 4|Gaming tools|Settings for Razer mice, keyboards and headsets|https://www.razer.com/synapse-4|
+Elgato.StreamDeck|Elgato Stream Deck|Gaming tools|Sets up the buttons of an Elgato Stream Deck|https://www.elgato.com/downloads|
+Libretro.RetroArch|RetroArch|Gaming tools|One app for many retro game systems|https://www.retroarch.com/|
+PPSSPPTeam.PPSSPP|PPSSPP|Gaming tools|PSP emulator for games you own|https://www.ppsspp.org/|
+JeffreyPfau.mGBA|mGBA|Gaming tools|Game Boy and GBA emulator for games you own|https://mgba.io/|
+ScummVM.ScummVM|ScummVM|Gaming tools|Runs classic adventure games on modern PCs|https://www.scummvm.org/|
+DOSBoxStaging.DOSBoxStaging|DOSBox Staging|Gaming tools|Runs old MS-DOS games on Windows|https://www.dosbox-staging.org/|
+VideoLAN.VLC|VLC media player|Music and video|Plays almost any video or music file|https://www.videolan.org/vlc/|t
+Spotify.Spotify|Spotify|Music and video|Music and podcast streaming|https://www.spotify.com/download/windows/|tub
+OBSProject.OBSStudio|OBS Studio|Music and video|Records your screen and streams live|https://obsproject.com/|t
+clsid2.mpc-hc|MPC-HC|Music and video|Light and simple classic video player|https://github.com/clsid2/mpc-hc|
+mpv.net|mpv.net|Music and video|Video player based on mpv, with a normal menu|https://github.com/mpvnet-player/mpv.net|
+CodecGuide.K-LiteCodecPack.Standard|K-Lite Codec Pack|Music and video|Video codecs plus the MPC-HC player|https://codecguide.com/|
+CodecGuide.K-LiteCodecPack.Mega|K-Lite Mega Pack|Music and video|The biggest K-Lite pack, with extra codecs and tools|https://codecguide.com/|
+PeterPawlowski.foobar2000|foobar2000|Music and video|Light music player you can customize|https://www.foobar2000.org/|
+Apple.iTunes|iTunes|Music and video|Apple's music library, also backs up iPhones|https://www.apple.com/itunes/|
+Deezer.Deezer|Deezer|Music and video|Music streaming with a free plan|https://www.deezer.com/|b
+Audacity.Audacity|Audacity|Music and video|Records and edits sound|https://www.audacityteam.org/|t
+HandBrake.HandBrake|HandBrake|Music and video|Converts videos and makes them smaller|https://handbrake.fr/|t
+ByteDance.CapCut|CapCut|Music and video|Easy video editor for short clips and captions|https://www.capcut.com/|tb
+KDE.Kdenlive|Kdenlive|Music and video|Full open-source video editor|https://kdenlive.org/|
+Meltytech.Shotcut|Shotcut|Music and video|Free video editor for many formats|https://shotcut.org/|
+OpenShot.OpenShot|OpenShot|Music and video|Simple video editor for beginners|https://www.openshot.org/|
+Streamlabs.Streamlabs|Streamlabs Desktop|Music and video|Live streaming app with ready-made alerts and themes|https://streamlabs.com/|b
+Plex.Plex|Plex|Music and video|Watches the movies and shows on your Plex server|https://www.plex.tv/media-server-downloads/|b
+Plex.PlexMediaServer|Plex Media Server|Music and video|Shares your movies and music with your other devices|https://www.plex.tv/media-server-downloads/|b
+Jellyfin.Server|Jellyfin Server|Music and video|Free media server for your own movies and music|https://jellyfin.org/|
+XBMCFoundation.Kodi|Kodi|Music and video|Media center for the TV or big screen|https://kodi.tv/|
+FlorianHeidenreich.Mp3tag|Mp3tag|Music and video|Edits song titles, covers and other tags|https://www.mp3tag.de/en/|
+MusicBrainz.Picard|MusicBrainz Picard|Music and video|Finds song names and fixes tags automatically|https://picard.musicbrainz.org/|
+MoritzBunkus.MKVToolNix|MKVToolNix|Music and video|Joins, splits and edits MKV video files|https://mkvtoolnix.download/|
+MediaArea.MediaInfo.GUI|MediaInfo|Music and video|Shows the codec and quality of any media file|https://mediaarea.net/MediaInfo|
+Nikse.SubtitleEdit|Subtitle Edit|Music and video|Creates, fixes and syncs subtitles|https://github.com/SubtitleEdit/subtitleedit|
+Musescore.Musescore|MuseScore Studio|Music and video|Writes and plays sheet music|https://musescore.org/|
+Cockos.REAPER|REAPER|Music and video|Music recording studio with a 60-day trial|https://www.reaper.fm/|x
+VB-Audio.Voicemeeter.Banana|Voicemeeter Banana|Music and video|Virtual mixer for your mic, games and music|https://vb-audio.com/Voicemeeter/banana.htm|
+FxSound.FxSound|FxSound|Music and video|Sound booster and equalizer for the whole PC|https://www.fxsound.com/|
+File-New-Project.EarTrumpet|EarTrumpet|Music and video|Volume control for each app, from the taskbar|https://eartrumpet.app/|
+AntoineAflalo.SoundSwitch|SoundSwitch|Music and video|Switches speakers or headset with a hotkey|https://soundswitch.aaflalo.me/|
+7zip.7zip|7-Zip|Utilities|Opens and makes zip, 7z, rar and other archives|https://www.7-zip.org/|t
+M2Team.NanaZip|NanaZip|Utilities|7-Zip with the Windows 11 right-click menu|https://github.com/M2Team/NanaZip|
+RARLab.WinRAR|WinRAR|Utilities|Makes and opens RAR and ZIP archives|https://www.win-rar.com/|tx
+Microsoft.PowerToys|PowerToys|Utilities|Extra Windows tools made by Microsoft|https://learn.microsoft.com/windows/powertoys/|t
+voidtools.Everything|Everything|Utilities|Finds any file by name as you type|https://www.voidtools.com/|t
+ShareX.ShareX|ShareX|Utilities|Screenshots, screen recording and quick sharing|https://getsharex.com/|t
+Greenshot.Greenshot|Greenshot|Utilities|Simple screenshots with arrows, text and blur|https://getgreenshot.org/|
+Rufus.Rufus|Rufus|Utilities|Makes a bootable USB stick from an ISO file|https://rufus.ie/|t
+Ventoy.Ventoy|Ventoy|Utilities|One USB stick that can start many ISO files|https://www.ventoy.net/|
+Balena.Etcher|balenaEtcher|Utilities|Writes system images to USB sticks and SD cards|https://etcher.balena.io/|
+qBittorrent.qBittorrent|qBittorrent|Utilities|Torrent app with no ads|https://www.qbittorrent.org/|t
+CodeSector.TeraCopy|TeraCopy|Utilities|Copies big files and checks them after|https://codesector.com/teracopy|b
+RevoUninstaller.RevoUninstaller|Revo Uninstaller|Utilities|Removes apps and the files they leave behind|https://www.revouninstaller.com/|b
+Klocman.BulkCrapUninstaller|BCUninstaller|Utilities|Removes many apps in one go|https://www.bcuninstaller.com/|
+AntibodySoftware.WizTree|WizTree|Utilities|Shows what is filling up your drive|https://diskanalyzer.com/|t
+Flow-Launcher.Flow-Launcher|Flow Launcher|Utilities|Start apps and find files from the keyboard|https://www.flowlauncher.com/|
+AutoHotkey.AutoHotkey|AutoHotkey|Utilities|Make your own hotkeys and small scripts|https://www.autohotkey.com/|
+Ditto.Ditto|Ditto|Utilities|Remembers the things you copied before|https://sabrogden.github.io/Ditto/|
+QL-Win.QuickLook|QuickLook|Utilities|Press Space to preview a file|https://github.com/QL-Win/QuickLook|
+LocalSend.LocalSend|LocalSend|Utilities|Send files to phones and PCs on the same network|https://localsend.org/|
+flux.flux|f.lux|Utilities|Warmer screen colors in the evening|https://justgetflux.com/|
+CPUID.CPU-Z|CPU-Z|PC check and drivers|Shows CPU, board and RAM details|https://www.cpuid.com/softwares/cpu-z.html|t
+TechPowerUp.GPU-Z|GPU-Z|PC check and drivers|Shows graphics card details and sensors|https://www.techpowerup.com/gpuz/|t
+REALiX.HWiNFO|HWiNFO|PC check and drivers|All temperatures, speeds and PC part details|https://www.hwinfo.com/|tb
+CPUID.HWMonitor|HWMonitor|PC check and drivers|Simple list of temperatures, fans and voltages|https://www.cpuid.com/softwares/hwmonitor.html|b
+CrystalDewWorld.CrystalDiskInfo|CrystalDiskInfo|PC check and drivers|Health and temperature of your drives|https://crystalmark.info/en/software/crystaldiskinfo/|t
+CrystalDewWorld.CrystalDiskMark|CrystalDiskMark|PC check and drivers|Tests how fast a drive reads and writes|https://crystalmark.info/en/software/crystaldiskmark/|
+OCBase.OCCT.Personal|OCCT|PC check and drivers|Stress test for CPU, GPU, RAM and power supply|https://www.ocbase.com/|b
+Maxon.CinebenchR23|Cinebench R23|PC check and drivers|CPU speed test with a score to compare|https://www.maxon.net/en/cinebench|
+Geeks3D.FurMark.2|FurMark 2|PC check and drivers|Heavy graphics card heat and stability test|https://geeks3d.com/furmark/|
+Rem0o.FanControl|FanControl|PC check and drivers|Set your own fan curves|https://getfancontrol.com/|
+Resplendence.LatencyMon|LatencyMon|PC check and drivers|Finds drivers that cause sound crackle and stutter|https://www.resplendence.com/latencymon|b
+Ookla.Speedtest.Desktop|Speedtest|PC check and drivers|Tests internet speed and ping|https://www.speedtest.net/apps/windows|
+Microsoft.Sysinternals.Autoruns|Autoruns|PC check and drivers|Lists everything that starts with Windows|https://learn.microsoft.com/sysinternals/downloads/autoruns|
+Microsoft.Sysinternals.ProcessExplorer|Process Explorer|PC check and drivers|A more detailed Task Manager from Microsoft|https://learn.microsoft.com/sysinternals/downloads/process-explorer|
+Wagnardsoft.DisplayDriverUninstaller|DDU|PC check and drivers|Fully removes old graphics drivers|https://www.wagnardsoft.com/display-driver-uninstaller-ddu|t
+TechPowerUp.NVCleanstall|NVCleanstall|PC check and drivers|Installs NVIDIA drivers without the extra parts|https://www.techpowerup.com/nvcleanstall/|
+Intel.IntelDriverAndSupportAssistant|Intel Driver Assistant|PC check and drivers|Finds driver updates for Intel parts|https://www.intel.com/content/www/us/en/support/detect.html|
+Bitwarden.Bitwarden|Bitwarden|Security|Password manager that syncs to all your devices|https://bitwarden.com/|tb
+KeePassXCTeam.KeePassXC|KeePassXC|Security|Password manager that stays on your PC|https://keepassxc.org/|t
+Malwarebytes.Malwarebytes|Malwarebytes|Security|Scans for and removes malware|https://www.malwarebytes.com/|tb
+Malwarebytes.AdwCleaner|AdwCleaner|Security|Quick scan for adware and unwanted toolbars|https://www.malwarebytes.com/adwcleaner|
+Proton.ProtonVPN|Proton VPN|Security|VPN with a free plan|https://protonvpn.com/|tb
+Proton.ProtonPass|Proton Pass|Security|Password manager with email aliases|https://proton.me/pass|b
+ente-io.auth-desktop|Ente Auth|Security|Two-step login codes with backup|https://ente.io/auth/|
+WireGuard.WireGuard|WireGuard|Security|Connects to your own or work VPN server|https://www.wireguard.com/|
+Tailscale.Tailscale|Tailscale|Security|Private network between your own devices|https://tailscale.com/|b
+Cloudflare.Warp|Cloudflare WARP|Security|Encrypted 1.1.1.1 DNS and internet connection|https://one.one.one.one/|b
+IDRIX.VeraCrypt|VeraCrypt|Security|Locks files, drives and USB sticks with a password|https://veracrypt.io/|
+TheDocumentFoundation.LibreOffice|LibreOffice|Office and documents|Free office: documents, sheets and slides|https://www.libreoffice.org/|t
+ONLYOFFICE.DesktopEditors|ONLYOFFICE|Office and documents|Office apps that look like Microsoft Office|https://www.onlyoffice.com/|t
+Notion.Notion|Notion|Office and documents|Notes, to-do lists and shared pages online|https://www.notion.com/|tb
+Obsidian.Obsidian|Obsidian|Office and documents|Notes kept as plain files on your PC|https://obsidian.md/|t
+SumatraPDF.SumatraPDF|SumatraPDF|Office and documents|Small, fast PDF and e-book reader|https://www.sumatrapdfreader.org/|t
+Adobe.Acrobat.Reader.64-bit|Adobe Acrobat Reader|Office and documents|The standard PDF reader from Adobe|https://www.adobe.com/acrobat/pdf-reader.html|tb
+Foxit.FoxitReader|Foxit PDF Reader|Office and documents|PDF reader with notes and form filling|https://www.foxit.com/pdf-reader/|b
+geeksoftwareGmbH.PDF24Creator|PDF24 Creator|Office and documents|Merge, split, shrink and convert PDFs|https://www.pdf24.org/|
+Google.GoogleDrive|Google Drive|Office and documents|Google cloud files in File Explorer|https://workspace.google.com/products/drive/|tb
+Dropbox.Dropbox|Dropbox|Office and documents|Cloud folder that syncs between devices|https://www.dropbox.com/|b
+calibre.calibre|calibre|Office and documents|Sort, convert and send e-books to a reader|https://calibre-ebook.com/|
+BlenderFoundation.Blender|Blender|Creative|3D models, animation and rendering|https://www.blender.org/|t
+GIMP.GIMP.3|GIMP|Creative|Photo and picture editor|https://www.gimp.org/|t
+KDE.Krita|Krita|Creative|Digital painting and drawing|https://krita.org/|t
+dotPDN.PaintDotNet|Paint.NET|Creative|Easy picture editor, a step up from Paint|https://getpaint.net/|t
+Inkscape.Inkscape|Inkscape|Creative|Draws logos and other vector art|https://inkscape.org/|
+Canva.Affinity|Affinity|Creative|Photo, design and page layout in one app|https://www.affinity.studio/|b
+Figma.Figma|Figma|Creative|Design app and web screens as a team|https://www.figma.com/|b
+Microsoft.VisualStudioCode|VS Code|Coding|Code editor with add-ons for every language|https://code.visualstudio.com/|t
+Git.Git|Git|Coding|Keeps the history of your code|https://gitforwindows.org/|t
+GitHub.GitHubDesktop|GitHub Desktop|Coding|Use Git and GitHub without typing commands|https://github.com/apps/desktop|t
+Python.Python.3.15|Python 3.15|Coding|The Python language, newest version|https://www.python.org/|t
+OpenJS.NodeJS.LTS|Node.js LTS|Coding|Runs JavaScript apps, long support version|https://nodejs.org/|t
+Microsoft.WindowsTerminal|Windows Terminal|Coding|Command windows in tabs, by Microsoft|https://learn.microsoft.com/windows/terminal/|
+Microsoft.PowerShell|PowerShell 7|Coding|The newer PowerShell, next to the built-in one|https://learn.microsoft.com/powershell/|
+Notepad++.Notepad++|Notepad++|Coding|Fast text and code editor with tabs|https://notepad-plus-plus.org/|t
+Docker.DockerDesktop|Docker Desktop|Coding|Runs apps in containers|https://www.docker.com/products/docker-desktop/|b
+Microsoft.VisualStudio.Community|Visual Studio Community|Coding|Full tool for C#, C++ and game code, very large|https://visualstudio.microsoft.com/|
+EclipseAdoptium.Temurin.25.JDK|Java 25 JDK (Temurin)|Coding|Tools for writing Java programs|https://adoptium.net/|
+Postman.Postman|Postman|Coding|Send test requests to web services|https://www.postman.com/|b
+Oracle.VirtualBox|VirtualBox|Coding|Run another system in a window|https://www.virtualbox.org/|
+Microsoft.VCRedist.2015+.x64|Visual C++ 2015+ x64|Files games need|Needed by most new games and apps|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|t
+Microsoft.VCRedist.2015+.x86|Visual C++ 2015+ x86|Files games need|Needed by many 32-bit games and apps|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|t
+Microsoft.VCRedist.2013.x64|Visual C++ 2013 x64|Files games need|For 64-bit games from around 2013 to 2015|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|
+Microsoft.VCRedist.2013.x86|Visual C++ 2013 x86|Files games need|For 32-bit games from around 2013 to 2015|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|
+Microsoft.VCRedist.2012.x64|Visual C++ 2012 x64|Files games need|For 64-bit games from around 2012|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|
+Microsoft.VCRedist.2012.x86|Visual C++ 2012 x86|Files games need|For 32-bit games from around 2012|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|
+Microsoft.VCRedist.2010.x64|Visual C++ 2010 x64|Files games need|For 64-bit games from around 2010|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|
+Microsoft.VCRedist.2010.x86|Visual C++ 2010 x86|Files games need|For 32-bit games from around 2010|https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist|
+Microsoft.DotNet.DesktopRuntime.10|.NET Desktop 10|Files games need|Runs apps made with .NET 10|https://dotnet.microsoft.com/|t
+Microsoft.DotNet.DesktopRuntime.9|.NET Desktop 9|Files games need|Runs .NET 9 apps, updates ended Nov 2026|https://dotnet.microsoft.com/|
+Microsoft.DotNet.DesktopRuntime.8|.NET Desktop 8|Files games need|Runs .NET 8 apps, updates ended Nov 2026|https://dotnet.microsoft.com/|t
+Microsoft.DirectX|DirectX old game files|Files games need|DirectX 9, 10 and 11 files for older games|https://www.microsoft.com/en-us/download/details.aspx?id=35|t
+Microsoft.XNARedist|XNA Framework 4.0|Files games need|Needed by some older indie games|https://www.microsoft.com/en-us/download/details.aspx?id=20914|
+EclipseAdoptium.Temurin.21.JRE|Java 21 (Temurin)|Files games need|Runs Java apps and many Minecraft tools|https://adoptium.net/|
+'@
+
+# Sets: one click ticks these apps. You still see the list and choose before anything installs.
+$script:AppSets = @(
+    @{ Name = 'Everyday'; Text = 'A browser, music, video, files and documents'
+       Ids = @('Google.Chrome', 'VideoLAN.VLC', '7zip.7zip', 'Spotify.Spotify', 'SumatraPDF.SumatraPDF', 'voidtools.Everything', 'Telegram.TelegramDesktop') },
+    @{ Name = 'Gaming'; Text = 'Launchers, voice chat and the files games need'
+       Ids = @('Valve.Steam', 'EpicGames.EpicGamesLauncher', 'Discord.Discord', 'Guru3D.Afterburner', 'Guru3D.RTSS', 'Microsoft.VCRedist.2015+.x64', 'Microsoft.VCRedist.2015+.x86', 'Microsoft.DirectX') },
+    @{ Name = 'Creator'; Text = 'Recording, editing and drawing'
+       Ids = @('OBSProject.OBSStudio', 'Audacity.Audacity', 'HandBrake.HandBrake', 'KDE.Kdenlive', 'GIMP.GIMP.3', 'BlenderFoundation.Blender', 'ShareX.ShareX') },
+    @{ Name = 'Office and school'; Text = 'Documents, notes and PDFs'
+       Ids = @('TheDocumentFoundation.LibreOffice', 'Obsidian.Obsidian', 'SumatraPDF.SumatraPDF', 'Zoom.Zoom', '7zip.7zip', 'geeksoftwareGmbH.PDF24Creator') },
+    @{ Name = 'Coding'; Text = 'Editor, Git and languages'
+       Ids = @('Microsoft.VisualStudioCode', 'Git.Git', 'GitHub.GitHubDesktop', 'OpenJS.NodeJS.LTS', 'Python.Python.3.15', 'Microsoft.WindowsTerminal') },
+    @{ Name = 'Check this PC'; Text = 'Temperatures, drive health and part details'
+       Ids = @('REALiX.HWiNFO', 'CPUID.CPU-Z', 'TechPowerUp.GPU-Z', 'CrystalDewWorld.CrystalDiskInfo', 'OCBase.OCCT.Personal') })
+
+# The logos of the apps above, in one picture: 14 in a row, 64 x 64 each, in the order of the list.
+# It is used only when it is exactly this picture.
+$script:IconHash = '4bd68f8f9685d75e5165bc08032a1c8bdde836f6bff8388cbabc2cf377b86408'
+$script:IconUrl = 'https://github.com/iTempzy/RigCare/releases/download/v{0}/app-icons.png'
+
+# ---- repairs. Steps and Side are shown before anything starts.
+$script:RepairGroups = @('Desktop and Windows', 'Internet and updates', 'Check the hardware')
+$script:RepairData = @(
+    @{ Id = 'explorer'; Group = 'Desktop and Windows'; Name = 'Restart the taskbar and desktop'
+       Why = 'For a frozen or missing taskbar, or icons that do not react.'
+       When = 'the taskbar, the desktop or a folder window hangs.'
+       Steps = @('Closes and opens Explorer again'); Side = 'Open folder windows close, and a file copy that is running stops.' },
+    @{ Id = 'icons'; Group = 'Desktop and Windows'; Name = 'Fix wrong or blank icons'
+       Why = 'Windows draws all icons and thumbnails again.'
+       When = 'icons are white, blank or show the wrong picture.'
+       Steps = @('Removes Windows'' stored pictures of icons and thumbnails', 'Restarts the taskbar and desktop'); Side = 'Open folder windows close, and a file copy that is running stops. Folders with many photos open slower the first time.' },
+    @{ Id = 'start'; Group = 'Desktop and Windows'; Name = 'Repair the Start menu and search'
+       Why = 'For a Start menu that does not open, or search that finds nothing.'
+       When = 'Start or search does not open or stays empty.'
+       Steps = @('Restarts Start and search', 'Registers their Windows parts again, only if Windows says they are broken'); Side = '' },
+    @{ Id = 'clock'; Group = 'Desktop and Windows'; Name = 'Set the clock right'
+       Why = 'A wrong clock breaks websites, sign-ins and some games.'
+       When = 'the time is wrong, or sites say their certificate is not valid.'
+       Steps = @('Measures how far the clock is off', 'Asks Windows'' time server for the right time'); Side = '' },
+    @{ Id = 'printer'; Group = 'Desktop and Windows'; Name = 'Clear a stuck print queue'
+       Why = 'For print jobs that never print and can not be deleted.'
+       When = 'a print job is stuck.'
+       Steps = @('Stops the print service, removes the waiting jobs, and starts it again'); Side = 'All waiting print jobs on this PC are removed. Print them again after.' },
+    @{ Id = 'store'; Group = 'Desktop and Windows'; Name = 'Reset the Microsoft Store'
+       Why = 'For a Store that does not open or downloads that hang.'
+       When = 'the Store does not open or does not download.'
+       Steps = @('Empties the Store''s temporary files with Microsoft''s own tool'); Side = 'An empty window opens for a moment. Your apps stay.' },
+    @{ Id = 'update'; Group = 'Internet and updates'; Name = 'Fix Windows Update'
+       Why = 'For updates that are stuck, loop or always fail.'
+       When = 'Windows Update shows an error again and again.'
+       Steps = @('Stops the update services', 'Sets the two update cache folders aside (nothing is deleted)', 'Switches the update services on if a tool switched them off, and starts them again')
+       Side = 'Updates that were downloaded but not installed download again, and the update history starts empty.' },
+    @{ Id = 'network'; Group = 'Internet and updates'; Name = 'Reset the network'
+       Why = 'For no internet, when flushing the DNS did not help.'
+       When = 'other devices are online but this PC is not, or only some apps connect.'
+       Steps = @('Writes down your network settings in a file', 'Resets Winsock and the IP settings to how Windows ships them', 'Flushes the DNS')
+       Side = 'Needs a restart. An IP address or DNS set by hand goes back to automatic. A VPN app may need a repair after.' },
+    @{ Id = 'winget'; Group = 'Internet and updates'; Name = 'Fix winget (the app installer)'
+       Why = 'The Apps page needs winget. It is part of Windows.'
+       When = 'apps do not install, or RigCare says winget is missing.'
+       Steps = @('Checks winget', 'Switches it on for your account if it is off', 'Loads its app list again, and resets the list to Microsoft''s own sources if it is damaged'); Side = '' },
+    @{ Id = 'disk'; Group = 'Check the hardware'; Name = 'Check the drives for errors'
+       Why = 'Looks for damage in the file system of your drives.'
+       When = 'files are damaged, or a game or app often can not read its files.'
+       Steps = @('Checks each drive while Windows keeps running', 'Windows may fix small errors on the spot'); Side = 'Drives are busy meanwhile. On a big hard disk it can take a long time.' },
+    @{ Id = 'memory'; Group = 'Check the hardware'; Name = 'Test the memory (RAM)'
+       Why = 'For crashes at random times, or after XMP, EXPO or overclocking.'
+       When = 'the PC crashes or games close at random times.'
+       Steps = @('Opens the memory test of Windows', 'You choose when it restarts and tests'); Side = 'You can not use the PC during the test, about 20 minutes.' },
+    @{ Id = 'recovery'; Group = 'Check the hardware'; Name = 'Restart into the recovery screen'
+       Why = 'Safe Mode, System Restore and Startup Repair are there.'
+       When = 'you need Safe Mode, or Windows only half works.'
+       Steps = @('Restarts the PC in 30 seconds, into the blue recovery screen'); Side = 'Save your work first. You can cancel in the 30 seconds. If the drive uses BitLocker or device encryption, have your recovery key ready (account.microsoft.com/devices/recoverykey): Safe Mode asks for it.' },
+    @{ Id = 'bios'; Group = 'Check the hardware'; Name = 'Restart into the BIOS'
+       Why = 'No need to press Del or F2 at the right moment.'
+       When = 'you want to turn on XMP or EXPO, or change another BIOS setting.'
+       Steps = @('Restarts the PC in 30 seconds, into the BIOS'); Side = 'Save your work first. If the drive uses BitLocker, have your recovery key ready before you change BIOS settings.' })
+
+# ---- how Windows updates arrive
+$script:UpdateChoices = @(
+    @{ Id = 'default'; Name = 'Windows default'; Home = $true
+       Text = 'Updates come as soon as Microsoft offers them. This also ends a pause and removes update rules other tools have set, so waiting updates start to download.' },
+    @{ Id = 'security'; Name = 'Security first'; Home = $false
+       Text = 'Monthly security updates come after 5 days, the big yearly Windows version after 120 days, when others have tested it. Windows then treats this PC as managed: some brand-new features come later too.' },
+    @{ Id = 'pause7'; Name = 'Pause for 1 week'; Home = $true
+       Text = 'No updates for 7 days, for example during a tournament or a trip. They come back by themselves. No security fixes arrive meanwhile.' },
+    @{ Id = 'pause35'; Name = 'Pause for 5 weeks'; Home = $true
+       Text = 'The longest pause Windows allows. Updates come back by themselves after it. No security fixes arrive meanwhile.' })
+
+# ---- Windows features. Feature = Windows' own names; the first one decides if it shows as on.
+$script:FeatureData = @(
+    @{ Id = 'sandbox'; Feature = @('Containers-DisposableClientVM'); Virt = $true; Name = 'Windows Sandbox'
+       Text = 'A clean, throw-away Windows in a window, to try programs you do not trust. Everything in it is gone when you close it.' },
+    @{ Id = 'wsl'; Feature = @('Microsoft-Windows-Subsystem-Linux', 'VirtualMachinePlatform'); Virt = $true; Name = 'Linux on Windows (WSL)'
+       Text = 'Runs Linux tools inside Windows, mostly for coding. After the restart, open Terminal and type: wsl --install' },
+    @{ Id = 'hyperv'; Feature = @('Microsoft-Hyper-V-All'); Virt = $true; Name = 'Hyper-V'
+       Text = 'Microsoft''s own virtual PCs. VMware, VirtualBox and some game anti-cheat can have trouble while it is on.' },
+    @{ Id = 'vmp'; Feature = @('VirtualMachinePlatform'); Virt = $true; Name = 'Virtual Machine Platform'
+       Text = 'Some Android emulators ask for it, and Linux on Windows needs it.' },
+    @{ Id = 'net35'; Feature = @('NetFx3'); Virt = $false; Name = '.NET Framework 3.5'
+       Text = 'For older programs and games that ask for .NET 2.0, 3.0 or 3.5.' },
+    @{ Id = 'directplay'; Feature = @('DirectPlay'); Virt = $false; Name = 'DirectPlay'
+       Text = 'For very old games (about 1996 to 2004) that ask for it. Switch it off again when you do not play them.' })
+
+# ---- classic Windows panels: name, what is opened, what it is for
+$script:PanelList = @(
+    @('Control Panel', 'control', 'The old control panel'),
+    @('Programs and Features', 'cpl:appwiz.cpl', 'Uninstall or change programs'),
+    @('Network connections', 'cpl:ncpa.cpl', 'Your network adapters'),
+    @('Power options', 'cpl:powercfg.cpl', 'Power plans'),
+    @('Sound', 'cpl:mmsys.cpl', 'Speakers, microphones and their settings'),
+    @('Mouse', 'cpl:main.cpl', 'Pointer speed and buttons'),
+    @('Date and time', 'cpl:timedate.cpl', 'Clock and time zone'),
+    @('Region', 'cpl:intl.cpl', 'Date, time and number formats'),
+    @('Advanced system settings', 'exe:SystemPropertiesAdvanced.exe', 'Performance, startup and environment variables'),
+    @('System Restore', 'exe:rstrui.exe', 'Go back to an earlier restore point'),
+    @('Device Manager', 'msc:devmgmt.msc', 'Devices and drivers'),
+    @('Disk Management', 'msc:diskmgmt.msc', 'For advanced users: drives and partitions'),
+    @('Services', 'msc:services.msc', 'For advanced users: Windows services'),
+    @('Task Scheduler', 'msc:taskschd.msc', 'Tasks that start by themselves'),
+    @('Event Viewer', 'msc:eventvwr.msc', 'What Windows and apps wrote down'),
+    @('Reliability history', 'exe:perfmon.exe /rel', 'A calendar of crashes and installs'),
+    @('Resource Monitor', 'exe:resmon.exe', 'What uses the processor, disk and network'),
+    @('System information', 'exe:msinfo32.exe', 'All parts of this PC in detail'),
+    @('DirectX diagnostics', 'exe:dxdiag.exe', 'Graphics and sound details for game support'),
+    @('Indexing options', 'control:/name Microsoft.IndexingOptions', 'What Windows search looks through'),
+    @('Taskbar settings', 'uri:ms-settings:taskbar', 'Widgets and the search box: Windows lets only you change these'),
+    @('Active hours', 'uri:ms-settings:windowsupdate-activehours', 'When Windows must not restart for updates'),
+    @('Storage Sense', 'uri:ms-settings:storagepolicies', 'Let Windows clean up by itself'),
+    @('All settings in one list', 'shell:::{ED7BA470-8E54-465E-825C-99712043E01C}', 'About 200 shortcuts in one window'))
+
+# =============================================================================
+#  The parts below are used by the RigCare window (the text version above uses
+#  the same cleanup, tweak and check code).
+# =============================================================================
+
+# A line for the job log. In the window it goes to "Details", in text mode it is printed.
+function Write-JobLog([string]$Text) { Say ('   ' + $Text) DarkGray }
+
+# True when Stop was pressed. The current step is always finished first.
+function Test-JobStop { return $false }
+
+# ------------------------------------------------------- one switch per tweak --
+
+# Tweaks made only of registry values, one per @{}. Each value in Reg is:
+#   hive, key, name, type, value when ON, Windows' own value ($null = not there)
+# Need: only on a PC that has it. Pol: a policy that wins over this setting.
+# Keep: already on without RigCare, so it is not switched off here. Page: where
+# to change it by hand if Windows does not let another program do it.
+# Level: 'safe' = switch it freely, 'care' = it asks first and says the downside.
+# Apply: now, explorer (Explorer restarts), signout, restart.
+# Min / Max: Windows build range (22000 = Windows 11), 0 = no limit.
+
+# -All: also the values that only another Windows version gets (to find what was saved there)
+function Get-TweakReg($Def, [switch]$All) {
+    foreach ($r in @($Def.Reg)) {
+        # A 7th part means: only on Windows 10, or only where Windows has this class (the second right-click menu)
+        if ($All) { }
+        elseif (@($r).Count -gt 6 -and $r[6] -eq 'win10') { if ([Environment]::OSVersion.Version.Build -ge 22000) { continue } }
+        elseif (@($r).Count -gt 6 -and -not (Test-Path -LiteralPath ('HKLM:\' + ($r[1] -replace '\\InprocServer32$', '')))) { continue }
+        # HKUD = the sign-in screen, before anyone is signed in
+        $root = switch ($r[0]) { 'HKCU' { $script:U.Reg } 'HKUD' { 'Registry::HKEY_USERS\.DEFAULT' } default { 'HKLM:' } }
+        $x = [pscustomobject]@{ Path = ($root + '\' + $r[1]); Name = $r[2]; Type = $r[3]; On = $r[4]; Off = $r[5] }
+        if ($x.Type -eq 'Bit2') {
+            # One bit of a number that is saved as text: the other bits stay as they are
+            $n = [int64]0
+            if (-not [int64]::TryParse([string](Get-RegValue $x.Path $x.Name), [ref]$n)) { $n = [int64]$r[5] }
+            $x.Type = 'String'; $x.On = [string]($n -bor 2); $x.Off = [string]($n -band (-bnot [int64]2))
+        }
+        if ($x.Type -eq 'Upto') {
+            # This number or a lower one is fine: a lower one is left as it is
+            $x.Type = 'DWord'
+            $n = Get-RegValue $x.Path $x.Name
+            if ($null -ne $n -and [int64]$n -ge 0 -and [int64]$n -lt [int64]$x.On) { $x.On = [int]$n }
+        }
+        $x
+    }
 }
+
+function Get-TweakDef([string]$Id) {
+    foreach ($d in $script:TweakData) { if ($d.Id -eq $Id) { return $d } }
+    return $null
+}
+
+function Test-TweakFits($Def) {
+    $build = [Environment]::OSVersion.Version.Build
+    if ([int]$Def.Min -gt 0 -and $build -lt [int]$Def.Min -and -not ($Def.Win10 -and $build -lt 22000)) { return $false }
+    if ([int]$Def.Max -gt 0 -and $build -gt [int]$Def.Max) { return $false }
+    # Came with a monthly update: Ubr is the number after the dot in 26200.9278
+    if ([int]$Def.Ubr -gt 0 -and $build -le 26299 -and [int](Get-RegValue 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' 'UBR') -lt [int]$Def.Ubr) { return $false }
+    # An older way to do the same as another switch: only when that one is not there
+    if ($Def.Unless -and (Test-TweakFits (Get-TweakDef $Def.Unless))) { return $false }
+    if ($Def.Need -eq 'desktop' -and $script:IsLaptop) { return $false }
+    if ($Def.Need -eq 'hiber' -and -not (Test-Hibernation)) { return $false }
+    if ($Def.Need -eq 'pro' -and (Test-HomeEdition)) { return $false }
+    if ($Def.Need -eq 'domode' -and -not (Get-Command Set-DODownloadMode -ErrorAction SilentlyContinue)) { return $false }
+    return $true
+}
+
+# Same value? Numbers are compared as numbers, text as text.
+function Test-SameValue($Now, $Want) {
+    if ($null -eq $Want) { return ($null -eq $Now) }
+    if ($null -eq $Now) { return $false }
+    if ($Want -is [int]) { try { return ([int64]$Now -eq [int64]$Want) } catch { return $false } }
+    return ([string]$Now -eq [string]$Want)
+}
+
+# Is a tweak of the list on right now? Every one of its values has to be right.
+function Test-TweakData($Def) {
+    if ($Def.Id -eq 'hibernation') { return (-not (Test-Hibernation)) }
+    if ($Def.Id -eq 'sharing') { return ([string](Get-DODownloadMode -ErrorAction SilentlyContinue) -eq 'CdnOnly') }
+    foreach ($r in @(Get-TweakReg $Def)) {
+        $now = Get-RegValue $r.Path $r.Name
+        # A value that is not there counts as Windows' default
+        if ($null -eq $now -and $null -ne $r.Off) { $now = $r.Off }
+        if (-not (Test-SameValue $now $r.On)) { return $false }
+    }
+    return $true
+}
+
+function Test-Hibernation {
+    return ((Get-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Power' 'HibernateEnabled') -eq 1)
+}
+
+# Hibernation on again, with the same file size as before
+function Restore-Hibernation($e) {
+    if (-not $e.On) { & powercfg.exe /hibernate off 2>$null | Out-Null; return (-not (Test-Hibernation)) }
+    & powercfg.exe /hibernate on 2>$null | Out-Null
+    if ([string]$e.Type -eq '1') { & powercfg.exe /hibernate /size 0 2>$null | Out-Null; & powercfg.exe /hibernate /type reduced 2>$null | Out-Null }
+    elseif ([string]$e.Size -match '^\d{2,3}$' -and [int]$e.Size -ge 40 -and [int]$e.Size -le 100) { & powercfg.exe /hibernate /size ([int]$e.Size) 2>$null | Out-Null }
+    return (Test-Hibernation)
+}
+
+# The classic right-click menu is an empty key that hides the new menu. Undo
+# removes that key again, and only if it is exactly one of these. Newer Windows
+# 11 builds look for the second one.
+$script:ClassicKeys = @('\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}', '\Software\Classes\CLSID\{51668040-5e31-4023-bbe3-149163bd80f1}')
+
+function Set-TweakData($Def) {
+    if ($Def.Id -eq 'hibernation') {
+        Save-Special 'hiber'
+        & powercfg.exe /hibernate off 2>$null | Out-Null
+        return
+    }
+    if ($Def.Id -eq 'sharing') {
+        Save-Special 'domode'
+        Set-DODownloadMode -DownloadMode CdnOnly -ErrorAction Stop
+        return
+    }
+    foreach ($r in @(Get-TweakReg $Def)) {
+        if ($null -eq $r.On) {
+            # ON means "this value is not there": save it, then take it away
+            if ($null -ne (Get-RegValue $r.Path $r.Name)) { Save-RegValue $r.Path $r.Name; Remove-Reg $r.Path $r.Name }
+        } else { Set-Reg $r.Path $r.Name $r.On $r.Type }
+    }
+}
+
+# Which saved values belong to one tweak (also those saved by older versions)
+function Get-TweakKeys([string]$Id) {
+    $HK = $script:U.Reg
+    $def = Get-TweakDef $Id
+    if ($def) {
+        if ($Id -eq 'hibernation') { return @('hiber') }
+        if ($Id -eq 'sharing') { return @('domode') }
+        return @(Get-TweakReg $def -All | ForEach-Object { "reg|$($_.Path)|$($_.Name)" })
+    }
+    switch ($Id) {
+        'updates' { return @(@($script:UpdRules) + @($script:UpdOld) + @($script:UpdServer) | ForEach-Object { "reg|$($script:UpdKey + $_[0])|$($_[1])" }) }
+        'power' { return @('power') }
+        'pagefile' { return @('pagefile') }
+        'telemetry' { return @('svc|DiagTrack') }
+        'gamemode' { return @("reg|$HK\Software\Microsoft\GameBar|AutoGameModeEnabled", "reg|$HK\Software\Microsoft\GameBar|AllowAutoGameMode") }
+        'recording' { return @("reg|$HK\System\GameConfigStore|GameDVR_Enabled", "reg|$HK\Software\Microsoft\Windows\CurrentVersion\GameDVR|AppCaptureEnabled",
+                               "reg|$HK\Software\Microsoft\Windows\CurrentVersion\GameDVR|HistoricalCaptureEnabled") }
+        'mouse' { return @(@('MouseSpeed', 'MouseThreshold1', 'MouseThreshold2') | ForEach-Object { "reg|$HK\Control Panel\Mouse|$_" }) }
+        'sticky' { return @($script:AccessKeys | ForEach-Object { "reg|$HK\Control Panel\Accessibility\$($_[0])|Flags" }) }
+        'hags' { return @('reg|HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers|HwSchMode') }
+        'windowed' { return @("reg|$HK\Software\Microsoft\DirectX\UserGpuPreferences|DirectXUserGlobalSettings") }
+        'animations' { return @("reg|$HK\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize|EnableTransparency",
+                                "reg|$HK\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced|TaskbarAnimations",
+                                "reg|$HK\Control Panel\Desktop\WindowMetrics|MinAnimate") }
+    }
+    return @()
+}
+
+# Everything RigCare's tweaks can ever write. Only these are put back from the
+# saved file, so an edited file can never make RigCare (which runs as admin)
+# write anything else.
+function Test-KnownEntry($e) {
+    if ($e.Kind -eq 'svc') { return ([string]$e.Name -eq 'DiagTrack' -and @('Automatic', 'Manual', 'Disabled', 'AutomaticDelayedStart') -contains [string]$e.StartType) }
+    if ($e.Kind -eq 'power') { return ([string]$e.Guid -match ('^' + $script:GuidRx + '$')) }
+    if ($e.Kind -eq 'domode') { return (@('CdnOnly', 'Lan', 'Internet') -contains [string]$e.Mode) }
+    if ($e.Kind -ne 'reg') { return ($e.Kind -in 'pagefile', 'hiber') }
+    if ($null -eq $script:KnownKeys) {
+        $script:KnownKeys = @{}
+        $ids = @('gamemode', 'recording', 'mouse', 'sticky', 'hags', 'windowed', 'animations', 'updates') + @($script:TweakData | ForEach-Object { $_.Id })
+        foreach ($id in $ids) { foreach ($k in @(Get-TweakKeys $id)) { $script:KnownKeys[(Get-PlainKey $k)] = $true } }
+    }
+    return $script:KnownKeys.ContainsKey((Get-PlainKey ('reg|' + [string]$e.Path + '|' + [string]$e.Name)))
+}
+
+# HKCU:\X, Registry::HKEY_USERS\S-1-5-21...\X: the same setting, so the same plain key
+function Get-PlainKey([string]$Key) {
+    return ($Key -replace '^reg\|(HKCU:|Registry::HKEY_USERS\\S-1-[\d-]+)\\', 'user|').ToLowerInvariant()
+}
+
+# Puts one tweak back: your own old values when RigCare saved them, otherwise
+# the values Windows has by default.
+function Undo-Tweak([string]$Id) {
+    Read-Backup
+    foreach ($k in @(Get-TweakKeys $Id)) {
+        if (-not $script:Backup.ContainsKey($k)) { continue }
+        if (Restore-Entry $script:Backup[$k]) { $script:Backup.Remove($k) }
+    }
+    $script:Backup.Remove("tweak|$Id")
+    [void](Write-Backup)
+    if ($Id -eq 'mouse') { Update-MouseNow }
+    # It was already on before RigCare: switching it off means Windows' default
+    if (Test-Tweak $Id) { Set-TweakDefault $Id }
+    return (-not (Test-Tweak $Id))
+}
+
+# Windows' own default of a tweak. The value it replaces is saved too, so
+# "Put everything back" still knows how this PC was.
+function Set-TweakDefault([string]$Id) {
+    $HK = $script:U.Reg
+    $def = Get-TweakDef $Id
+    if ($def) {
+        if ($Id -eq 'hibernation') { Save-Special 'hiber'; & powercfg.exe /hibernate on 2>$null | Out-Null; return }
+        if ($Id -eq 'sharing') { Save-Special 'domode'; Set-DODownloadMode -DownloadMode Lan -ErrorAction Stop; return }
+        foreach ($r in @(Get-TweakReg $def)) {
+            if ($null -ne $r.Off) { Set-Reg $r.Path $r.Name $r.Off $r.Type }
+            elseif ($null -ne (Get-RegValue $r.Path $r.Name)) { Save-RegValue $r.Path $r.Name; Remove-Reg $r.Path $r.Name }
+        }
+        return
+    }
+    switch ($Id) {
+        'power' { Save-Special 'power'; [void](Restore-Plan $script:Balanced) }
+        'gamemode' { Set-Reg "$HK\Software\Microsoft\GameBar" 'AutoGameModeEnabled' 0 'DWord' }
+        'recording' {
+            Set-Reg "$HK\System\GameConfigStore" 'GameDVR_Enabled' 1 'DWord'
+            Set-Reg "$HK\Software\Microsoft\Windows\CurrentVersion\GameDVR" 'AppCaptureEnabled' 1 'DWord'
+        }
+        'mouse' {
+            foreach ($p in @(@('MouseSpeed', '1'), @('MouseThreshold1', '6'), @('MouseThreshold2', '10'))) { Set-Reg "$HK\Control Panel\Mouse" $p[0] $p[1] 'String' }
+            Update-MouseNow
+        }
+        'sticky' {
+            # Only the shortcut comes back. The feature itself stays as you have it.
+            foreach ($k in $script:AccessKeys) {
+                $p = "$HK\Control Panel\Accessibility\$($k[0])"
+                $f = 0
+                if (-not [int]::TryParse([string](Get-RegValue $p 'Flags'), [ref]$f)) { $f = [int]$k[1] }
+                Set-Reg $p 'Flags' ([string]($f -bor 4)) 'String'
+            }
+        }
+        'telemetry' { Save-Special 'svc|DiagTrack'; Set-Service -Name DiagTrack -StartupType Automatic -ErrorAction Stop; Start-Service -Name DiagTrack -ErrorAction SilentlyContinue }
+        'hags' { Set-Reg 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' 'HwSchMode' 1 'DWord' }
+        'windowed' { Set-DxSetting 'SwapEffectUpgradeEnable' '0' }
+        'animations' {
+            Set-Reg "$HK\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" 'EnableTransparency' 1 'DWord'
+            Set-Reg "$HK\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" 'TaskbarAnimations' 1 'DWord'
+            Set-Reg "$HK\Control Panel\Desktop\WindowMetrics" 'MinAnimate' '1' 'String'
+        }
+    }
+}
+
+# What a tweak of the list changes, in plain registry words (for "Exactly what it changes")
+function Get-TweakWhere([string]$Id) {
+    $def = Get-TweakDef $Id
+    if (-not $def) { return (Get-TweakChange $Id) }
+    if ($Id -eq 'hibernation') { return 'powercfg /hibernate off' }
+    if ($Id -eq 'sharing') { return 'Set-DODownloadMode CdnOnly  (Windows default: Lan)' }
+    $l = foreach ($r in @(Get-TweakReg $def)) {
+        $p = ($r.Path -replace '^Registry::HKEY_USERS\\S-1-[\d-]+', 'HKCU' -replace '^(HKCU|HKLM):', '$1')
+        $off = if ($null -eq $r.Off) { 'not set' } else { $r.Off }
+        $on = if ($null -eq $r.On) { 'not set' } elseif ([string]$r.On -eq '') { '(empty)' } else { $r.On }
+        '{0}\{1} = {2}  (Windows default: {3})' -f $p, $r.Name, $on, $off
+    }
+    return (@($l) -join "`n")
+}
+
+# All tweaks for this PC, as rows for the window
+function Get-TweakRows {
+    # Home asked this a moment ago: that answer is used. Later it is asked again, because Windows
+    # can have installed the driver of the graphics card since. (Not Get-Date: the clock can be repaired.)
+    $pc = if ($script:PcSeen -and $script:PcSeenAge.Elapsed.TotalSeconds -lt 60) { $script:PcSeen } else { Get-PcInfo }
+    $script:IsLaptop = $pc.Laptop
+    $script:PagefileOff = Test-PagefileOff
+    Read-Backup
+    $rows = @()
+    $gameGroup = 'Games and speed'
+    foreach ($t in @(Get-Tweaks $pc)) {
+        $h = @($script:TweakHelp[$t.Id]) -join ' '
+        $m = [regex]::Match($h, '^Does:\s*(.*?)\s*You notice:\s*(.*?)\s*Downside:\s*(.*)$')
+        $group = switch ($t.Id) { 'telemetry' { 'Privacy' } 'animations' { 'Look and feel' } default { $gameGroup } }
+        $rows += [pscustomobject]@{ Id = $t.Id; Name = $t.Name; Why = $t.Why; Group = $group; Level = $(if ($t.Id -in 'telemetry', 'power') { 'care' } else { 'safe' })
+            Rec = ($t.Selected -and $t.Id -ne 'telemetry'); On = [bool]$t.Done; Mine = (Test-TweakMine $t.Id); Saved = (Test-TweakSaved $t.Id); Apply = $(if ($t.Restart) { 'restart' } else { 'now' })
+            Does = $m.Groups[1].Value; Notice = $m.Groups[2].Value; Down = $m.Groups[3].Value; Where = (Get-TweakChange $t.Id); OneWay = ($t.Id -eq 'pagefile') }
+    }
+    $isHome = Test-HomeEdition
+    foreach ($d in $script:TweakData) {
+        # One that RigCare switched on stays on the page, also when this Windows has a newer way since
+        if (-not (Test-TweakFits $d) -and -not (Test-TweakMine $d.Id)) { continue }
+        $down = $d.Down
+        if ($isHome -and $d.Id -in 'recall', 'paintai', 'notepadai') {
+            $down += ' Microsoft lists this for Windows Pro and higher, so Windows Home may ignore it.'
+            if ($d.Id -eq 'recall') { $down += ' Check Settings > Privacy & security > Recall & snapshots.' }
+        }
+        $rows += [pscustomobject]@{ Id = $d.Id; Name = $d.Name; Why = $d.Why; Group = $d.Group; Level = $d.Level; Rec = [bool]$d.Rec
+            On = (Test-TweakData $d); Mine = (Test-TweakMine $d.Id); Saved = (Test-TweakSaved $d.Id); Apply = $d.Apply; Does = $d.Does; Notice = $d.Notice; Down = $down; Where = (Get-TweakWhere $d.Id); OneWay = $false
+            Lock = $(if ($d.Pol -and $null -ne (Get-RegValue ('HKLM:\' + $d.Pol[0]) $d.Pol[1])) { 'Set by a policy on this PC' } else { '' }); Keep = [bool]$d.Keep; Page = $d.Page }
+    }
+    return $rows
+}
+
+# Changes that are saved but have no switch on the page (how updates arrive, or
+# a switch this Windows does not show any more). "Put everything back" lists them too.
+function Get-OtherSaved($Rows) {
+    $ids = @($Rows | ForEach-Object { 'tweak|' + $_.Id })
+    return @($script:Backup.Values | Where-Object { $_.Kind -eq 'tweak' -and $ids -notcontains $_.Key } | ForEach-Object { [string]$_.Name })
+}
+
+# Did RigCare change this one? (then its old values are saved and can go back)
+function Test-TweakMine([string]$Id) {
+    if ($script:Backup.ContainsKey("tweak|$Id")) { return $true }
+    return $false
+}
+
+# Is there an old value of this one that can go back? (also when you switched off
+# something that was on before RigCare)
+function Test-TweakSaved([string]$Id) {
+    foreach ($k in @(Get-TweakKeys $Id)) { if ($script:Backup.ContainsKey($k)) { return $true } }
+    return $false
+}
+
+# Switches one tweak and reads it back. Returns what really happened.
+function Set-TweakState([string]$Id, [string]$Name, [bool]$On) {
+    $r = [pscustomobject]@{ Id = $Id; Name = $Name; Ok = $false; On = (-not $On); Mine = $false; Saved = $false; Error = ''; Blocked = $false }
+    try {
+        if ($On) {
+            Read-Backup
+            Invoke-Tweak ([pscustomobject]@{ Id = $Id; Name = $Name })
+            if (Test-Tweak $Id) {
+                $s = Get-State; $s.LastTweaks = (Get-Date).ToString('s'); Save-State $s
+            } else {
+                # It did not take: nothing half-done is left behind
+                [void](Undo-Tweak $Id)
+                $r.Error = 'Windows did not accept this change, so it was put back.'
+            }
+        } else {
+            if (-not (Undo-Tweak $Id)) { $r.Error = 'Windows did not let RigCare put this back.' }
+        }
+    } catch {
+        $r.Error = $_.Exception.Message
+        # Windows guards a few of its settings, so that only its own Settings app can change them
+        if ($_.Exception -is [UnauthorizedAccessException] -or $_.Exception -is [Security.SecurityException]) { $r.Blocked = $true; $r.Error = 'Windows blocks this change on this PC. Use the Settings app for it.' }
+        if ($On) { try { [void](Undo-Tweak $Id) } catch {} }
+    }
+    $r.On = [bool](Test-Tweak $Id)
+    $r.Ok = ($r.On -eq $On)
+    if ($r.Ok) { $r.Error = '' }
+    try { Read-Backup } catch {}
+    $r.Mine = Test-TweakMine $Id
+    $r.Saved = Test-TweakSaved $Id
+    return $r
+}
+
+# Several tweaks in one go, with a restore point first if asked
+function Invoke-TweakSet($Items, [bool]$RestorePoint) {
+    $res = [pscustomobject]@{ Done = @(); Failed = @(); Point = ''; Stopped = $false }
+    if ($RestorePoint) {
+        Show-Progress 0 1 'Making a System Restore point (up to a minute)'
+        $res.Point = New-RestorePoint
+    }
+    $i = 0
+    foreach ($t in @($Items)) {
+        if (Test-JobStop) { $res.Stopped = $true; break }
+        $i++
+        Show-Progress $i @($Items).Count ('Switching on: ' + $t.Name)
+        $r = Set-TweakState $t.Id $t.Name $true
+        if ($r.Ok) { $res.Done += $r; Write-JobLog ('OK      ' + $t.Name) } else { $res.Failed += $r; Write-JobLog ('failed  ' + $t.Name + ': ' + $r.Error) }
+    }
+    return $res
+}
+
+# ------------------------------------------------------------------- cleanup --
+
+# Everything the Clean page lists, measured
+function Get-CleanScan {
+    $targets = @(Get-CleanupTargets)
+    Measure-Targets $targets
+    $shaders = $null
+    if (@(Get-ShaderFolders).Count -gt 0) { $shaders = Get-OldShaders }
+    $st = Get-State
+    # Looked, and no old shader files are there: that is as good as cleaned
+    if (-not $shaders -or $shaders.OldBytes -le 0) { $st.LastShader = (Get-Date).ToString('s'); Save-State $st }
+    $days = Get-DaysSince $st.LastDeep
+    return [pscustomobject]@{ Targets = $targets; Shaders = $shaders; Recycle = (Get-RecycleBytes)
+                              DeepDays = $days; WindowsOld = (Test-Path -LiteralPath "$env:SystemDrive\Windows.old") }
+}
+
+# What a cleanup deleted, one line per file with its full path: shown in the details
+# while it runs, and saved as last-clean.txt next to RigCare's other data (only the last one).
+# GoneN counts what was really deleted: a cleanup that deleted nothing replaces no list
+$script:Gone = $null; $script:GoneN = 0; $script:GoneSum = 0.0; $script:GoneTime = $null
+
+function Add-GoneLine([string]$Line) { $script:Gone.Add($Line); Write-JobLog $Line }
+
+# -1 bytes: a folder that is empty now, or a link to one
+function Add-Gone([string]$Path, [double]$Bytes) {
+    $script:GoneN++; $script:GoneSum += [math]::Max(0.0, $Bytes)
+    $s = if ($Bytes -lt 0) { 'folder' } elseif ($Bytes -eq 0) { '0 KB' } else { Format-Size $Bytes }
+    Add-GoneLine ('{0,9}   {1}' -f $s, $Path)
+}
+
+function Add-GoneEnd([double]$Bytes, [int]$Files, [int]$Busy) {
+    $t = '{0,9}   {1} in {2}' -f 'Total', $(if ($Bytes -gt 0) { Format-Size $Bytes } else { '0 KB' }), $(if ($Files -eq 1) { '1 file' } else { '{0:N0} files' -f $Files })
+    if ($Busy -gt 0) { $t += $(if ($Busy -eq 1) { '. 1 more is in use or protected, so it stays' } else { '. {0:N0} more are in use or protected, so they stay' -f $Busy }) }
+    Add-GoneLine $t
+}
+
+# The name and place a file or folder in the Recycle Bin had: its $I file knows it
+function Get-RecycleName([IO.FileSystemInfo]$Item) {
+    try {
+        $b = [IO.File]::ReadAllBytes((Join-Path (Split-Path -Parent $Item.FullName) ('$I' + $Item.Name.Substring(2))))
+        # Windows 10 and later write the length of the path first, older ones always 520 bytes
+        if ([BitConverter]::ToInt64($b, 0) -eq 2) { $at = 28; $n = [BitConverter]::ToInt32($b, 24) * 2 } else { $at = 24; $n = 520 }
+        $p = [Text.Encoding]::Unicode.GetString($b, $at, [math]::Max(0, [math]::Min($n, $b.Length - $at))).Split([char]0)[0]
+        if ($p) { return $p }
+    } catch {}
+    return $Item.FullName + ' (its old name is not known)'
+}
+
+# One file or folder with everything in it, as it was called before: what is inside first
+function Add-RecycleItem($List, [IO.FileSystemInfo]$Item, [string]$Path) {
+    $x = [pscustomobject]@{ Path = $Path; Now = $Item.FullName; Folder = ($Item -is [IO.DirectoryInfo]); Bytes = -1.0 }
+    if (-not $x.Folder) { $x.Bytes = [double]$Item.Length }
+    elseif (-not ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        $kids = @(); try { $kids = $Item.GetFileSystemInfos() } catch { $x.Path += ' (could not be read, so its files are not listed)' }
+        foreach ($k in $kids) { Add-RecycleItem $List $k ($Path + '\' + $k.Name) }
+    }
+    $List.Add($x)
+}
+
+# What is in the Recycle Bin, with the place each file came from
+function Get-RecycleItems {
+    $list = New-Object System.Collections.Generic.List[object]
+    foreach ($dir in @(Get-RecycleFolders)) {
+        $kids = @(); try { $kids = $dir.GetFileSystemInfos() } catch {}
+        foreach ($k in $kids) { if ($k.Name -ne 'desktop.ini' -and $k.Name -notlike '$I*') { Add-RecycleItem $list $k (Get-RecycleName $k) } }
+    }
+    return , $list
+}
+
+# Returns the path of the saved list, or '' when nothing was deleted or it could not be saved
+function Save-GoneList([double]$Freed) {
+    if ($script:GoneN -eq 0 -and $Freed -le 0) { return '' }
+    $f = Join-Path (Split-Path -Parent $script:StateFile) 'last-clean.txt'
+    $head = @(('RigCare by Temp: what the cleanup of {0} deleted' -f (Get-Date).ToString('yyyy-MM-dd HH:mm')), ('Freed: ' + (Format-Size $Freed)), 'This list is only on this PC. The next cleanup replaces it.', '')
+    $script:GoneTime = Get-Date
+    try { Write-SmallFile $f ([string][char]0xFEFF + (@($head) + $script:Gone.ToArray() -join "`r`n") + "`r`n"); return $f } catch { return '' }
+}
+
+# Cleans what was ticked. Each app is checked again right before its turn: one
+# opened since the scan is skipped.
+function Invoke-CleanRun($Targets, $Shaders, [bool]$Recycle, [bool]$Deep) {
+    $script:Gone = New-Object System.Collections.Generic.List[string]
+    $script:GoneN = 0; $script:GoneSum = 0.0; $script:GoneTime = Get-Date
+    try { return (Invoke-CleanSteps $Targets $Shaders $Recycle $Deep) }
+    catch { [void](Save-GoneList $script:GoneSum); throw }
+    finally { $script:Gone = $null }
+}
+
+# Between two steps, at most every 3 seconds: when the PC goes off now, the list is not lost
+function Save-GoneSoFar([switch]$Now) {
+    if ($script:GoneN -gt 0 -and ($Now -or ((Get-Date) - $script:GoneTime).TotalSeconds -ge 3)) { [void](Save-GoneList $script:GoneSum) }
+}
+
+function Invoke-CleanSteps($Targets, $Shaders, [bool]$Recycle, [bool]$Deep) {
+    $res = [pscustomobject]@{ Freed = 0.0; Rows = @(); Skipped = @(); Stopped = $false; Files = 0; List = '' }
+    $i = 0
+    foreach ($t in @($Targets)) {
+        if (Test-JobStop) { $res.Stopped = $true; break }
+        $i++
+        Show-Progress $i @($Targets).Count ('Cleaning: ' + $t.Name)
+        $t.Open = Get-OpenApp $t
+        if ($t.Open) { $res.Skipped += $t.App; continue }
+        $script:Files = 0; $script:InUse = 0
+        Add-GoneLine ('--- ' + $t.Name)
+        $t.Freed = Invoke-Target $t $true
+        $res.Freed += $t.Freed; $res.Files += $script:Files
+        $res.Rows += [pscustomobject]@{ Name = $t.Name; Bytes = $t.Freed }
+        if ($t.Special -eq 'do') { Add-GoneLine ('{0,9}   removed by Windows itself, which does not say which files they were' -f (Format-Size $t.Freed)) }
+        else { Add-GoneEnd $t.Freed $script:Files $script:InUse }
+        Save-GoneSoFar
+    }
+    if (Test-JobStop 'now') { $res.Stopped = $true }
+    $state = Get-State
+    if (@($Targets).Count -gt 0 -and -not $res.Stopped) { $state.LastPc = (Get-Date).ToString('s') }
+    # Stop during the last step means: nothing after it either
+    if (($Shaders -or $Recycle -or $Deep) -and (Test-JobStop)) { $res.Stopped = $true }
+    if ($Shaders -and -not $res.Stopped) {
+        if (@($Shaders.Old).Count -gt 0) {
+            Add-GoneLine '--- Old shader files'
+            $x = Remove-OldShaders $Shaders
+            $res.Freed += $x.Bytes; $res.Files += $x.Files
+            $res.Rows += [pscustomobject]@{ Name = 'Old shader files'; Bytes = $x.Bytes }
+            Add-GoneEnd $x.Bytes $x.Files $x.Busy
+            Save-GoneSoFar
+        }
+        $state.LastShader = (Get-Date).ToString('s')
+    }
+    if (($Recycle -or $Deep) -and (Test-JobStop)) { $res.Stopped = $true }
+    if ($Recycle -and -not $res.Stopped) {
+        Show-Progress 1 1 'Cleaning: Recycle Bin'
+        $before = Get-RecycleBytes
+        Add-GoneLine '--- Recycle Bin (where each one was before)'
+        $was = Get-RecycleItems
+        # Listed below with the names they had, not the ones they have in the bin
+        $list = $script:Gone; $script:Gone = $null
+        try { Clear-Recycle } finally { $script:Gone = $list }
+        $n = 0; $busy = 0
+        foreach ($x in $was) {
+            if ($(if ($x.Folder) { [IO.Directory]::Exists($x.Now) } else { [IO.File]::Exists($x.Now) })) { if (-not $x.Folder) { $busy++ }; continue }
+            Add-Gone $x.Path $x.Bytes
+            if (-not $x.Folder) { $n++ }
+        }
+        $b = [math]::Max(0.0, $before - (Get-RecycleBytes))
+        $res.Freed += $b
+        $res.Rows += [pscustomobject]@{ Name = 'Recycle Bin'; Bytes = $b }
+        $res.Files += $n
+        Add-GoneEnd $b $n $busy
+    }
+    if ($Deep -and (Test-JobStop)) { $res.Stopped = $true }
+    if ($Deep -and -not $res.Stopped) {
+        # This one can take many minutes
+        Save-GoneSoFar -Now
+        $c0 = Get-FreeBytes
+        Add-GoneLine '--- Deep Windows Update cleanup'
+        $run = Invoke-ToolRun "$env:SystemRoot\System32\dism.exe" '/Online /Cleanup-Image /StartComponentCleanup /NoRestart' 'Deep Windows Update cleanup'
+        if (Test-JobStop) { $res.Stopped = $true }
+        if ((Get-DismVerdict $run) -eq 'ok') {
+            $b = [math]::Max(0.0, (Get-FreeBytes) - $c0)
+            $res.Freed += $b
+            $res.Rows += [pscustomobject]@{ Name = 'Deep Windows Update cleanup'; Bytes = $b }
+            $state.LastDeep = (Get-Date).ToString('s')
+            Add-GoneLine ('{0,9}   removed by Windows'' own tool, which does not say which files they were' -f (Format-Size $b))
+        } elseif (-not $res.Stopped) { $res.Rows += [pscustomobject]@{ Name = 'Deep Windows Update cleanup did not finish'; Bytes = 0.0 } }
+    }
+    $state.TotalFreed = [double]$state.TotalFreed + $res.Freed
+    Save-State $state
+    $res.Skipped = @($res.Skipped | Select-Object -Unique)
+    foreach ($n in $res.Skipped) { Add-GoneLine ('--- {0} was open, so nothing of it was deleted' -f $n) }
+    $res.List = Save-GoneList $res.Freed
+    return $res
+}
+
+# Closes apps by process name: asks each one to close like clicking its X.
+# With $Force, what is still open after that is ended. Windows parts,
+# anti-cheat and this window are never closed. Returns the names still open.
+function Close-ByName([string[]]$Names, [bool]$Force) {
+    $protect = Get-ProtectedIds
+    $safe = @($Names | Where-Object { $_ -and $script:NeverClose -notcontains $_ })
+    if ($safe.Count -eq 0) { return @($Names) }
+    $get = { @(Get-Process -Name $safe -ErrorAction SilentlyContinue |
+               Where-Object { $_.SessionId -eq $script:U.Session -and $protect -notcontains $_.Id -and $script:NeverClose -notcontains $_.ProcessName }) }
+    $until = (Get-Date).AddSeconds(6)
+    while ((Get-Date) -lt $until) {
+        $left = @(& $get)
+        if ($left.Count -eq 0) { break }
+        foreach ($p in $left) { if ($p.MainWindowHandle -ne [IntPtr]::Zero) { try { [void]$p.CloseMainWindow() } catch {} } }
+        Start-Sleep -Milliseconds 700
+    }
+    if ($Force) {
+        foreach ($p in @(& $get)) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch {} }
+        Start-Sleep -Seconds 1
+    }
+    return @(& $get | ForEach-Object { $_.ProcessName } | Select-Object -Unique)
+}
+
+# Quick Boost: what it would do on this PC. The tweaks are the ones the Tweaks
+# page recommends and that are not on yet.
+function Get-QuickPlan {
+    $scan = Get-CleanScan
+    $tw = @(Get-TweakRows | Where-Object { $_.Rec -and -not $_.On -and -not $_.Lock })
+    return [pscustomobject]@{ Scan = $scan; Tweaks = $tw }
+}
+
+function Invoke-QuickRun($Plan, [bool]$RestorePoint) {
+    $tw = Invoke-TweakSet $Plan.Tweaks ($RestorePoint -and @($Plan.Tweaks).Count -gt 0)
+    $run = @($Plan.Scan.Targets | Where-Object { -not $_.Optional -and $_.Bytes -gt 0 })
+    $cl = Invoke-CleanRun $run $Plan.Scan.Shaders $false $false
+    return [pscustomobject]@{ Tweaks = $tw; Clean = $cl }
+}
+
+# ---------------------------------------------------------------- apps (winget) --
+
+# The apps of the Apps page, one per line: id | name | category | what it is |
+# home page | flags (t = popular, u = installs without admin rights, b = has a
+# paid version, x = free trial only). RigCare downloads nothing itself: winget,
+# the app installer built into Windows, gets each app from its maker and checks
+# the file before it runs.
+function Get-AppCatalog {
+    $cell = -1
+    foreach ($line in ($script:AppText -split "`r?`n")) {
+        $p = $line.Split('|')
+        if ($p.Count -lt 6) { continue }
+        $cell++
+        [pscustomobject]@{ Cell = $cell; Id = $p[0]; Name = $p[1]; Cat = $p[2]; Desc = $p[3]; Url = $p[4]; Top = $p[5].Contains('t'); NoAdmin = $p[5].Contains('u')
+                           Paid = $(if ($p[5].Contains('x')) { 'trial' } elseif ($p[5].Contains('b')) { 'paid extras' } else { '' }) }
+    }
+}
+
+# The picture with the logos of the apps: next to RigCare.bat, from RigCare's own data
+# folder, or once from RigCare's own GitHub page. Without it the list shows letters.
+function Get-AppIcons([string]$Self, [bool]$Online = $true) {
+    $ok = { param($b) if (-not $b -or $b.Length -eq 0) { return $false }
+            $h = [Security.Cryptography.SHA256]::Create()
+            try { return (-join ($h.ComputeHash([byte[]]$b) | ForEach-Object { $_.ToString('x2') })) -eq $script:IconHash } finally { $h.Dispose() } }
+    $kept = Join-Path (Split-Path -Parent $script:StateFile) 'app-icons.png'
+    $near = if ($Self -match '^[A-Za-z]:\\') { Join-Path (Split-Path -Parent $Self) 'images\app-icons.png' } else { '' }
+    foreach ($f in @($kept, $near)) {
+        try {
+            if (-not $f -or -not [IO.File]::Exists($f) -or (New-Object IO.FileInfo $f).Length -gt 5MB) { continue }
+            $b = [IO.File]::ReadAllBytes($f)
+            if (& $ok $b) { if ($f -ne $kept) { Save-AppIcons $kept $b }; return , $b }
+        } catch {}
+    }
+    if (-not $Online) { return $null }
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $q = [Net.HttpWebRequest]::Create(($script:IconUrl -f $script:Version))
+        $q.UserAgent = 'RigCare-by-Temp'; $q.Timeout = 15000; $q.ReadWriteTimeout = 15000
+        $a = $q.GetResponse()
+        try {
+            if ($a.ContentLength -gt 5MB) { return $null }
+            $until = (Get-Date).AddMinutes(3); $m = New-Object IO.MemoryStream; $s = $a.GetResponseStream(); $buf = New-Object byte[] 65536
+            while (($n = $s.Read($buf, 0, $buf.Length)) -gt 0) { $m.Write($buf, 0, $n); if ($m.Length -gt 5MB -or (Get-Date) -gt $until) { return $null } }
+            $b = $m.ToArray()
+        } finally { $a.Close() }
+        if (& $ok $b) { Save-AppIcons $kept $b; return , $b }
+    } catch {}
+    return $null
+}
+
+function Save-AppIcons([string]$File, [byte[]]$Bytes) {
+    try { [void][IO.Directory]::CreateDirectory((Split-Path -Parent $File)); [IO.File]::WriteAllBytes($File, $Bytes) } catch {}
+}
+
+function Get-WingetExe {
+    $c = Get-Command winget.exe -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source }
+    # The signed-in person can have it while the admin account does not
+    $p = Join-Path $script:U.Local 'Microsoft\WindowsApps\winget.exe'
+    if (-not $script:U.Other -and (Test-Path -LiteralPath $p)) { return $p }
+    return $null
+}
+
+# Runs winget, sends its lines to the log and returns its exit code and text
+function Invoke-Winget([string[]]$ArgList, [bool]$Quiet = $false) {
+    $r = [pscustomobject]@{ Code = -1; Lines = @() }
+    $exe = Get-WingetExe
+    if (-not $exe) { $r.Code = 'nowinget'; return $r }
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $exe
+    $psi.Arguments = (@($ArgList | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '') + '"' } else { $_ } }) -join ' ')
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+    try { $p = [Diagnostics.Process]::Start($psi) } catch { $r.Lines = @($_.Exception.Message); return $r }
+    $err = $p.StandardError.ReadToEndAsync()
+    $list = New-Object System.Collections.Generic.List[string]
+    $task = $p.StandardOutput.ReadLineAsync()
+    while ($true) {
+        if (Test-JobStop 'now') { try { $p.Kill() } catch {}; $r.Code = 'stopped'; $r.Lines = $list.ToArray(); return $r }
+        if (-not $task.Wait(400)) { continue }
+        $line = $task.Result
+        if ($null -eq $line) { break }
+        # Spinner and progress characters are left out
+        $clean = ($line -replace '[\x08\r]', '' -replace '[^\x20-\x7E\u00A0-\uFFEF]', '').TrimEnd()
+        if ($clean.Trim().Length -gt 1 -and $clean -notmatch '^[\s\-\\|/\u2580-\u259F]+(\d.*)?$') {
+            $list.Add($clean)
+            if (-not $Quiet) { Write-JobLog $clean.Trim() }
+        } elseif ($clean -match '^-{10,}$') { $list.Add($clean) }
+        $task = $p.StandardOutput.ReadLineAsync()
+    }
+    $p.WaitForExit()
+    $r.Code = $p.ExitCode
+    $r.Lines = $list.ToArray()
+    try { if ($err.Wait(2000) -and $err.Result.Trim() -and -not $Quiet) { Write-JobLog $err.Result.Trim() } } catch {}
+    return $r
+}
+
+# winget's result codes, in plain words. The codes are the same in every language.
+function Get-WingetText($Code) {
+    if ($Code -is [string]) { if ($Code -eq 'nowinget') { return 'winget is missing: Repair > Fix winget' } else { return 'stopped. If its installer had already started, it finishes by itself.' } }
+    switch ([int]$Code) {
+        0 { return 'done' }
+        -1978335189 { return 'winget had nothing to install. The app may be up to date already. If not, update it inside the app.' }
+        -1978335090 { return 'winget cannot update this kind of install. Update it inside the app, or uninstall it and install it again.' }
+        -1978335135 { return 'already installed' }
+        -1978334963 { return 'a version is already installed' }
+        -1978334962 { return 'a newer version is already installed' }
+        -1978335212 { return 'not found by winget' }
+        -1978335210 { return 'it is on this PC more than once: use Settings > Apps' }
+        -1978335224 { return 'the download failed: check the internet and try again' }
+        -1978335215 { return 'the download did not match its checksum, so it was not run. Try again in a day or two.' }
+        -1978335216 { return 'there is no version for this PC' }
+        -1978335226 { return 'its installer stopped with an error' }
+        -1978335184 { return 'its uninstaller stopped with an error: use Settings > Apps' }
+        -1978335185 { return 'winget does not know how to uninstall it: use Settings > Apps' }
+        -1978335157 { return 'winget could not read its app list: check the internet and try again' }
+        -1978335146 { return 'it does not install with admin rights' }
+        -1978334975 { return 'it is open: close it and try again' }
+        -1978334974 { return 'another install is running: try again in a minute' }
+        -1978334973 { return 'a file is in use: close the app and try again' }
+        -1978334972 { return 'something it needs is missing: get it from its website' }
+        -1978334971 { return 'the drive is full' }
+        -1978334970 { return 'the PC has not enough memory for it' }
+        -1978334969 { return 'no internet' }
+        -1978334967 { return 'installed: restart the PC to finish' }
+        -1978334966 { return 'restart the PC, then install it again' }
+        -1978334965 { return 'done: its installer restarts the PC' }
+        -1978334964 { return 'canceled' }
+        -1978334961 { return 'blocked by a policy on this PC' }
+        -1978335174 { return 'winget is blocked by a policy on this PC' }
+        -1978335137 { return 'it needs a folder picked by you: get it from its website' }
+        -1978335107 { return 'it only uninstalls without admin rights: use Settings > Apps' }
+    }
+    return ('winget stopped with code 0x{0:X8}' -f [int]$Code)
+}
+
+$script:WingetGood = @(0, -1978335189, -1978335135, -1978334967, -1978334965)
+$script:WingetArgs = @('--exact', '--source', 'winget', '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
+
+# A few apps (Spotify...) refuse to install with admin rights. Windows' Task
+# Scheduler can start winget as the signed-in person without them: the task is
+# made, run once and removed again.
+function Invoke-WingetAsUser([string[]]$ArgList) {
+    $r = [pscustomobject]@{ Code = -1; Lines = @() }
+    $task = 'RigCare install as user'
+    $log = Join-Path $script:U.Temp 'rigcare-winget.log'
+    try {
+        $who = (New-Object Security.Principal.SecurityIdentifier $script:U.Sid).Translate([Security.Principal.NTAccount]).Value
+        $cmd = '/d /c title RigCare is installing an app & winget.exe ' + ($ArgList -join ' ') + ' > "' + $log + '" 2>&1'
+        $act = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\cmd.exe" -Argument $cmd -ErrorAction Stop
+        $pri = New-ScheduledTaskPrincipal -UserId $who -LogonType Interactive -RunLevel Limited -ErrorAction Stop
+        $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+        [void](Register-ScheduledTask -TaskName $task -Action $act -Principal $pri -Settings $set -Force -ErrorAction Stop)
+        Start-ScheduledTask -TaskName $task -ErrorAction Stop
+        Start-Sleep -Seconds 2
+        $until = (Get-Date).AddMinutes(30)
+        while ((Get-Date) -lt $until) {
+            $st = [string](Get-ScheduledTask -TaskName $task -ErrorAction Stop).State
+            if ($st -ne 'Running' -and $st -ne 'Queued') { break }
+            if (Test-JobStop 'now') { Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue; $r.Code = 'stopped'; return $r }
+            Start-Sleep -Milliseconds 700
+        }
+        $raw = [int64](Get-ScheduledTaskInfo -TaskName $task -ErrorAction Stop).LastTaskResult
+        $r.Code = [BitConverter]::ToInt32([BitConverter]::GetBytes([uint32]($raw -band 0xFFFFFFFFL)), 0)
+        try { $r.Lines = @([IO.File]::ReadAllLines($log) | ForEach-Object { ($_ -replace '[^\x20-\x7E]', '').Trim() } | Where-Object { $_.Length -gt 1 -and $_ -notmatch '^[-\\|/ ]+$' }) } catch {}
+        foreach ($l in @($r.Lines | Select-Object -Last 6)) { Write-JobLog $l }
+    } catch { Write-JobLog $_.Exception.Message }
+    finally {
+        try { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction Stop } catch {}
+        try { Remove-Item -LiteralPath $log -Force -ErrorAction Stop } catch {}
+    }
+    return $r
+}
+
+# Installs, updates or removes the picked apps, one after the other
+function Invoke-AppJob([string]$What, $Apps) {
+    $out = @(); $i = 0; $n = @($Apps).Count
+    $verb = switch ($What) { 'install' { 'Installing' } 'upgrade' { 'Updating' } default { 'Removing' } }
+    foreach ($a in @($Apps)) {
+        if (Test-JobStop) { break }
+        $i++
+        Show-Progress ($i - 1) $n ('{0} {1} ({2} of {3})' -f $verb, $a.Name, $i, $n)
+        Write-JobLog ('--- {0} {1}' -f $verb, $a.Name)
+        if ($What -eq 'uninstall') { $al = @('uninstall', '--id', $a.Id, '--exact', '--source', 'winget', '--silent', '--accept-source-agreements', '--disable-interactivity') }
+        else { $al = @($What, '--id', $a.Id) + $script:WingetArgs }
+        # winget would only unpack this one: its installer has to run. And it takes a part that
+        # games from the Store bring (DirectXRuntime) for this one: without --force it would do
+        # nothing then. The check of the file stays on.
+        if ($a.Id -eq 'Microsoft.DirectX' -and $What -eq 'install') { $al += @('--installer-type', 'exe', '--force') }
+        $r = $null
+        if ($a.NoAdmin -and $script:IsAdmin -and $What -ne 'uninstall') { $r = Invoke-WingetAsUser $al }
+        else {
+            $r = Invoke-Winget $al
+            if ($r.Code -in -1978335146, -1978335107 -and $script:IsAdmin) {
+                Write-JobLog 'It does not install with admin rights: trying again without them.'
+                $r = Invoke-WingetAsUser $al
+            }
+        }
+        # "Nothing to install" is fine for an install, but an update that was offered was not made
+        $ok = ($script:WingetGood -contains $r.Code) -and -not ($What -eq 'upgrade' -and $r.Code -eq -1978335189)
+        $out += [pscustomobject]@{ Id = $a.Id; Name = $a.Name; Ok = $ok; Code = $r.Code; Text = (Get-WingetText $r.Code); Restart = ($r.Code -in -1978334967, -1978334965) }
+        Write-JobLog ('    ' + (Get-WingetText $r.Code))
+        Show-Progress $i $n ('{0} {1} ({2} of {3})' -f $verb, $a.Name, $i, $n)
+        if ($r.Code -is [string]) { break }
+    }
+    return $out
+}
+
+# The update list winget prints, read without relying on its language: the id is
+# the word that is a package id on this PC (or looks like one), the two versions
+# follow it.
+function Read-UpgradeLines([string[]]$Lines, $Known) {
+    $on = $false
+    foreach ($l in @($Lines)) {
+        if ($l -match '^-{10,}\s*$') { $on = $true; continue }
+        if (-not $on) { continue }
+        $w = @($l -split '\s+' | Where-Object { $_ })
+        if ($w.Count -lt 4) { continue }
+        $at = 0
+        for ($i = 1; $i -lt $w.Count - 1; $i++) { if ($Known.ContainsKey($w[$i])) { $at = $i; break } }
+        if (-not $at) {
+            for ($i = 1; $i -lt $w.Count - 1; $i++) {
+                if ($w[$i] -match '^[A-Za-z0-9][\w+-]*(\.[\w+-]+)+$' -and $w[$i] -match '[A-Za-z]{2}' -and $w[$i] -notmatch '^v?\d+\.\d') { $at = $i; break }
+            }
+        }
+        if (-not $at) { continue }
+        $v = @($w | Select-Object -Skip ($at + 1))
+        [pscustomobject]@{ Id = $w[$at]; Name = (@($w | Select-Object -First $at) -join ' '); New = $v[$v.Count - 1]; Now = (@($v | Select-Object -First ($v.Count - 1)) -join ' ') }
+    }
+}
+
+# Which apps are on this PC and which have a newer version, by winget id
+function Get-AppState {
+    $r = [pscustomobject]@{ Winget = [bool](Get-WingetExe); Ok = $false; Installed = @{}; Updates = @() }
+    if (-not $r.Winget) { return $r }
+    $f = Join-Path $script:U.Temp ('rigcare-apps-' + [guid]::NewGuid().ToString('N') + '.json')
+    $read = $false
+    try {
+        [void](Invoke-Winget @('export', '-o', $f, '--source', 'winget', '--accept-source-agreements', '--disable-interactivity') $true)
+        $j = [IO.File]::ReadAllText($f) | ConvertFrom-Json -ErrorAction Stop
+        $read = $true
+        foreach ($s in @($j.Sources)) { foreach ($p in @($s.Packages)) { if ($p.PackageIdentifier) { $r.Installed[[string]$p.PackageIdentifier] = $true } } }
+    } catch {} finally { try { Remove-Item -LiteralPath $f -Force -ErrorAction Stop } catch {} }
+    $u = Invoke-Winget @('upgrade', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity') $true
+    # No answer is not the same as "nothing to update". The two other codes mean: nothing found
+    $r.Ok = $read -and ($u.Code -in 0, -1978335212, -1978335189)
+    # winget offers the old Epic launcher (1.x) as an update for the new one (0.x)
+    $r.Updates = @(Read-UpgradeLines $u.Lines $r.Installed | Where-Object { -not ($_.Id -eq 'EpicGames.EpicGamesLauncher' -and $_.Now -like '0.*') })
+    foreach ($x in $r.Updates) { $r.Installed[$x.Id] = $true }
+    # winget takes a part that Store games bring for the whole DirectX package: only the files count
+    if ($r.Installed['Microsoft.DirectX'] -and @(Get-DxMissing (Get-SysDirs)).Count -gt 0) { [void]$r.Installed.Remove('Microsoft.DirectX') }
+    return $r
+}
+
+# --------------------------------------------------------- startup and bloatware --
+
+# Turns one startup app on or off, the way Task Manager does. Returns if it worked.
+function Set-StartupApp($App, [bool]$On) {
+    try {
+        if (-not (Test-Path -LiteralPath $App.Approved)) { [void](New-Item -Path $App.Approved -Force -ErrorAction Stop) }
+        # Same format Task Manager uses: 02 = on, 03 = off + when it was turned off
+        $bytes = New-Object byte[] 12
+        if ($On) { $bytes[0] = 2 }
+        else { $bytes[0] = 3; [Array]::Copy([BitConverter]::GetBytes((Get-Date).ToFileTime()), 0, $bytes, 4, 8) }
+        [void](New-ItemProperty -LiteralPath $App.Approved -Name $App.Name -Value $bytes -PropertyType Binary -Force -ErrorAction Stop)
+        $App.On = $On; $App.New = $On
+        return $true
+    } catch { return $false }
+}
+
+function Get-StartupList { return @(Get-StartupApps | Sort-Object @{ Expression = { $_.Note -like 'keep*' } }, Display) }
+
+function Get-BloatState {
+    $installed = @(Get-UserApps)
+    $names = @($installed | ForEach-Object { $_.Name })
+    $after = @()
+    try {
+        # Only shown shorter here. The list itself is cleaned by the next removal: an app that is
+        # being removed right now is on the list and still installed.
+        $after = @(Read-Removed | Where-Object { $names -notcontains $_.Pkg })
+    } catch { Write-JobLog $_.Exception.Message }
+    return [pscustomobject]@{ Apps = @(Get-BloatApps $installed); Removed = $after }
+}
+
+# ------------------------------------------------------------------ games, DNS --
+
+# Status of the Microsoft files games need, as rows: kind (ok / warn / info), name, text
+function Get-GameFileRows {
+    $dirs = Get-SysDirs
+    $rows = @()
+    $kinds = @()
+    if ($dirs.X64) { $kinds += , @('64-bit', $dirs.X64, @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) }
+    $kinds += , @('32-bit', $dirs.X86, @('msvcp140.dll', 'vcruntime140.dll'))
+    foreach ($k in $kinds) {
+        $s = Get-VcState $k[1] $k[2]
+        $n = 'Visual C++ 2015-2026, ' + $k[0]
+        if (-not $s.Ok) { $rows += New-FileRow 'warn' $n ('Missing: ' + ($s.Missing -join ', ')) 'Most games and apps need this one.' }
+        elseif ($s.Version -and [version]$s.Version -lt [version]'14.40') { $rows += New-FileRow 'warn' $n ('Version {0} is old' -f $s.Version) 'Newer games can need the latest.' }
+        else { $rows += New-FileRow 'ok' $n ('Installed' + $(if ($s.Version) { ', version ' + $s.Version } else { '' })) '' }
+    }
+    foreach ($v in @(@($script:OldVc) + , @('2008') + , @('2005'))) {
+        $miss = Get-OldVcMissing $dirs $v[0] @($v | Select-Object -Skip 1)
+        if ($miss.Count -eq 0) { $rows += New-FileRow 'ok' ('Visual C++ ' + $v[0]) 'Installed' '' }
+        else { $rows += New-FileRow 'info' ('Visual C++ ' + $v[0]) ('Missing: ' + ($miss -join ' and ')) 'Only some older games need it.' }
+    }
+    $miss = @(Get-DxMissing $dirs)
+    $dxMissing = $miss.Count; $dxAll = $script:DxFiles.Count * @($dirs.X64, $dirs.X86 | Where-Object { $_ }).Count
+    if ($dxMissing -eq 0) { $rows += New-FileRow 'ok' 'DirectX files for older games' ('Installed, all {0} files' -f $dxAll) '' }
+    else {
+        $txt = if ($dxMissing -eq $dxAll) { 'Not installed' } else { '{0} of {1} files missing: {2}' -f $dxMissing, $dxAll, ((@($miss | Select-Object -Unique -First 4) -join ', ') + $(if (@($miss | Select-Object -Unique).Count -gt 4) { ' and more' })) }
+        $rows += New-FileRow 'info' 'DirectX files for older games' $txt 'Only some older games need them. DirectX 12 is not changed.'
+    }
+    return [pscustomobject]@{ Rows = $rows; Fix = @(Get-GameFix $dirs) }
+}
+
+# The older DirectX files that are not there (a name twice: missing in both system folders)
+function Get-DxMissing($Dirs) {
+    foreach ($d in @($Dirs.X64, $Dirs.X86)) {
+        if (-not $d) { continue }
+        foreach ($f in $script:DxFiles) { if (-not (Test-Path -LiteralPath (Join-Path $d $f))) { $f } }
+    }
+}
+
+# What the button on the Games page installs: the missing Visual C++ versions, and
+# Microsoft's own DirectX package when one of its files is missing
+function Get-GameFix($Dirs) {
+    Get-VcFixList $Dirs
+    if (@(Get-DxMissing $Dirs).Count -gt 0) { [pscustomobject]@{ Id = 'Microsoft.DirectX'; Name = 'DirectX files for older games' } }
+}
+
+function New-FileRow([string]$Kind, [string]$Name, [string]$Text, [string]$Hint) {
+    [pscustomobject]@{ Kind = $Kind; Name = $Name; Text = $Text; Hint = $Hint }
+}
+
+# Installs the missing packages from Microsoft, then looks at the files again
+function Invoke-VcFix($List) {
+    $res = @(Invoke-AppJob 'install' @($List | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Name = $_.Name; NoAdmin = $false } }))
+    $left = @(Get-GameFix (Get-SysDirs))
+    foreach ($r in $res) {
+        $r.Ok = (@($left | Where-Object { $_.Id -eq $r.Id }).Count -eq 0)
+        if (-not $r.Ok -and $r.Code -eq -1978335189) { $r.Text = 'Windows says it is installed, but files of it are gone. Open Settings > Apps, find it in the list, choose Modify, then Repair.' }
+    }
+    return [pscustomobject]@{ Results = $res; State = (Get-GameFileRows) }
+}
+
+# The GPU guide as rows for the window: kind (line, set, note), name, text.
+# The guide's own text is used: these small functions catch what it would print.
+function Get-GpuGuideRows([string]$Tier, [bool]$Mine) {
+    $rows = New-Object System.Collections.Generic.List[object]
+    function Say([string]$Text = '', [string]$Color = 'Gray') { if ($Text.Trim()) { $rows.Add([pscustomobject]@{ Kind = 'line'; Name = ''; Text = $Text.Trim() }) } }
+    function Say-Parts { }
+    function Say-Note([string]$Text) { $rows.Add([pscustomobject]@{ Kind = 'note'; Name = ''; Text = $Text.Trim() }) }
+    function Show-Set([string]$Name, [string]$Value) { $rows.Add([pscustomobject]@{ Kind = 'set'; Name = $Name; Text = $Value }) }
+    Write-GpuTier $Tier $Mine
+    # Lines that were cut to fit the text window are one sentence again
+    $out = New-Object System.Collections.Generic.List[object]
+    foreach ($r in $rows) {
+        $last = if ($out.Count -gt 0) { $out[$out.Count - 1] } else { $null }
+        if ($last -and $r.Kind -eq $last.Kind -and $r.Kind -ne 'set' -and ($r.Kind -eq 'note' -or $last.Text -notmatch '[.:]$')) { $last.Text += ' ' + $r.Text } else { $out.Add($r) }
+    }
+    return $out.ToArray()
+}
+
+function Invoke-NetTest {
+    $link = Get-NetLink
+    $rx0 = $null
+    try { $rx0 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes } catch {}
+    $t0 = Get-Date
+    $gw = $null
+    if ($link.Gateway) { $gw = Get-PingStats $link.Gateway 20 'Testing your router' }
+    $hosts = if ($link.V6) { @('2606:4700:4700::1111', '2001:4860:4860::8888') } else { @('1.1.1.1', '8.8.8.8') }
+    $net = Get-PingStats $hosts[0] 20 'Testing the internet'
+    if (-not $net.Ok) { $net = Get-PingStats $hosts[1] 10 'Testing the internet' }
+    $rate = 0.0
+    try {
+        $rx1 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes
+        if ($null -ne $rx0) { $rate = [math]::Max(0.0, ($rx1 - $rx0) / [math]::Max(1.0, ((Get-Date) - $t0).TotalSeconds)) }
+    } catch {}
+    return [pscustomobject]@{ Link = $link; Gw = $gw; Net = $net; Verdicts = (Get-NetVerdicts $link $gw $net $rate) }
+}
+
+# The DNS page: what is used now, how fast each one answers, and your old one if saved
+function Get-DnsState([bool]$Measure) {
+    $link = Get-NetLink
+    $info = Get-DnsInfo $link
+    $old = $null
+    try { $b = (Get-State).DnsBackup; if ($b) { $old = [string]$b | ConvertFrom-Json } } catch {}
+    if ($old -and ([string]$old.Alias -ne $info.Alias -or $info.Id -eq 'hand')) { $old = $null }
+    $speed = @{}
+    if ($Measure -and $info.IfIndex) {
+        $i = 0
+        foreach ($p in $script:DnsList) {
+            $i++
+            Show-Progress $i $script:DnsList.Count ('Testing ' + $p.Name)
+            $srv = if ($p.Id -eq 'auto') { if ($link.V6) { $null } elseif (@($info.Dhcp4).Count) { @($info.Dhcp4)[0] } elseif ($info.Id -eq 'auto') { @($info.V4)[0] } else { $null } }
+                   elseif ($link.V6) { $p.V6[0] } else { $p.V4[0] }
+            $speed[$p.Id] = if ($srv) { Measure-DnsServer $srv } else { $null }
+        }
+    }
+    return [pscustomobject]@{ Link = $link; Info = $info; Old = $old; Speed = $speed; CanSet = [bool]($script:IsAdmin -and $info.IfIndex -and $link.Kind -ne 'other') }
+}
+
+# Switches the DNS ('auto', 'cloudflare', 'google', 'quad9' or 'old'). Returns ok, reverted or an error.
+function Set-DnsChoice([string]$Id) {
+    $st = Get-DnsState $false
+    if (-not $st.CanSet) { return 'error: this connection cannot be changed here' }
+    if ($Id -eq 'old') {
+        if (-not $st.Old) { return 'error: no old DNS is saved' }
+        $v4 = @(if (-not $st.Old.OneNet) { $st.Old.V4 }); $v6 = @($st.Old.V6)
+        foreach ($a in @($v4) + @($v6)) { $ip = $null; if (-not [Net.IPAddress]::TryParse([string]$a, [ref]$ip)) { return 'error: the saved DNS is damaged' } }
+    } else {
+        $p = @($script:DnsList | Where-Object { $_.Id -eq $Id })[0]
+        if (-not $p) { return 'error: unknown DNS' }
+        $v4 = @($p.V4); $v6 = @($p.V6)
+    }
+    # A DNS you set by hand yourself (not one of the list) is kept, so it can go back
+    # (Automatic leaves the DNS of one Wi-Fi network as it is: nothing to save then)
+    if ($st.Info.Id -eq 'hand' -and $Id -ne 'old' -and -not ($Id -eq 'auto' -and $st.Info.OneNet -and @($st.Info.Hand6).Count -eq 0)) {
+        $s = Get-State
+        $s.DnsBackup = ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ Alias = $st.Info.Alias; V4 = @($st.Info.Hand4); V6 = @($st.Info.Hand6); OneNet = [bool]$st.Info.OneNet })
+        $mine = [string]$s.DnsBackup
+        Save-State $s
+        if ([string](Get-State).DnsBackup -cne $mine) { return 'error: your old DNS could not be saved, so nothing was changed' }
+    }
+    $r = Switch-Dns $st.Info $v4 $v6 ([bool]$st.Link.V6)
+    # An adapter without a DNS is also how it was before, for a DNS of one Wi-Fi network: nothing is left to put back
+    if ($r -eq 'ok' -and $Id -eq 'auto' -and $st.Old -and $st.Old.OneNet -and @($st.Old.V6).Count -eq 0) { $s = Get-State; $s.DnsBackup = ''; Save-State $s }
+    # Automatic, but this Wi-Fi network has a DNS of its own in Windows Settings. The second look
+    # is there in case Windows still reports the old one for a moment.
+    if ($r -eq 'ok' -and $Id -eq 'auto' -and (Get-DnsInfo $st.Link).OneNet) {
+        Start-Sleep -Milliseconds 800
+        if ((Get-DnsInfo $st.Link).OneNet) { return 'own' }
+    }
+    if ($r -eq 'ok' -and $Id -eq 'old') {
+        $s = Get-State; $s.DnsBackup = ''; Save-State $s
+        # It was set for one Wi-Fi network, and the one in use now does not have it
+        if ($st.Old.OneNet) { Start-Sleep -Milliseconds 800; if (-not (Get-DnsInfo $st.Link).OneNet) { return 'away' } }
+    }
+    return $r
+}
+
+# --------------------------------------------------------------- Windows health --
+
+function Invoke-HealthWork {
+    if (Test-RepairPending) { return [pscustomobject]@{ Pending = $true } }
+    $sys = "$env:SystemRoot\System32"
+    $dism = Invoke-ToolRun "$sys\dism.exe" '/Online /Cleanup-Image /RestoreHealth' 'Step 1 of 2: DISM'
+    $dv = Get-DismVerdict $dism
+    if (Test-JobStop) { return [pscustomobject]@{ Pending = $false; Stopped = $true } }
+    $sfc = Invoke-ToolRun "$sys\sfc.exe" '/scannow' 'Step 2 of 2: SFC'
+    if (Test-JobStop) { return [pscustomobject]@{ Pending = $false; Stopped = $true } }
+    $sv = Get-SfcVerdict $sfc
+    $s = Get-State; $s.LastHealth = (Get-Date).ToString('s'); Save-State $s
+    $sum = Get-HealthSummary $dv $sv $dism
+    return [pscustomobject]@{ Pending = $false; Stopped = $false; Dism = $dv; Sfc = $sv; Summary = $sum; Words = (@(Get-ToolLastWords $sfc.Text) -join ' ')
+                              Need = ($sv -in 'repaired', 'pending', 'notfixed' -or (Test-RepairPending)) }
+}
+
+# ------------------------------------------------------------------ keep on PC --
+
+# RigCare can stay on this PC with a Start menu shortcut. It goes in Program
+# Files, where only an admin can change it, because it runs as admin.
+function Get-KeepPaths {
+    $dir = Join-Path $env:ProgramFiles 'RigCare by Temp'
+    [pscustomobject]@{ Dir = $dir; Bat = (Join-Path $dir 'RigCare.bat'); Icon = (Join-Path $dir 'RigCare.ico')
+                       Menu = (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'RigCare by Temp.lnk')
+                       Desk = (Join-Path $script:U.Desktop 'RigCare by Temp.lnk') }
+}
+
+function Test-Kept { return (Test-Path -LiteralPath (Get-KeepPaths).Bat) }
+
+# Is this text really RigCare, complete and without errors?
+function Test-RigCareText([string]$Text) {
+    if ($Text.Length -lt 100000 -or -not $Text.StartsWith('<# : RigCare')) { return $false }
+    if ($Text -notmatch "(?m)^\`$script:Version = '\d+(\.\d+){1,3}'") { return $false }
+    if ($Text -match '[^\x09\x0A\x0D\x20-\x7E]' -or -not $Text.TrimEnd().EndsWith('# RigCare: end of file')) { return $false }
+    $e = $null
+    [void][Management.Automation.Language.Parser]::ParseInput($Text, [ref]$null, [ref]$e)
+    return (@($e).Count -eq 0)
+}
+
+function Save-KeptText([string]$Text) {
+    $k = Get-KeepPaths
+    if (-not (Test-RigCareText $Text)) { throw 'the RigCare file is not complete, so nothing was changed' }
+    if (-not (Test-Path -LiteralPath $k.Dir)) { [void](New-Item -ItemType Directory -Path $k.Dir -Force -ErrorAction Stop) }
+    # A .bat file needs Windows line endings
+    $crlf = $Text.Replace("`r`n", "`n").Replace("`n", "`r`n")
+    $tmp = $k.Bat + '.new'
+    [IO.File]::WriteAllText($tmp, $crlf, (New-Object Text.ASCIIEncoding))
+    if (Test-Path -LiteralPath $k.Bat) { [IO.File]::Replace($tmp, $k.Bat, [NullString]::Value) } else { [IO.File]::Move($tmp, $k.Bat) }
+}
+
+function New-KeptShortcut([string]$Path) {
+    $k = Get-KeepPaths
+    $sh = New-Object -ComObject WScript.Shell
+    try {
+        $l = $sh.CreateShortcut($Path)
+        $l.TargetPath = $k.Bat
+        $l.WorkingDirectory = $k.Dir
+        $l.Description = 'RigCare by Temp: cleans, tunes, checks and repairs this PC'
+        if (Test-Path -LiteralPath $k.Icon) { $l.IconLocation = $k.Icon + ',0' }
+        $l.WindowStyle = 7
+        $l.Save()
+    } finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($sh) }
+}
+
+function Invoke-Keep([string]$Text, [byte[]]$Icon, [bool]$Desktop) {
+    Save-KeptText $Text
+    $k = Get-KeepPaths
+    if ($Icon -and $Icon.Length -gt 0) { try { [IO.File]::WriteAllBytes($k.Icon, $Icon) } catch {} }
+    New-KeptShortcut $k.Menu
+    if ($Desktop) { New-KeptShortcut $k.Desk }
+    return $k.Bat
+}
+
+# Removes only the files RigCare put there. Your saved settings and undo data stay.
+function Remove-Kept {
+    $k = Get-KeepPaths
+    foreach ($f in @($k.Menu, $k.Desk, $k.Icon, $k.Bat)) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force -ErrorAction Stop } }
+    try { [IO.Directory]::Delete($k.Dir) } catch {}    # only when it is empty
+    return $true
+}
+
+# Gets the newest RigCare from its own GitHub page and puts it in place of the kept copy
+function Update-Kept {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    Show-Progress 1 3 'Downloading the new RigCare'
+    $wc = New-Object Net.WebClient
+    try { $wc.Headers.Add('User-Agent', 'RigCare-by-Temp'); $text = [Text.Encoding]::ASCII.GetString($wc.DownloadData($script:RepoFile)) } finally { $wc.Dispose() }
+    Show-Progress 2 3 'Checking it'
+    Save-KeptText $text
+    Show-Progress 3 3 'Done'
+    return [regex]::Match($text, "(?m)^\`$script:Version = '([\d.]+)'").Groups[1].Value
+}
+
+# ------------------------------------------------------------------- repairs --
+
+# Each repair returns: Ok, Text, Rows (Kind, Name, Text), Restart (a restart
+# finishes it), Count ('restart' or 'bios': Windows restarts in 30 seconds) and
+# Open (a Settings page that helps).
+function New-RepairResult { return [pscustomobject]@{ Ok = $false; Text = ''; Rows = @(); Restart = $false; Count = ''; Open = '' } }
+function New-RepairRow([string]$Kind, [string]$Name, [string]$Text = '') { return [pscustomobject]@{ Kind = $Kind; Name = $Name; Text = $Text } }
+
+function Invoke-Repair([string]$Id) {
+    switch ($Id) {
+        'explorer' { return (Repair-Explorer) }
+        'icons' { return (Repair-Icons) }
+        'start' { return (Repair-StartMenu) }
+        'clock' { return (Repair-Clock) }
+        'printer' { return (Repair-Printer) }
+        'store' { return (Repair-Store) }
+        'winget' { return (Repair-Winget) }
+        'update' { return (Repair-WindowsUpdate) }
+        'network' { return (Repair-Network) }
+        'disk' { return (Repair-Disk) }
+        'memory' { return (Repair-Memory) }
+        'recovery' { return (Repair-Recovery) }
+        'bios' { return (Repair-Bios) }
+    }
+    throw 'unknown repair'
+}
+
+# Windows waits for a restart before it can change its own files again
+function Test-RestartNeeded {
+    return ((Test-RepairPending) -or (Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'))
+}
+
+# Stops services with a time limit, and says which other ones went down with
+# them, so all of them can be started again. Nothing is ever killed for this.
+function Stop-ServiceSet([string[]]$Names) {
+    $r = [pscustomobject]@{ Ok = $true; Start = @(); Failed = '' }
+    foreach ($n in $Names) {
+        $s = Get-Service -Name $n -ErrorAction SilentlyContinue
+        if (-not $s) { continue }
+        foreach ($d in @($s.DependentServices)) { if ([string]$d.Status -eq 'Running') { $r.Start += $d.Name } }
+        if ([string]$s.Status -eq 'Stopped') { continue }
+        Write-JobLog ('Stopping ' + $n)
+        try { $s.Stop() } catch {}
+        try { $s.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30)) } catch {}
+        $s.Refresh()
+        if ([string]$s.Status -ne 'Stopped') { $r.Ok = $false; $r.Failed = $n; break }
+    }
+    return $r
+}
+
+function Start-ServiceSet([string[]]$Names) {
+    foreach ($n in $Names) {
+        # Still busy stopping: it cannot start again before that is done
+        $s = Get-Service -Name $n -ErrorAction SilentlyContinue
+        if ($s -and [string]$s.Status -eq 'StopPending') { try { $s.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) } catch {} }
+        try { Start-Service -Name $n -ErrorAction Stop } catch { Write-JobLog ($n + ' starts when Windows needs it') }
+    }
+}
+
+# ---- Explorer. It only closes in this desktop, and it is never left closed.
+function Restart-Explorer([scriptblock]$Between = $null) {
+    if ($script:U.Other) { throw 'RigCare runs with another account here. Sign out and in again instead.' }
+    $find = { @(Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $script:U.Session }) }
+    $old = @(& $find | ForEach-Object { $_.Id })
+    try {
+        foreach ($p in @(& $find)) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch {} }
+        Start-Sleep -Milliseconds 300
+        if ($Between) { & $Between }
+    } finally {
+        # Windows usually brings it back by itself. If not, it is started here
+        # (Explorer gives up admin rights by itself when it starts as the desktop).
+        $until = (Get-Date).AddSeconds(4)
+        while ((Get-Date) -lt $until -and @(& $find | Where-Object { $old -notcontains $_.Id }).Count -eq 0) { Start-Sleep -Milliseconds 250 }
+        if (@(& $find | Where-Object { $old -notcontains $_.Id }).Count -eq 0) { Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') }
+    }
+    $until = (Get-Date).AddSeconds(10)
+    while ((Get-Date) -lt $until) { if (@(& $find | Where-Object { $old -notcontains $_.Id }).Count -gt 0) { return $true }; Start-Sleep -Milliseconds 300 }
+    return $false
+}
+
+function Repair-Explorer {
+    $r = New-RepairResult
+    $r.Ok = Restart-Explorer
+    $r.Text = if ($r.Ok) { 'The desktop and the taskbar started again.' } else { 'The taskbar did not come back yet. Press Ctrl+Shift+Esc, click "Run new task", type explorer and press Enter.' }
+    return $r
+}
+
+function Repair-Icons {
+    $r = New-RepairResult
+    Show-Progress 1 3 'Refreshing the icons'
+    try { & "$env:SystemRoot\System32\ie4uinit.exe" -show 2>$null | Out-Null } catch {}
+    if ($script:U.Other) { $r.Ok = $true; $r.Text = 'The icons were refreshed. RigCare runs with another account here, so the saved pictures of icons were left alone. Sign in to that account to do the rest.'; return $r }
+    Show-Progress 2 3 'Building them again'
+    $dir = Join-Path $script:U.Local 'Microsoft\Windows\Explorer'
+    $script:IconsLeft = 0
+    $back = Restart-Explorer {
+        # Only Windows' stored pictures of icons and thumbnails
+        $files = @(Get-ChildItem -LiteralPath $dir -Filter 'iconcache_*.db' -Force -ErrorAction SilentlyContinue) +
+                 @(Get-ChildItem -LiteralPath $dir -Filter 'thumbcache_*.db' -Force -ErrorAction SilentlyContinue) +
+                 @(Get-Item -LiteralPath (Join-Path $script:U.Local 'IconCache.db') -Force -ErrorAction SilentlyContinue)
+        foreach ($f in $files) { if ($f) { try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop } catch { $script:IconsLeft++ } } }
+    }
+    Show-Progress 3 3 'Done'
+    $r.Ok = $back
+    $r.Text = if (-not $back) { 'The taskbar did not come back yet. Press Ctrl+Shift+Esc, click "Run new task", type explorer and press Enter.' }
+              elseif ($script:IconsLeft -gt 0) { 'Most icons are drawn again now. A few files were in use: sign out and in again if an icon is still wrong.' }
+              else { 'Windows draws all icons and thumbnails again. Folders with many photos open slower the first time.' }
+    return $r
+}
+
+# ---- Start menu and search: restarts them, and registers them again only when Windows says they are broken
+function Repair-StartMenu {
+    $r = New-RepairResult
+    Show-Progress 1 3 'Restarting Start and search'
+    foreach ($p in @(Get-Process -Name StartMenuExperienceHost, SearchHost, SearchApp -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $script:U.Session })) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch {} }
+    if ($script:U.Other) { $r.Ok = $true; $r.Text = 'Start and search were restarted. Try them now.'; return $r }
+    Show-Progress 2 3 'Checking them'
+    $fixed = 0; $bad = 0
+    foreach ($p in @(@('Microsoft.Windows.StartMenuExperienceHost', 'Start menu'), @('MicrosoftWindows.Client.CBS', 'Search and taskbar parts'), @('MicrosoftWindows.Client.Core', 'Desktop parts'))) {
+        $man = @(Get-ChildItem -Path "$env:SystemRoot\SystemApps\$($p[0])_*\AppxManifest.xml" -ErrorAction SilentlyContinue)[0]
+        if (-not $man) { continue }
+        $pk = @(Get-AppxPackage -Name $p[0] -ErrorAction SilentlyContinue)[0]
+        if ($pk -and [string]$pk.Status -eq 'Ok') { $r.Rows += New-RepairRow 'ok' $p[1] 'Healthy'; continue }
+        try { Add-AppxPackage -Register $man.FullName -DisableDevelopmentMode -ErrorAction Stop; $fixed++; $r.Rows += New-RepairRow 'ok' $p[1] 'Was broken, and is registered again' }
+        catch { $bad++; $r.Rows += New-RepairRow 'bad' $p[1] 'Windows could not register it' }
+    }
+    $r.Ok = ($bad -eq 0)
+    $r.Text = if ($bad) { 'Install all Windows updates, restart, and try once more.' } elseif ($fixed) { 'Sign out and in again to finish.' } else { 'They were restarted. If search still finds nothing, open "Indexing options" on the Windows page and choose Advanced > Rebuild.' }
+    return $r
+}
+
+# ---- clock
+function Get-ClockOffset {
+    try {
+        $t = (& "$env:SystemRoot\System32\w32tm.exe" /stripchart /computer:time.windows.com /samples:1 /dataonly 2>$null) -join "`n"
+        $m = [regex]::Match($t, ',\s*([+-]?\d+[.,]\d+)s')
+        if ($m.Success) { return [double]::Parse($m.Groups[1].Value.Replace(',', '.'), [Globalization.CultureInfo]::InvariantCulture) }
+    } catch {}
+    return $null
+}
+
+function Repair-Clock {
+    $r = New-RepairResult
+    $type = [string](Get-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters' 'Type')
+    if ($type -eq 'NoSync') { $r.Text = 'Setting the time by itself is switched off on this PC. Switch on "Set time automatically" in Settings.'; $r.Open = 'ms-settings:dateandtime'; return $r }
+    $svc = Get-Service -Name W32Time -ErrorAction SilentlyContinue
+    if (-not $svc -or [string]$svc.StartType -eq 'Disabled') { $r.Text = 'The Windows Time service is switched off on this PC, so Windows cannot set the clock.'; $r.Open = 'ms-settings:dateandtime'; return $r }
+    Show-Progress 1 3 'Measuring the clock'
+    $before = Get-ClockOffset
+    if ([string]$svc.Status -ne 'Running') { try { Start-Service -Name W32Time -ErrorAction Stop } catch {} }
+    Show-Progress 2 3 'Setting the clock'
+    # Right after its service starts, the first try can come too early
+    $code = 0; $after = $null
+    foreach ($try in 1..3) {
+        & "$env:SystemRoot\System32\w32tm.exe" /resync /rediscover 2>$null | Out-Null
+        $code = $LASTEXITCODE
+        Start-Sleep -Seconds 3
+        $after = Get-ClockOffset
+        if (($null -ne $after -and [math]::Abs($after) -lt 2) -or (Test-JobStop)) { break }
+        if ($try -lt 3) { Start-Sleep -Seconds 4 }
+    }
+    Show-Progress 3 3 'Done'
+    if ($null -ne $before) { $r.Rows += New-RepairRow 'info' 'Before' ('{0:N2} seconds off' -f [math]::Abs($before)) }
+    if ($null -ne $after) { $r.Rows += New-RepairRow $(if ([math]::Abs($after) -lt 2) { 'ok' } else { 'warn' }) 'Now' ('{0:N2} seconds off' -f [math]::Abs($after)) }
+    $r.Ok = ($null -ne $after -and [math]::Abs($after) -lt 2)
+    if (-not $r.Ok -and (Test-JobStop)) { $r.Text = 'It was stopped. Run it again to finish.'; return $r }
+    if ($r.Ok) {
+        [TimeZoneInfo]::ClearCachedData()
+        $r.Text = 'The clock is right for the time zone "{0}". If the hour is still wrong, change the time zone in Settings.' -f [TimeZoneInfo]::Local.DisplayName
+        $r.Open = 'ms-settings:dateandtime'
+    }
+    elseif ($null -eq $after) { $r.Text = 'The time server did not answer. Check the internet and try again.' }
+    else { $r.Text = 'The clock is still off. Set the date and the time zone by hand first. If it is wrong after every shut down, the small battery on the motherboard may be empty.' + $(if ($code -ne 0) { ' (w32tm code ' + $code + ')' } else { '' }); $r.Open = 'ms-settings:dateandtime' }
+    return $r
+}
+
+# ---- printer queue
+function Repair-Printer {
+    $r = New-RepairResult
+    $svc = Get-Service -Name Spooler -ErrorAction SilentlyContinue
+    if (-not $svc -or [string]$svc.StartType -eq 'Disabled') { $r.Text = 'Printing is switched off on this PC (the Print Spooler service is disabled), so there is no queue to clear.'; return $r }
+    $dir = $null
+    foreach ($k in 'HKLM:\SYSTEM\CurrentControlSet\Control\Print\Printers', 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Print\Printers') { if (-not $dir) { $dir = [string](Get-RegValue $k 'DefaultSpoolDirectory') } }
+    if (-not $dir -or -not (Test-Path -LiteralPath $dir)) { $dir = "$env:SystemRoot\System32\spool\PRINTERS" }
+    $n = 0; $left = 0
+    $stop = Stop-ServiceSet @('Spooler')
+    try {
+        if (-not $stop.Ok) { $r.Text = 'The print service is still stopping, so the queue was not touched. Restart the PC, then try again. Printing can be off until then.'; $r.Restart = $true; return $r }
+        # Only waiting print jobs, nothing else in that folder
+        foreach ($f in @(Get-ChildItem -LiteralPath $dir -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.spl', '.shd' })) {
+            try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop; if ($f.Extension -eq '.spl') { $n++ } } catch { $left++ }
+        }
+    } finally { Start-ServiceSet (@('Spooler') + @($stop.Start)) }
+    $r.Ok = ($left -eq 0 -and [string](Get-Service -Name Spooler).Status -eq 'Running')
+    $r.Text = if ($n -eq 0) { 'No print jobs were stuck. The print service was restarted.' } else { '{0} waiting print job(s) removed. Print them again.' -f $n }
+    if (-not $r.Ok) { $r.Text = 'The queue is not fully empty. Restart the PC and the printer, then try again.' }
+    return $r
+}
+
+# ---- Microsoft Store
+function Repair-Store {
+    $r = New-RepairResult
+    if ($script:U.Other) { $r.Text = 'RigCare runs with another account here, so it would reset the wrong Store. Sign in to that account and run it there.'; return $r }
+    if (@(Get-AppxPackage -Name Microsoft.WindowsStore -ErrorAction SilentlyContinue).Count -eq 0) { $r.Text = 'The Microsoft Store is not on this PC.'; return $r }
+    Show-Progress 1 2 'Resetting the Store (an empty window opens for a moment)'
+    $p = Start-Process -FilePath "$env:SystemRoot\System32\wsreset.exe" -PassThru
+    $until = (Get-Date).AddMinutes(2)
+    while ((Get-Date) -lt $until -and -not $p.HasExited) { Start-Sleep -Milliseconds 400; if (Test-JobStop) { break } }
+    $r.Ok = $true
+    $r.Text = if ($p.HasExited) { 'The Store cache is empty. Your installed apps are still there.' } else { 'Windows is still working on it. The Store opens by itself when it is done.' }
+    return $r
+}
+
+# ---- winget
+function Test-WingetRuns {
+    $x = Invoke-Winget @('--version') $true
+    return ($x.Code -is [int] -and $x.Code -eq 0 -and (@($x.Lines) -join '') -match 'v?\d+\.\d+')
+}
+
+function Repair-Winget {
+    $r = New-RepairResult
+    Show-Progress 1 3 'Checking winget'
+    if (-not (Test-WingetRuns)) {
+        Show-Progress 2 3 'Switching winget on'
+        try { Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe -ErrorAction Stop } catch { Write-JobLog $_.Exception.Message }
+        $env:Path = $env:Path + ';' + (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps')
+        Start-Sleep -Seconds 2
+        if (-not (Test-WingetRuns)) {
+            $r.Text = 'winget is not on this PC, or it is too old. Get "App Installer" from the Microsoft Store (it is free and made by Microsoft), then open RigCare again.'
+            $r.Open = 'ms-windows-store://pdp/?ProductId=9NBLGGH4NNS1'
+            return $r
+        }
+        $r.Rows += New-RepairRow 'ok' 'winget' 'Switched on for your account'
+    } else { $r.Rows += New-RepairRow 'ok' 'winget' 'Works' }
+    Show-Progress 3 3 'Updating its app list'
+    $update = @('source', 'update', '--name', 'winget', '--disable-interactivity')
+    # winget says "done" for the update even without internet, so one app is looked up as the real test
+    $ask = @('show', '--id', '7zip.7zip', '--exact', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')
+    $s = Invoke-Winget $update
+    if ($s.Code -ne 'stopped') { $s = Invoke-Winget $ask $true }
+    $own = @()
+    if ($s.Code -is [int] -and $s.Code -ne 0) {
+        # A reset also removes sources you added yourself, so with those it stays your choice.
+        # (Never "reset --name": in many winget versions that removes the source for good.)
+        $x = Invoke-Winget @('source', 'export', '--disable-interactivity') $true
+        $own = @($x.Lines | ForEach-Object { try { [string]($_ | ConvertFrom-Json).Name } catch {} } | Where-Object { $_ -and $_ -notin 'winget', 'msstore', 'winget-font' })
+        if ($own.Count -eq 0 -and -not (Test-JobStop)) {
+            $s = Invoke-Winget @('source', 'reset', '--force', '--disable-interactivity')
+            if ($s.Code -ne 'stopped') { $s = Invoke-Winget $update }
+            if ($s.Code -ne 'stopped') { $s = Invoke-Winget $ask $true }
+        }
+    }
+    if ($s.Code -eq 'stopped' -or (Test-JobStop)) { $r.Text = 'It was stopped. Run it again to finish.'; return $r }
+    $r.Ok = ($s.Code -eq 0)
+    $r.Rows += New-RepairRow $(if ($r.Ok) { 'ok' } else { 'bad' }) 'App list' $(if ($r.Ok) { 'Up to date' } else { Get-WingetText $s.Code })
+    $r.Text = if ($r.Ok) { 'You can install apps now.' }
+              elseif ($own.Count -gt 0) { 'winget runs, but its app list did not load. Check the internet and try again. You have your own winget sources ({0}), so RigCare did not reset the list. To do that yourself, right-click Start, choose Terminal (Admin) or PowerShell (Admin), and type: winget source reset --force' -f ($own -join ', ') }
+              else { 'winget runs, but its app list did not load. Check the internet and try again.' }
+    return $r
+}
+
+# ---- Windows Update: its two cache folders are set aside, not deleted
+function Repair-WindowsUpdate {
+    $r = New-RepairResult
+    if (-not [Environment]::Is64BitProcess -and [Environment]::Is64BitOperatingSystem) { throw 'this needs the 64-bit PowerShell' }
+    # On a damaged PC the "restart needed" mark can stay for good: right after a restart it no longer counts
+    $fresh = $false
+    try { $fresh = ((Get-Date) - (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime).TotalMinutes -lt 30 } catch {}
+    if ((Test-RestartNeeded) -and -not $fresh) { $r.Text = 'Windows still has an update to finish. Restart the PC first. If updates are still stuck then, run this again within 30 minutes.'; $r.Restart = $true; return $r }
+    if (@(Get-Process -Name TiWorker -ErrorAction SilentlyContinue).Count -gt 0) { $r.Text = 'Windows is installing something right now. Wait a few minutes and try again. Nothing was changed.'; return $r }
+    # A service another tool switched off would keep updates broken
+    foreach ($s in @(@('wuauserv', 'Manual'), @('bits', 'Manual'), @('UsoSvc', 'Automatic'), @('cryptsvc', 'Automatic'))) {
+        $x = Get-Service -Name $s[0] -ErrorAction SilentlyContinue
+        if ($x -and [string]$x.StartType -eq 'Disabled') {
+            try { Set-Service -Name $s[0] -StartupType $s[1] -ErrorAction Stop; $r.Rows += New-RepairRow 'ok' ('The service ' + $s[0] + ' was switched off') 'It is on again' }
+            catch { $r.Rows += New-RepairRow 'bad' ('The service ' + $s[0] + ' is switched off') 'Windows did not let RigCare switch it on' }
+        }
+    }
+    $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
+    $moved = @(); $err = ''
+    Show-Progress 1 3 'Stopping Windows Update'
+    $stop = Stop-ServiceSet @('UsoSvc', 'bits', 'wuauserv', 'cryptsvc')
+    try {
+        if (-not $stop.Ok) { $err = 'The service ' + $stop.Failed + ' did not stop, so nothing was changed. Restart the PC and run this first.'; $r.Restart = $true }
+        else {
+            Show-Progress 2 3 'Setting the old update files aside'
+            foreach ($d in "$env:SystemRoot\SoftwareDistribution", "$env:SystemRoot\System32\catroot2") {
+                if (-not (Test-Path -LiteralPath $d)) { continue }
+                $ok = $false
+                foreach ($try in 1..3) {
+                    try { [IO.Directory]::Move($d, $d + '.rigcare-' + $stamp); $ok = $true; break }
+                    catch { Start-Sleep -Seconds 2; [void](Stop-ServiceSet @('wuauserv', 'cryptsvc')) }
+                }
+                if ($ok) { $moved += $d; Write-JobLog ('Set aside: ' + $d) } else { $err = 'A file in ' + (Split-Path -Leaf $d) + ' is in use. Restart the PC and run this first.'; $r.Restart = $true; break }
+            }
+        }
+    } finally { Start-ServiceSet (@('cryptsvc', 'bits', 'wuauserv', 'UsoSvc') + @($stop.Start)) }
+    Show-Progress 3 3 'Done'
+    foreach ($m in $moved) { $r.Rows += New-RepairRow 'ok' ((Split-Path -Leaf $m) + ' starts fresh') 'The old one is kept next to it. The Clean page can remove it after 10 days.' }
+    foreach ($b in @(Get-UpdateBlocks)) { $r.Rows += New-RepairRow 'warn' ('A rule on this PC limits updates: ' + $b.Name) 'The Windows page can remove it: choose "Windows default".' }
+    # Another tool can lock a service, or switch it off again right away
+    $still = @('wuauserv', 'bits', 'UsoSvc', 'cryptsvc' | Where-Object { [string](Get-Service -Name $_ -ErrorAction SilentlyContinue).StartType -eq 'Disabled' })
+    foreach ($n in $still) { foreach ($x in @($r.Rows | Where-Object { $_.Kind -eq 'ok' -and $_.Name -eq "The service $n was switched off" })) { $x.Kind = 'bad'; $x.Text = 'RigCare switched it on, but something switched it off again' } }
+    if (-not $err -and $still.Count -gt 0) { $err = 'Still switched off: {0}, so updates can not work yet. Another tool keeps it off: switch updates on again in that tool, then run this once more.' -f ($still -join ', ') }
+    $r.Ok = (-not $err)
+    $r.Text = if ($err) { $err } else { 'Now open Windows Update and click "Check for updates". The update history starts empty; your installed updates stay.' }
+    if ($r.Ok) { $r.Open = 'ms-settings:windowsupdate' }
+    return $r
+}
+
+# ---- network
+# What was set by hand on the connections: the reset clears it, so it is noted down first
+function Get-HandNetwork {
+    $out = @()
+    foreach ($a in @(Get-NetAdapter -ErrorAction SilentlyContinue)) {
+        $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $a.InterfaceGuid
+        if ((Get-RegValue $k 'EnableDHCP') -eq 0) {
+            $ip = @(Get-RegValue $k 'IPAddress' | Where-Object { $_ -and $_ -ne '0.0.0.0' }) -join ', '
+            if ($ip) { $out += [pscustomobject]@{ Name = $a.Name; What = 'address'; Value = ('{0}, mask {1}, gateway {2}' -f $ip, (@(Get-RegValue $k 'SubnetMask') -join ', '), (@(Get-RegValue $k 'DefaultGateway') -join ', ')) } }
+        }
+        foreach ($f in 'Tcpip', 'Tcpip6') {
+            $dns = [string](Get-RegValue ("HKLM:\SYSTEM\CurrentControlSet\Services\$f\Parameters\Interfaces\" + $a.InterfaceGuid) 'NameServer')
+            if ($dns) { $out += [pscustomobject]@{ Name = $a.Name; What = 'DNS'; Value = $dns } }
+            elseif ($f -eq 'Tcpip') {
+                # Set for one Wi-Fi network only: in use, but not what the router gave
+                $use = @(try { (Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction Stop).ServerAddresses } catch {})
+                $got = Split-Servers ([string](Get-RegValue $k 'DhcpNameServer'))
+                if ($use.Count -gt 0 -and $got.Count -gt 0 -and (@($use | Sort-Object) -join ',') -ne (@($got | Sort-Object) -join ',')) { $out += [pscustomobject]@{ Name = $a.Name; What = 'DNS'; Value = ($use -join ', ') } }
+            }
+        }
+    }
+    return $out
+}
+
+function Repair-Network {
+    $r = New-RepairResult
+    $hand = @(Get-HandNetwork)
+    $sys = "$env:SystemRoot\System32"
+    # The full settings as text, for someone who has to set them again
+    $file = Join-Path (Split-Path -Parent $script:StateFile) ('network-before-{0}.txt' -f (Get-Date).ToString('yyyyMMdd-HHmmss'))
+    try {
+        $t = @('Network settings before the RigCare network reset, ' + (Get-Date).ToString('g'), '')
+        foreach ($h in $hand) { $t += '{0}: {1} set by hand = {2}' -f $h.Name, $h.What, $h.Value }
+        $t += ''; $t += @(& "$sys\ipconfig.exe" /all 2>$null)
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $file))
+        [IO.File]::WriteAllLines($file, [string[]]$t)
+    } catch { $r.Text = 'The old settings could not be saved, so nothing was changed.'; return $r }
+    Show-Progress 1 3 'Resetting the network parts of Windows'
+    & "$sys\netsh.exe" winsock reset 2>$null | Out-Null; $c1 = $LASTEXITCODE
+    Show-Progress 2 3 'Resetting the IP settings'
+    & "$sys\netsh.exe" int ip reset 2>$null | Out-Null; $c2 = $LASTEXITCODE
+    & "$sys\ipconfig.exe" /flushdns 2>$null | Out-Null
+    Show-Progress 3 3 'Done'
+    $r.Rows += New-RepairRow $(if ($c1 -eq 0) { 'ok' } else { 'bad' }) 'Winsock' $(if ($c1 -eq 0) { 'Reset' } else { 'Windows did not accept it' })
+    $r.Rows += New-RepairRow $(if ($c2 -eq 0) { 'ok' } else { 'info' }) 'IP settings' $(if ($c2 -eq 0) { 'Reset' } else { 'Reset, and Windows skipped one protected item. That is common and fine.' })
+    foreach ($h in $hand) { $r.Rows += New-RepairRow 'warn' ('{0} had its {1} set by hand' -f $h.Name, $h.What) ($h.Value + '. Set it again after the restart if you still need it.') }
+    $r.Ok = ($c1 -eq 0); $r.Restart = $true
+    $r.Text = 'Restart the PC to finish. Your old settings are written in ' + $file
+    return $r
+}
+
+# ---- drives
+function Repair-Disk {
+    $r = New-RepairResult
+    $vols = @(Get-Volume -ErrorAction Stop | Where-Object { $_.DriveLetter -and [string]$_.DriveType -eq 'Fixed' -and [string]$_.FileSystem -eq 'NTFS' } | Sort-Object DriveLetter)
+    if ($vols.Count -eq 0) { $r.Text = 'No drive on this PC can be checked this way.'; return $r }
+    $i = 0; $need = @(); $odd = 0
+    foreach ($v in $vols) {
+        if (Test-JobStop) { $r.Text = 'Stopped. '; break }
+        Show-Progress $i $vols.Count ('Checking drive {0}: (this can take minutes)' -f $v.DriveLetter)
+        $i++
+        $code = -1
+        try { $code = [int](Repair-Volume -DriveLetter $v.DriveLetter -Scan -ErrorAction Stop) } catch { Write-JobLog $_.Exception.Message }
+        $n = 'Drive {0}:' -f $v.DriveLetter
+        if ($code -in 0, 4) { $r.Rows += New-RepairRow 'ok' $n 'No errors' }
+        elseif ($code -in 1, 2, 5, 16) { $r.Rows += New-RepairRow 'ok' $n 'Small errors were found and fixed' }
+        elseif ($code -in 6, 7, 13, 15) { $r.Rows += New-RepairRow 'warn' $n 'It has errors Windows can repair'; $need += [string]$v.DriveLetter }
+        else { $odd++; $r.Rows += New-RepairRow 'info' $n $(if ($code -eq 9) { 'Windows is checking it already' } else { 'Windows could not check it now (answer {0})' -f $code }) }
+    }
+    foreach ($v in @(Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter -and [string]$_.DriveType -in 'Fixed', 'Removable' -and ([string]$_.FileSystem -ne 'NTFS' -or [string]$_.DriveType -eq 'Removable') -and ($_.Size -gt 0 -or [string]$_.DriveType -eq 'Fixed') } | Sort-Object DriveLetter)) {
+        $r.Rows += New-RepairRow 'info' ('Drive {0}:' -f $v.DriveLetter) ('Not checked ({0})' -f $(if ([string]$v.FileSystem -eq 'NTFS') { 'USB stick or memory card' } elseif ([string]$v.FileSystem) { [string]$v.FileSystem } else { 'locked or not known' }))
+    }
+    Show-Progress 1 1 'Done'
+    $r.Ok = ($need.Count -eq 0)
+    if ($need.Count -gt 0) { $r.Text += 'Back up your important files first. Then open This PC, right-click the drive, choose Properties > Tools > Check, and let Windows repair it.' }
+    elseif ($odd -gt 0) { $r.Text += 'Try again after a restart for the drives that could not be checked.' }
+    elseif (-not $r.Text) { $r.Text = 'The file system of the checked drives is fine.' }
+    return $r
+}
+
+# ---- memory test, recovery, BIOS
+function Get-MemoryResult {
+    try {
+        $e = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-MemoryDiagnostics-Results'; Id = 1101, 1201, 1102, 1202, 1103, 1104 } -MaxEvents 1 -ErrorAction Stop)[0]
+        $k = if ($e.Id -in 1101, 1201) { 'ok' } elseif ($e.Id -in 1102, 1202) { 'bad' } else { 'info' }
+        $t = if ($k -eq 'ok') { 'No errors found' } elseif ($k -eq 'bad') { 'The RAM has errors. Turn off XMP / EXPO in the BIOS and test again. If it still fails, a RAM stick is bad.' } else { 'The test was not finished' }
+        return (New-RepairRow $k ('Last test, ' + (Get-DateText $e.TimeCreated)) $t)
+    } catch { return $null }
+}
+
+function Repair-Memory {
+    $r = New-RepairResult
+    $last = Get-MemoryResult
+    if ($last) { $r.Rows += $last }
+    try { Start-Process -FilePath "$env:SystemRoot\System32\mdsched.exe" -ErrorAction Stop; $r.Ok = $true } catch { $r.Text = 'Windows could not open the memory test.'; return $r }
+    $r.Text = 'The Windows memory test is open. Save your work, then choose "Restart now". The test takes about 20 minutes. Open this again afterwards to see the result.'
+    return $r
+}
+
+function Repair-Recovery {
+    $r = New-RepairResult
+    if ((Invoke-Shutdown @('/r', '/o', '/t', '30', '/c', 'RigCare: restarting into the recovery screen. Save your work.')) -eq 0) { $r.Ok = $true; $r.Count = 'restart'; $r.Text = 'The blue recovery screen opens after the restart. Choose Continue there to start Windows as usual.' }
+    else { $r.Text = 'Windows did not start it. Open Settings > System > Recovery and choose "Restart now" next to Advanced startup.'; $r.Open = 'ms-settings:recovery' }
+    return $r
+}
+
+function Repair-Bios {
+    $r = New-RepairResult
+    $a = @('/r', '/fw', '/t', '30', '/c', 'RigCare: restarting into the BIOS. Save your work.')
+    $code = Invoke-Shutdown $a
+    # On some PCs the first try only prepares it, and the second one works
+    if ($code -ne 0) { $code = Invoke-Shutdown $a }
+    if ($code -eq 0) { $r.Ok = $true; $r.Count = 'bios'; $r.Text = 'The BIOS opens after the restart. Leave it without saving to change nothing.' }
+    else { $r.Text = 'This PC cannot open the BIOS from Windows. Restart and press Del or F2 again and again while it starts.' }
+    return $r
+}
+
+# ------------------------------------------------------- how updates arrive --
+
+$script:UpdKey = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+$script:UpdUx = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
+# The rules RigCare can set, and old ones of other tweak tools that block updates
+$script:UpdRules = @(@('', 'DeferFeatureUpdates', 1), @('', 'DeferFeatureUpdatesPeriodInDays', 120), @('', 'DeferQualityUpdates', 1), @('', 'DeferQualityUpdatesPeriodInDays', 5))
+$script:UpdOld = @(@('\AU', 'NoAutoUpdate'), @('\AU', 'AUOptions'), @('\AU', 'NoAutoRebootWithLoggedOnUsers'), @('', 'DisableWindowsUpdateAccess'), @('', 'SetDisableUXWUAccess'),
+                   @('', 'DoNotConnectToWindowsUpdateInternetLocations'), @('', 'TargetReleaseVersion'), @('', 'TargetReleaseVersionInfo'), @('', 'ProductVersion'))
+# An update server of a company. Tools that block updates write one that does not exist.
+$script:UpdServer = @(@('', 'WUServer'), @('', 'WUStatusServer'), @('\AU', 'UseWUServer'))
+$script:UpdPause = @(@('PauseFeatureUpdatesStartTime', 's'), @('PauseQualityUpdatesStartTime', 's'), @('PauseUpdatesStartTime', 's'),
+                     @('PauseFeatureUpdatesEndTime', 'e'), @('PauseQualityUpdatesEndTime', 'e'), @('PauseUpdatesExpiryTime', 'e'))
+
+function Test-HomeEdition { return ([string](Get-RegValue 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' 'EditionID') -like 'Core*') }
+
+# '' = no update server, 'real' = one of a company, 'dummy' = an address that goes nowhere, or none at all
+function Get-UpdateServer {
+    $s = [string](Get-RegValue $script:UpdKey 'WUServer')
+    if ((Get-RegValue ($script:UpdKey + '\AU') 'UseWUServer') -ne 1) { return '' }
+    # Switched on without an address: updates fail then
+    if (-not $s.Trim()) { return 'dummy' }
+    if ($s.Trim() -match '^https?://\[?([^/\]]+?)\]?(:\d+)?(/|$)' -and $Matches[1] -notmatch '^(localhost\.?|0|127\.[\d.]+|0\.0\.0\.0|::1?|(.+\.)?(never|donot)updatewindows\d*\.com|.+\.(invalid|example|localhost))$') { return 'real' }
+    return 'dummy'
+}
+
+# Rules found on this PC that hold updates back
+function Get-UpdateBlocks {
+    if ((Get-UpdateServer) -eq 'dummy') { [pscustomobject]@{ Name = 'WUServer'; Value = [string](Get-RegValue $script:UpdKey 'WUServer') } }
+    foreach ($x in $script:UpdOld) { $v = Get-RegValue ($script:UpdKey + $x[0]) $x[1]; if ($null -ne $v -and [string]$v -ne '0' -and [string]$v -ne '') { [pscustomobject]@{ Name = $x[1]; Value = [string]$v } } }
+}
+
+# How updates arrive now: default, security, pause, managed or other
+function Get-UpdateState {
+    $r = [pscustomobject]@{ Id = 'default'; Until = $null; Far = $false; Home = (Test-HomeEdition); Found = @(); Pending = (Test-RestartNeeded) }
+    $domain = $false
+    try { $domain = [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).PartOfDomain } catch {}
+    if ($domain -or (Get-UpdateServer) -eq 'real') { $r.Id = 'managed'; return $r }
+    # Another tool switched the whole service off: no rule or pause matters then
+    if ([string](Get-Service -Name wuauserv -ErrorAction SilentlyContinue).StartType -eq 'Disabled') { $r.Id = 'off'; return $r }
+    $same = 0
+    foreach ($x in $script:UpdRules) { $v = Get-RegValue ($script:UpdKey + $x[0]) $x[1]; if ($null -ne $v) { $r.Found += ($x[1] + ' = ' + $v); if ([string]$v -eq [string]$x[2]) { $same++ } } }
+    if ($same -eq $script:UpdRules.Count) { $r.Id = 'security' } elseif ($r.Found.Count -gt 0) { $r.Id = 'other' }
+    foreach ($b in @(Get-UpdateBlocks)) { $r.Found += ($b.Name + ' = ' + $b.Value); $r.Id = 'other' }
+    $d = [datetime]::MinValue
+    $e = [string](Get-RegValue $script:UpdUx 'PauseUpdatesExpiryTime')
+    if ($e -and [datetime]::TryParse($e, [Globalization.CultureInfo]::InvariantCulture, ([Globalization.DateTimeStyles]::AssumeUniversal), [ref]$d) -and $d -gt (Get-Date)) {
+        $r.Id = 'pause'; $r.Until = $d; $r.Far = ($d -gt (Get-Date).AddDays(36))
+    }
+    return $r
+}
+
+function Clear-UpdatePause {
+    foreach ($x in $script:UpdPause) { if ($null -ne (Get-RegValue $script:UpdUx $x[0])) { Remove-ItemProperty -LiteralPath $script:UpdUx -Name $x[0] -ErrorAction Stop } }
+}
+
+# Sets how updates arrive: default, security, pause7 or pause35. Returns '' or what went wrong.
+function Set-UpdateChoice([string]$Id) {
+    $st = Get-UpdateState
+    if ($st.Id -eq 'managed') { return 'The updates of this PC are managed by your work or school.' }
+    if ($st.Id -eq 'off') { return 'The Windows Update service is switched off on this PC. Run Repair > Fix Windows Update first.' }
+    if ($Id -like 'pause*') {
+        if ($st.Pending) { return 'An update is waiting for a restart. Restart first, then pause.' }
+        $days = if ($Id -eq 'pause35') { 35 } else { 7 }
+        $ci = [Globalization.CultureInfo]::InvariantCulture; $f = "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        $now = (Get-Date).ToUniversalTime()
+        $val = @{ s = $now.ToString($f, $ci); e = $now.AddDays($days).ToString($f, $ci) }
+        foreach ($x in $script:UpdPause) { Write-Reg $script:UpdUx $x[0] $val[$x[1]] 'String' }
+        if ((Get-UpdateState).Id -ne 'pause') { return 'Windows did not accept the pause. Use Settings > Windows Update instead.' }
+        return ''
+    }
+    Read-Backup
+    Save-Original 'tweak|updates' ([pscustomobject]@{ Key = 'tweak|updates'; Kind = 'tweak'; Name = 'How Windows updates arrive' })
+    foreach ($x in @($script:UpdOld) + @(if ((Get-UpdateServer) -eq 'dummy') { $script:UpdServer })) { $k = $script:UpdKey + $x[0]; if ($null -ne (Get-RegValue $k $x[1])) { Save-RegValue $k $x[1]; Remove-Reg $k $x[1] } }
+    if ($Id -eq 'security') {
+        if ($st.Home) { return 'Windows Home does not have these rules.' }
+        foreach ($x in $script:UpdRules) { Set-Reg ($script:UpdKey + $x[0]) $x[1] $x[2] 'DWord' }
+    } else {
+        foreach ($x in $script:UpdRules) { $k = $script:UpdKey + $x[0]; if ($null -ne (Get-RegValue $k $x[1])) { Save-RegValue $k $x[1]; Remove-Reg $k $x[1] } }
+    }
+    Clear-UpdatePause
+    # Back to how it was before RigCare? Then nothing has to be put back later
+    $saved = @(Get-TweakKeys 'updates' | Where-Object { $script:Backup.ContainsKey($_) })
+    $same = @($saved | Where-Object { $b = $script:Backup[$_]; $v = Get-RegValue $b.Path $b.Name; if ($b.Existed) { [string]$v -eq [string]$b.Value } else { $null -eq $v } })
+    if ($same.Count -eq $saved.Count) { foreach ($k in $saved + 'tweak|updates') { $script:Backup.Remove($k) }; [void](Write-Backup) }
+    $now = (Get-UpdateState).Id
+    if ($now -ne $Id) { return 'Windows did not accept this change.' }
+    return ''
+}
+
+# ------------------------------------------------------- Windows features --
+
+function Get-FeatureRows {
+    $state = @{}
+    foreach ($f in @(Get-CimInstance Win32_OptionalFeature -OperationTimeoutSec 90 -ErrorAction Stop)) { $state[[string]$f.Name] = [int]$f.InstallState }
+    $virt = $true
+    try { $virt = [bool]((Get-CimInstance Win32_ComputerSystem).HypervisorPresent -or @(Get-CimInstance Win32_Processor | Where-Object { $_.VirtualizationFirmwareEnabled }).Count -gt 0) } catch {}
+    foreach ($d in $script:FeatureData) {
+        if (-not $state.ContainsKey($d.Feature[0]) -or $state[$d.Feature[0]] -eq 3) { continue }    # not part of this Windows
+        $on = ($state[$d.Feature[0]] -eq 1)
+        $ok = ($on -or $virt -or -not $d.Virt)
+        [pscustomobject]@{ Id = $d.Id; Name = $d.Name; Text = $d.Text; On = $on; Known = $ok; Why = $(if ($ok) { '' } else { 'Needs virtualization: switch it on in the BIOS (SVM or VT-x)' }) }
+    }
+}
+
+function Set-Feature([string]$Id, [bool]$On) {
+    $r = [pscustomobject]@{ Ok = $false; Restart = $false; Text = '' }
+    $d = @($script:FeatureData | Where-Object { $_.Id -eq $Id })[0]
+    if (-not $d) { throw 'unknown feature' }
+    if (Test-RestartNeeded) { $r.Text = 'Windows is waiting for a restart. Restart first, then try again.'; return $r }
+    $ProgressPreference = 'SilentlyContinue'
+    try {
+        foreach ($f in $(if ($On) { $d.Feature } else { @($d.Feature[0]) })) {
+            $x = if ($On) { Enable-WindowsOptionalFeature -Online -FeatureName $f -All -NoRestart -ErrorAction Stop -WarningAction SilentlyContinue }
+                 else { Disable-WindowsOptionalFeature -Online -FeatureName $f -NoRestart -ErrorAction Stop -WarningAction SilentlyContinue }
+            if ($x.RestartNeeded) { $r.Restart = $true }
+        }
+        $r.Ok = $true
+    } catch { $r.Text = $_.Exception.Message }
+    return $r
+}
+
+# ---- a background worker of the window only needs the parts above
+if ($global:RigCareJob) { return }
+
+# =============================================================================
+#  part 4   the window
+# =============================================================================
+
+# The look: calm, light, and one color per page. The page's color is on its button in the
+# sidebar, on the big icon next to its title, and on its buttons and marks.
+$script:Themes = @{
+    light = @{ Bg = '#F1F5FB'; Side = '#E4EBF6'; Panel = '#FFFFFF'; Raised = '#EAF0F8'; Hover = '#DCE5F2'; Line = '#DCE4F0'; Edge = '#C4CFE0'; Text = '#172033'; Muted = '#55617A'
+               OnCyan = '#FFFFFF'; Magenta = '#C9237B'; Green = '#1B7A3D'; GreenSoft = '#E0F4E6'; Amber = '#8A5A00'; AmberSoft = '#FBEFD3'; Red = '#B3261E'; RedSoft = '#FCE6E4'; Shade = '#8C1B2740' }
+    dark  = @{ Bg = '#131822'; Side = '#0E121A'; Panel = '#1D2430'; Raised = '#2A3342'; Hover = '#354053'; Line = '#2C3646'; Edge = '#45526A'; Text = '#EDF1F8'; Muted = '#A6B1C5'
+               OnCyan = '#10151E'; Magenta = '#FE9AC2'; Green = '#6FD08A'; GreenSoft = '#1C3A28'; Amber = '#F2BE5C'; AmberSoft = '#40331A'; Red = '#F69A92'; RedSoft = '#46262A'; Shade = '#B3080B11' }
+}
+
+# The color of each page: Tile (with a white icon on it) is the same in both themes, then
+# for buttons and links: the color, the color under the mouse, and a soft background
+$script:PageColors = @{
+    home    = @{ Tile = '#217BF4'; light = @('#0062D5', '#0253B0', '#E3EEFE'); dark = @('#96C0FE', '#B6D3FE', '#1D3559') }
+    apps    = @{ Tile = '#9657E8'; light = @('#8444D3', '#7030BC', '#EFE9FE'); dark = @('#C9ACFF', '#D9C6FF', '#3B2C55') }
+    tweaks  = @{ Tile = '#D05A00'; light = @('#B04A00', '#963E00', '#FEE8DD'); dark = @('#F6A982', '#FEC1A4', '#4E2B19') }
+    clean   = @{ Tile = '#059486'; light = @('#03766A', '#006357', '#DEF2EE'); dark = @('#86CEC2', '#A5DED5', '#193C37') }
+    startup = @{ Tile = '#229944'; light = @('#017A2E', '#036525', '#E1F3E2'); dark = @('#91D09A', '#AEE0B4', '#203D25') }
+    bloat   = @{ Tile = '#DE3C37'; light = @('#C62525', '#AE0A14', '#FFE9E6'); dark = @('#FFA196', '#FEBFB7', '#542521') }
+    games   = @{ Tile = '#D83486'; light = @('#C01C74', '#A80063', '#FEE7F0'); dark = @('#FE9AC2', '#FFBAD4', '#522337') }
+    net     = @{ Tile = '#058EAF'; light = @('#00728D', '#035E75', '#DDF1F8'); dark = @('#81CAE3', '#A2DBF0', '#173B46') }
+    repair  = @{ Tile = '#6F6DE8'; light = @('#5B57D2', '#4A44BA', '#E9EBFF'); dark = @('#B1B7FE', '#C7CDFF', '#2F3155') }
+    windows = @{ Tile = '#0587CE'; light = @('#026DA8', '#005B8C', '#DEEFFE'); dark = @('#88C5F5', '#A7D7FF', '#1B384E') }
+    about   = @{ Tile = '#6B7A90'; light = @('#5B687B', '#4A5669', '#E8ECF2'); dark = @('#B5BECC', '#CAD2DD', '#32363C') }
+}
+
+$script:Xaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework" xmlns:sys="clr-namespace:System;assembly=mscorlib"
+        Title="RigCare" Width="1180" Height="780" MinWidth="940" MinHeight="600" WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource cBg}" Foreground="{DynamicResource cText}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15"
+        UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1" CornerRadius="0" UseAeroCaptionButtons="False"/>
+  </shell:WindowChrome.WindowChrome>
+  <Window.Resources>
+    <FontFamily x:Key="Head">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <!-- how many cards fit next to each other: set when the window changes its size -->
+    <sys:Int32 x:Key="nCols">2</sys:Int32>
+    <sys:Int32 x:Key="nJobs">3</sys:Int32>
+
+    <Style x:Key="Focus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+      <Rectangle Margin="-3" RadiusX="10" RadiusY="10" Stroke="{DynamicResource cText}" StrokeThickness="2"/></ControlTemplate></Setter.Value></Setter></Style>
+
+    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style x:Key="H1" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource Head}"/><Setter Property="FontSize" Value="30"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/></Style>
+    <Style x:Key="H2" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource Head}"/><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style x:Key="Muted" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource cMuted}"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="14"/></Style>
+    <Style x:Key="Lead" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource cMuted}"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="MaxWidth" Value="640"/>
+      <Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="0,2,0,0"/><Setter Property="LineHeight" Value="21"/></Style>
+    <Style x:Key="Icon" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource Icons}"/><Setter Property="FontSize" Value="16"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+
+    <!-- the page's icon next to its title -->
+    <Style x:Key="HeadTile" TargetType="Border"><Setter Property="DockPanel.Dock" Value="Left"/><Setter Property="Width" Value="60"/><Setter Property="Height" Value="60"/><Setter Property="CornerRadius" Value="17"/><Setter Property="Background" Value="{DynamicResource cTile}"/>
+      <Setter Property="VerticalAlignment" Value="Top"/><Setter Property="Margin" Value="0,2,18,0"/></Style>
+    <Style x:Key="HeadIcon" TargetType="TextBlock" BasedOn="{StaticResource Icon}"><Setter Property="FontSize" Value="30"/><Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="HorizontalAlignment" Value="Center"/></Style>
+    <!-- the icon of one thing in a list -->
+    <Style x:Key="Tile" TargetType="Border"><Setter Property="Width" Value="40"/><Setter Property="Height" Value="40"/><Setter Property="CornerRadius" Value="11"/><Setter Property="Background" Value="{DynamicResource cTint}"/></Style>
+    <Style x:Key="TileIcon" TargetType="TextBlock" BasedOn="{StaticResource Icon}"><Setter Property="FontSize" Value="20"/><Setter Property="Foreground" Value="{DynamicResource cCyan}"/><Setter Property="HorizontalAlignment" Value="Center"/></Style>
+    <Style x:Key="GroupIcon" TargetType="TextBlock" BasedOn="{StaticResource Icon}"><Setter Property="DockPanel.Dock" Value="Left"/><Setter Property="FontSize" Value="19"/><Setter Property="Foreground" Value="{DynamicResource cCyan}"/><Setter Property="Margin" Value="2,4,11,0"/><Setter Property="VerticalAlignment" Value="Top"/></Style>
+
+    <Style TargetType="ToolTip"><Setter Property="Background" Value="{DynamicResource cPanel}"/><Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="BorderBrush" Value="{DynamicResource cEdge}"/>
+      <Setter Property="MaxWidth" Value="360"/><Setter Property="Padding" Value="10,6"/></Style>
+
+    <!-- buttons -->
+    <Style x:Key="BtnBase" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="15,8"/>
+      <Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="Background" Value="{DynamicResource cPanel}"/><Setter Property="BorderBrush" Value="{DynamicResource cEdge}"/>
+      <Setter Property="BorderThickness" Value="1"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="FontSize" Value="14"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="b" CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="Button" BasedOn="{StaticResource BtnBase}"><Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cHover}"/></Trigger></Style.Triggers></Style>
+    <!-- a button with an icon in front of its text: the icon is in Uid -->
+    <ControlTemplate x:Key="WithIcon" TargetType="Button">
+      <Border x:Name="b" CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+        <DockPanel HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"><TextBlock x:Name="i" Style="{StaticResource Icon}" Text="{TemplateBinding Uid}" Foreground="{TemplateBinding Foreground}" Margin="0,1,9,0"/><ContentPresenter VerticalAlignment="Center"/></DockPanel></Border>
+      <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers></ControlTemplate>
+    <Style x:Key="IconBtn" TargetType="Button" BasedOn="{StaticResource BtnBase}"><Setter Property="Template" Value="{StaticResource WithIcon}"/>
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cHover}"/></Trigger></Style.Triggers></Style>
+    <Style x:Key="PrimaryPlain" TargetType="Button" BasedOn="{StaticResource BtnBase}">
+      <Setter Property="Background" Value="{DynamicResource cCyan}"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Foreground" Value="{DynamicResource cOnCyan}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="19,11"/>
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cCyanHot}"/></Trigger></Style.Triggers></Style>
+    <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource PrimaryPlain}"><Setter Property="Template" Value="{StaticResource WithIcon}"/></Style>
+    <!-- the button of one line or card: the page's color, but quiet until the mouse is on it -->
+    <Style x:Key="Soft" TargetType="Button" BasedOn="{StaticResource BtnBase}">
+      <Setter Property="Background" Value="{DynamicResource cTint}"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource cCyan}"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cCyan}"/><Setter Property="Foreground" Value="{DynamicResource cOnCyan}"/></Trigger></Style.Triggers></Style>
+    <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource BtnBase}">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource cCyan}"/><Setter Property="Padding" Value="9,7"/>
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cTint}"/></Trigger></Style.Triggers></Style>
+    <Style x:Key="Danger" TargetType="Button" BasedOn="{StaticResource BtnBase}">
+      <Setter Property="BorderBrush" Value="{DynamicResource cRed}"/><Setter Property="Foreground" Value="{DynamicResource cRed}"/>
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cHover}"/></Trigger></Style.Triggers></Style>
+    <Style x:Key="Cap" TargetType="Button" BasedOn="{StaticResource BtnBase}">
+      <Setter Property="Width" Value="46"/><Setter Property="Height" Value="32"/><Setter Property="Padding" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="FontFamily" Value="{StaticResource Icons}"/><Setter Property="FontSize" Value="10"/><Setter Property="VerticalAlignment" Value="Top"/><Setter Property="Cursor" Value="Arrow"/><Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cHover}"/></Trigger></Style.Triggers></Style>
+
+    <!-- sidebar: every page has its own colored icon -->
+    <Style x:Key="Nav" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="GroupName" Value="nav"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="12,1"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <Border x:Name="b" CornerRadius="10" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Padding="7,4"><DockPanel>
+          <Border Width="28" Height="28" CornerRadius="8" Background="{TemplateBinding Background}" Margin="0,0,12,0"><TextBlock Style="{StaticResource Icon}" Text="{TemplateBinding Uid}" Foreground="#FFFFFF" HorizontalAlignment="Center"/></Border>
+          <ContentPresenter VerticalAlignment="Center"/></DockPanel></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cHover}"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cPanel}"/><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource cLine}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+
+    <!-- the two halves of the light and dark switch -->
+    <Style x:Key="Half" TargetType="RadioButton">
+      <Setter Property="GroupName" Value="theme"/><Setter Property="Foreground" Value="{DynamicResource cMuted}"/><Setter Property="FontSize" Value="14"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <Border x:Name="b" CornerRadius="8" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Padding="0,5"><StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+          <TextBlock x:Name="i" Style="{StaticResource Icon}" Text="{TemplateBinding Uid}" Margin="0,0,7,0"/><ContentPresenter VerticalAlignment="Center"/></StackPanel></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource cText}"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cPanel}"/><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource cLine}"/><Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+
+    <!-- filter tabs -->
+    <Style x:Key="Chip" TargetType="RadioButton">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,6,6"/><Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="FontSize" Value="14"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <Border x:Name="b" CornerRadius="15" Background="{DynamicResource cPanel}" BorderThickness="1" BorderBrush="{DynamicResource cLine}" Padding="12,4,12,5"><ContentPresenter/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cHover}"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cCyan}"/><Setter TargetName="b" Property="BorderThickness" Value="0"/><Setter TargetName="b" Property="Padding" Value="13,5,13,6"/>
+            <Setter Property="Foreground" Value="{DynamicResource cOnCyan}"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+
+    <!-- tick box -->
+    <Style TargetType="CheckBox">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource cText}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><DockPanel Background="Transparent">
+        <Border x:Name="b" Width="22" Height="22" CornerRadius="6" BorderThickness="1.5" BorderBrush="{DynamicResource cMuted}" Background="{DynamicResource cPanel}" VerticalAlignment="Center">
+          <TextBlock x:Name="k" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="14" Foreground="{DynamicResource cOnCyan}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden"/></Border>
+        <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/></DockPanel>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource cCyan}"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cCyan}"/><Setter TargetName="b" Property="BorderThickness" Value="0"/><Setter TargetName="k" Property="Visibility" Value="Visible"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+
+    <!-- on / off switch -->
+    <Style x:Key="Switch" TargetType="CheckBox">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+        <Border x:Name="b" Width="46" Height="26" CornerRadius="13" BorderThickness="1.5" BorderBrush="{DynamicResource cMuted}" Background="Transparent">
+          <Ellipse x:Name="k" Width="14" Height="14" Fill="{DynamicResource cMuted}" HorizontalAlignment="Left" Margin="5,0"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource cText}"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cCyan}"/><Setter TargetName="b" Property="BorderThickness" Value="0"/>
+            <Setter TargetName="k" Property="Fill" Value="{DynamicResource cOnCyan}"/><Setter TargetName="k" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="k" Property="Margin" Value="6,0"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+
+    <!-- search box -->
+    <Style TargetType="TextBox">
+      <Setter Property="Background" Value="{DynamicResource cPanel}"/><Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="CaretBrush" Value="{DynamicResource cText}"/><Setter Property="FontSize" Value="14"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource cEdge}"/><Setter Property="Padding" Value="34,0,10,0"/><Setter Property="Height" Value="40"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="SelectionBrush" Value="{DynamicResource cCyan}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+        <Border x:Name="b" CornerRadius="10" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1.5"><Grid>
+          <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="15" Foreground="{DynamicResource cMuted}" Margin="12,1,0,0" HorizontalAlignment="Left" IsHitTestVisible="False"/>
+          <TextBlock Text="{TemplateBinding Uid}" Foreground="{DynamicResource cMuted}" Margin="37,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" x:Name="h" Visibility="Collapsed" TextWrapping="NoWrap"/>
+          <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Grid></Border>
+        <ControlTemplate.Triggers><Trigger Property="Text" Value=""><Setter TargetName="h" Property="Visibility" Value="Visible"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource cCyan}"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter></Style>
+
+    <Style TargetType="ProgressBar"><Setter Property="Height" Value="8"/><Setter Property="Foreground" Value="{DynamicResource cCyan}"/><Setter Property="Background" Value="{DynamicResource cRaised}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ProgressBar"><Border CornerRadius="4" Background="{TemplateBinding Background}" ClipToBounds="True"><Grid x:Name="PART_Track">
+        <Border x:Name="PART_Indicator" CornerRadius="4" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}"/></Grid></Border></ControlTemplate></Setter.Value></Setter></Style>
+
+    <!-- slim scroll bar -->
+    <Style x:Key="Thumb" TargetType="Thumb"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb"><Border x:Name="t" CornerRadius="3" Margin="3,0" Background="{DynamicResource cEdge}"/>
+      <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="t" Property="Background" Value="{DynamicResource cMuted}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="PageBtn" TargetType="RepeatButton"><Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></Setter.Value></Setter></Style>
+    <Style TargetType="ScrollBar"><Setter Property="Width" Value="12"/><Setter Property="Background" Value="Transparent"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+      <Grid Background="Transparent"><Track x:Name="PART_Track" IsDirectionReversed="True">
+        <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource PageBtn}" Command="ScrollBar.PageUpCommand"/></Track.DecreaseRepeatButton>
+        <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource PageBtn}" Command="ScrollBar.PageDownCommand"/></Track.IncreaseRepeatButton>
+        <Track.Thumb><Thumb Style="{StaticResource Thumb}"/></Track.Thumb></Track></Grid></ControlTemplate></Setter.Value></Setter></Style>
+
+    <Style x:Key="Page" TargetType="ScrollViewer"><Setter Property="VerticalScrollBarVisibility" Value="Auto"/><Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/><Setter Property="Focusable" Value="False"/><Setter Property="PanningMode" Value="VerticalOnly"/></Style>
+    <!-- a white card. The line under it is a little thicker, so it lies on the page. -->
+    <Style x:Key="Panel" TargetType="Border"><Setter Property="Background" Value="{DynamicResource cPanel}"/><Setter Property="CornerRadius" Value="13"/><Setter Property="BorderThickness" Value="1,1,1,2"/><Setter Property="BorderBrush" Value="{DynamicResource cLine}"/></Style>
+    <Style x:Key="Row" TargetType="Border"><Setter Property="Padding" Value="18,13"/><Setter Property="BorderBrush" Value="{DynamicResource cLine}"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="Background" Value="Transparent"/>
+      <Style.Triggers><DataTrigger Binding="{Binding [Last]}" Value="True"><Setter Property="BorderThickness" Value="0"/></DataTrigger></Style.Triggers></Style>
+
+    <!-- the small word next to a name: Installed, Recommended, In use -->
+    <Style x:Key="Badge" TargetType="TextBlock"><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="{DynamicResource cMuted}"/><Setter Property="TextWrapping" Value="Wrap"/>
+      <Style.Triggers><DataTrigger Binding="{Binding [BadgeKind]}" Value="good"><Setter Property="Foreground" Value="{DynamicResource cGreen}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [BadgeKind]}" Value="warn"><Setter Property="Foreground" Value="{DynamicResource cAmber}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [BadgeKind]}" Value="bad"><Setter Property="Foreground" Value="{DynamicResource cRed}"/></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="BadgeBox" TargetType="Border"><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="9,1,9,2"/><Setter Property="Background" Value="{DynamicResource cRaised}"/><Setter Property="VerticalAlignment" Value="Center"/>
+      <Style.Triggers><DataTrigger Binding="{Binding [BadgeKind]}" Value="good"><Setter Property="Background" Value="{DynamicResource cGreenSoft}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [BadgeKind]}" Value="warn"><Setter Property="Background" Value="{DynamicResource cAmberSoft}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [BadgeKind]}" Value="bad"><Setter Property="Background" Value="{DynamicResource cRedSoft}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Badge]}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style>
+
+    <!-- the picture of a line: a logo, an icon, or a letter -->
+    <DataTemplate x:Key="Pic"><Grid Width="40" Height="40">
+      <Border Style="{StaticResource Tile}" Visibility="{Binding [LetterVis]}"><Grid><TextBlock Style="{StaticResource TileIcon}" Text="{Binding [Glyph]}"/>
+        <TextBlock Text="{Binding [Letter]}" FontFamily="{StaticResource Head}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource cCyan}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid></Border>
+      <Image Source="{Binding [Icon]}" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality"/></Grid></DataTemplate>
+
+    <!-- mark in front of a check: ok, warn, bad, info -->
+    <Style x:Key="MarkBox" TargetType="Border"><Setter Property="Width" Value="26"/><Setter Property="Height" Value="26"/><Setter Property="CornerRadius" Value="13"/><Setter Property="VerticalAlignment" Value="Top"/><Setter Property="Background" Value="{DynamicResource cRaised}"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding [Kind]}" Value="ok"><Setter Property="Background" Value="{DynamicResource cGreenSoft}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Kind]}" Value="warn"><Setter Property="Background" Value="{DynamicResource cAmberSoft}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Kind]}" Value="bad"><Setter Property="Background" Value="{DynamicResource cRedSoft}"/></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="Mark" TargetType="TextBlock" BasedOn="{StaticResource Icon}"><Setter Property="Text" Value="&#xE946;"/><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="{DynamicResource cMuted}"/><Setter Property="HorizontalAlignment" Value="Center"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding [Kind]}" Value="ok"><Setter Property="Text" Value="&#xE73E;"/><Setter Property="Foreground" Value="{DynamicResource cGreen}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Kind]}" Value="warn"><Setter Property="Text" Value="&#xE7BA;"/><Setter Property="Foreground" Value="{DynamicResource cAmber}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Kind]}" Value="bad"><Setter Property="Text" Value="&#xE711;"/><Setter Property="Foreground" Value="{DynamicResource cRed}"/></DataTrigger></Style.Triggers></Style>
+    <DataTemplate x:Key="CheckRow"><Border Style="{StaticResource Row}" Padding="18,12"><DockPanel>
+      <Border Style="{StaticResource MarkBox}" Margin="0,-3,14,-3"><TextBlock Style="{StaticResource Mark}"/></Border>
+      <Button DockPanel.Dock="Right" Style="{StaticResource Soft}" Tag="{Binding [Cmd]}" Content="{Binding [CmdText]}" Visibility="{Binding [CmdVis]}" Margin="12,-2,0,-2" AutomationProperties.HelpText="{Binding [Name]}"/>
+      <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding [Name]}" TextWrapping="Wrap"/><TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/></StackPanel></DockPanel></Border></DataTemplate>
+
+    <!-- one of the files games need: its picture, and the same marks -->
+    <DataTemplate x:Key="FileRow"><Border Style="{StaticResource Panel}" Padding="14,12,16,12" Margin="0,0,12,12"><DockPanel>
+      <Border Style="{StaticResource Tile}" Width="46" Height="46" CornerRadius="13" Background="{DynamicResource cTile}" Margin="0,0,14,0" VerticalAlignment="Center"><TextBlock Text="{Binding [Letter]}" Foreground="#FFFFFF" FontFamily="{StaticResource Head}" FontWeight="Bold" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="NoWrap"/></Border>
+      <Border DockPanel.Dock="Right" Style="{StaticResource MarkBox}" Margin="12,0,0,0" VerticalAlignment="Center"><TextBlock Style="{StaticResource Mark}"/></Border>
+      <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding [Name]}" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/>
+        <Button Style="{StaticResource Soft}" Tag="{Binding [Cmd]}" Content="{Binding [CmdText]}" Visibility="{Binding [CmdVis]}" HorizontalAlignment="Left" Margin="0,8,0,2" AutomationProperties.HelpText="{Binding [Name]}"/></StackPanel></DockPanel></Border></DataTemplate>
+
+    <!-- home: one card per job, with the color of the page it opens -->
+    <DataTemplate x:Key="ServiceBox"><Border Style="{StaticResource Panel}" Margin="0,0,14,14" Padding="16,16,16,14"><DockPanel>
+      <DockPanel DockPanel.Dock="Top"><Border x:Name="tile" Style="{StaticResource Tile}" Width="46" Height="46" CornerRadius="13" Background="{DynamicResource pHome}" Margin="0,0,14,0" VerticalAlignment="Top"><TextBlock Style="{StaticResource TileIcon}" FontSize="23" Foreground="#FFFFFF" Text="{Binding [Glyph]}"/></Border>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding [Name]}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Style="{StaticResource Muted}" Text="{Binding [When]}" FontSize="13"/></StackPanel></DockPanel>
+      <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0" VerticalAlignment="Bottom">
+        <Button x:Name="go" DockPanel.Dock="Right" VerticalAlignment="Bottom" Tag="{Binding [Cmd]}" Content="{Binding [CmdText]}" Padding="13,7" Margin="10,0,0,0" AutomationProperties.HelpText="{Binding [Name]}"/>
+        <StackPanel VerticalAlignment="Center"><DockPanel><TextBlock x:Name="mark" Style="{StaticResource Icon}" Text="&#xE73E;" FontSize="14" Foreground="{DynamicResource cGreen}" Margin="0,1,7,0"/><TextBlock x:Name="say" Text="{Binding [Say]}" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource cGreen}"/></DockPanel>
+          <TextBlock x:Name="say2" Style="{StaticResource Muted}" Text="{Binding [Say2]}" FontSize="13"/></StackPanel></DockPanel><Grid/></DockPanel></Border>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding [Page]}" Value="clean"><Setter TargetName="tile" Property="Background" Value="{DynamicResource pClean}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Page]}" Value="tweaks"><Setter TargetName="tile" Property="Background" Value="{DynamicResource pTweaks}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Page]}" Value="apps"><Setter TargetName="tile" Property="Background" Value="{DynamicResource pApps}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Page]}" Value="repair"><Setter TargetName="tile" Property="Background" Value="{DynamicResource pRepair}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Page]}" Value="windows"><Setter TargetName="tile" Property="Background" Value="{DynamicResource pWindows}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [State]}" Value="due"><Setter TargetName="mark" Property="Text" Value="&#xE823;"/><Setter TargetName="mark" Property="Foreground" Value="{DynamicResource cAmber}"/><Setter TargetName="say" Property="Foreground" Value="{DynamicResource cAmber}"/></DataTrigger>
+        <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding [State]}" Value="due"/><Condition Binding="{Binding [Later]}" Value="False"/></MultiDataTrigger.Conditions><Setter TargetName="go" Property="Style" Value="{StaticResource Soft}"/></MultiDataTrigger>
+        <DataTrigger Binding="{Binding [State]}" Value="wait"><Setter TargetName="mark" Property="Text" Value="&#xE712;"/><Setter TargetName="mark" Property="Foreground" Value="{DynamicResource cMuted}"/><Setter TargetName="say" Property="Foreground" Value="{DynamicResource cMuted}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Later]}" Value="True"><Setter TargetName="mark" Property="Text" Value="&#xE946;"/><Setter TargetName="mark" Property="Foreground" Value="{DynamicResource cMuted}"/><Setter TargetName="say" Property="Foreground" Value="{DynamicResource cText}"/></DataTrigger>
+      </DataTemplate.Triggers></DataTemplate>
+
+    <DataTemplate x:Key="DriveRow"><Border Style="{StaticResource Row}" Padding="18,14,18,15"><DockPanel>
+      <Border Style="{StaticResource Tile}" Margin="0,0,14,0"><TextBlock Style="{StaticResource TileIcon}" Text="&#xEDA2;"/></Border>
+      <StackPanel><TextBlock Text="{Binding [Name]}" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}"/>
+      <ProgressBar Value="{Binding [Pct], Mode=OneWay}" Maximum="100" Margin="0,8,0,0" x:Name="p"/></StackPanel></DockPanel></Border>
+      <DataTemplate.Triggers><DataTrigger Binding="{Binding [Kind]}" Value="warn"><Setter TargetName="p" Property="Foreground" Value="{DynamicResource cAmber}"/></DataTrigger></DataTemplate.Triggers></DataTemplate>
+
+    <!-- apps: one card each. A ticked one gets the color of the page. -->
+    <Style x:Key="AppCard" TargetType="Border" BasedOn="{StaticResource Panel}"><Style.Triggers><DataTrigger Binding="{Binding [Sel]}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource cCyan}"/></DataTrigger></Style.Triggers></Style>
+    <DataTemplate x:Key="AppRow"><Border Style="{StaticResource AppCard}" Margin="0,0,12,12" Padding="16,14,14,12"><Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="58"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid Grid.RowSpan="3" Width="44" Height="44" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,2,0,0"><Border CornerRadius="12" Background="{DynamicResource cTint}" Visibility="{Binding [LetterVis]}"><TextBlock Text="{Binding [Letter]}" FontFamily="{StaticResource Head}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource cCyan}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <Image Source="{Binding [Icon]}" RenderOptions.BitmapScalingMode="HighQuality"/></Grid>
+      <WrapPanel Grid.Column="1"><TextBlock Text="{Binding [Name]}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,9,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
+      <CheckBox Grid.Column="2" IsChecked="{Binding [Sel], Mode=TwoWay}" Tag="app:pick" Margin="8,1,-10,0" VerticalAlignment="Top" AutomationProperties.Name="{Binding [Name]}"/>
+      <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Muted}" FontSize="13.5" Text="{Binding [Text]}" Margin="0,1,-4,0"/>
+      <WrapPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,10,0,0">
+        <Button Style="{StaticResource Soft}" Tag="{Binding [Cmd]}" Content="{Binding [CmdText]}" Visibility="{Binding [CmdVis]}" Margin="0,0,5,0" MinWidth="76" Padding="13,6" AutomationProperties.HelpText="{Binding [Name]}"/>
+        <Button x:Name="web" Style="{StaticResource Quiet}" Tag="app:web" Content="Website" Visibility="{Binding [WebVis]}" Padding="8,6" ToolTip="{Binding [Url]}" AutomationProperties.HelpText="{Binding [Name]}"/>
+        <Button Style="{StaticResource Quiet}" Tag="app:remove" Content="Uninstall" Visibility="{Binding [RemoveVis]}" Padding="8,6" AutomationProperties.HelpText="{Binding [Name]}"/></WrapPanel></Grid></Border>
+      <DataTemplate.Triggers><DataTrigger Binding="{Binding [CmdVis]}" Value="Collapsed"><Setter TargetName="web" Property="Margin" Value="-8,0,0,0"/></DataTrigger></DataTemplate.Triggers></DataTemplate>
+
+    <!-- a row with a switch and details -->
+    <DataTemplate x:Key="SwitchRow"><Border Style="{StaticResource Row}"><StackPanel><DockPanel>
+      <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Pic}" Visibility="{Binding [PicVis]}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+      <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding [On], Mode=TwoWay}" IsEnabled="{Binding [Can]}" Tag="{Binding [Cmd]}" Margin="14,0,0,0" AutomationProperties.Name="{Binding [Name]}"/>
+      <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="row:more" Content="{Binding [MoreText]}" Visibility="{Binding [MoreBtn]}" Margin="10,-3,0,-3" AutomationProperties.HelpText="{Binding [Name]}"/>
+      <StackPanel VerticalAlignment="Center"><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
+        <TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/></StackPanel></DockPanel>
+      <Border Visibility="{Binding [MoreVis]}" Margin="0,12,0,4" Padding="16,13" CornerRadius="10" Background="{DynamicResource cBg}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="112"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <TextBlock Style="{StaticResource Muted}" Text="What it does"/><TextBlock Grid.Column="1" Text="{Binding [Does]}" FontSize="14" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
+        <TextBlock Grid.Row="1" Style="{StaticResource Muted}" Text="You notice" Margin="0,8,0,0"/><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding [Notice]}" FontSize="14" Margin="0,8,0,0" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
+        <TextBlock Grid.Row="2" Style="{StaticResource Muted}" Text="Downside" Margin="0,8,0,0"/><TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding [Down]}" FontSize="14" Margin="0,8,0,0" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
+        <TextBlock Grid.Row="3" Style="{StaticResource Muted}" Text="It changes" Margin="0,8,0,0"/><TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding [Where]}" Margin="0,9,0,0" FontSize="13" Foreground="{DynamicResource cMuted}" TextWrapping="Wrap"/></Grid></Border>
+      </StackPanel></Border></DataTemplate>
+
+    <!-- a row with a tick box and a size -->
+    <DataTemplate x:Key="PickRow"><Border Style="{StaticResource Row}" Padding="18,10"><DockPanel>
+      <CheckBox IsChecked="{Binding [Sel], Mode=TwoWay}" IsEnabled="{Binding [Can]}" Tag="{Binding [Cmd]}" Margin="0,0,6,0" AutomationProperties.Name="{Binding [Name]}"/>
+      <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Pic}" Visibility="{Binding [PicVis]}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+      <Button DockPanel.Dock="Right" Style="{StaticResource Soft}" Tag="{Binding [Cmd2]}" Content="{Binding [Cmd2Text]}" Visibility="{Binding [Cmd2Vis]}" Margin="14,0,0,0" AutomationProperties.HelpText="{Binding [Name]}"/>
+      <TextBlock DockPanel.Dock="Right" Text="{Binding [Size]}" FontFamily="{StaticResource Head}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="NoWrap"/>
+      <StackPanel VerticalAlignment="Center"><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
+        <TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/></StackPanel></DockPanel></Border></DataTemplate>
+
+    <!-- a row with a button -->
+    <DataTemplate x:Key="ActRow"><Border Style="{StaticResource Row}"><DockPanel>
+      <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Pic}" Visibility="{Binding [PicVis]}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+      <Button DockPanel.Dock="Right" Style="{StaticResource Soft}" Tag="{Binding [Cmd]}" Content="{Binding [CmdText]}" IsEnabled="{Binding [Can]}" Visibility="{Binding [CmdVis]}" Margin="16,0,0,0" MinWidth="86" AutomationProperties.HelpText="{Binding [Name]}"/>
+      <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="{Binding [Cmd2]}" Content="{Binding [Cmd2Text]}" Visibility="{Binding [Cmd2Vis]}" Margin="16,0,-8,0" AutomationProperties.HelpText="{Binding [Name]}"/>
+      <StackPanel VerticalAlignment="Center"><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
+        <TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}" MaxWidth="660" HorizontalAlignment="Left"/></StackPanel></DockPanel></Border></DataTemplate>
+
+    <!-- what uses the PC right now -->
+    <DataTemplate x:Key="SlowRow"><Border Style="{StaticResource Row}" Padding="18,9"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/><ColumnDefinition Width="100"/><ColumnDefinition Width="110"/><ColumnDefinition Width="96"/></Grid.ColumnDefinitions>
+      <TextBlock Text="{Binding [Name]}" ToolTip="{Binding [Name]}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+      <TextBlock Grid.Column="1" Text="{Binding [Cpu]}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+      <TextBlock Grid.Column="2" Text="{Binding [Ram]}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+      <TextBlock Grid.Column="3" Text="{Binding [Gpu]}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+      <Button Grid.Column="4" Style="{StaticResource Soft}" Content="Close" Tag="slow:close" Visibility="{Binding [CmdVis]}" HorizontalAlignment="Right" Padding="13,5" AutomationProperties.HelpText="{Binding [Name]}"/></Grid></Border></DataTemplate>
+
+    <DataTemplate x:Key="GuideRow"><StackPanel>
+      <Border x:Name="set" Style="{StaticResource Row}" Padding="18,10" Visibility="Collapsed"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding [Name]}" TextWrapping="Wrap" Margin="0,0,12,0"/><TextBlock Grid.Column="1" Text="{Binding [Text]}" FontWeight="SemiBold" TextWrapping="Wrap"/></Grid></Border>
+      <TextBlock x:Name="line" Text="{Binding [Text]}" TextWrapping="Wrap" Margin="18,16,18,6" FontWeight="SemiBold" Visibility="Collapsed"/>
+      <TextBlock x:Name="note" Style="{StaticResource Muted}" Text="{Binding [Text]}" Margin="18,4,18,10" Visibility="Collapsed" MaxWidth="680" HorizontalAlignment="Left"/></StackPanel>
+      <DataTemplate.Triggers><DataTrigger Binding="{Binding [Kind]}" Value="set"><Setter TargetName="set" Property="Visibility" Value="Visible"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Kind]}" Value="line"><Setter TargetName="line" Property="Visibility" Value="Visible"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Kind]}" Value="note"><Setter TargetName="note" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers></DataTemplate>
+
+    <!-- groups: an icon and a heading, then its rows in one card -->
+    <Style x:Key="Rows" TargetType="ItemsControl"><Setter Property="Focusable" Value="False"/></Style>
+    <DataTemplate x:Key="GroupHead"><DockPanel Margin="0,0,0,10"><TextBlock Style="{StaticResource GroupIcon}" Text="{Binding [Glyph]}" Visibility="{Binding [PicVis]}"/>
+      <StackPanel><TextBlock Style="{StaticResource H2}" Text="{Binding [Name]}"/><TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/></StackPanel></DockPanel></DataTemplate>
+    <DataTemplate x:Key="GroupSwitch"><StackPanel Margin="0,0,0,26"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}"/>
+      <Border Style="{StaticResource Panel}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource SwitchRow}"/></Border></StackPanel></DataTemplate>
+    <DataTemplate x:Key="GroupPick"><StackPanel Margin="0,0,0,26"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}"/>
+      <Border Style="{StaticResource Panel}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource PickRow}"/></Border></StackPanel></DataTemplate>
+    <DataTemplate x:Key="GroupAct"><StackPanel Margin="0,0,0,26"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}"/>
+      <Border Style="{StaticResource Panel}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource ActRow}"/></Border></StackPanel></DataTemplate>
+    <DataTemplate x:Key="GroupApp"><StackPanel Margin="0,0,0,14"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}"/>
+      <ItemsControl Focusable="False" Margin="0,0,-12,0" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource AppRow}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{DynamicResource nCols}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></StackPanel></DataTemplate>
+  </Window.Resources>
+
+  <Grid x:Name="Root"><Grid.ColumnDefinitions><ColumnDefinition Width="224"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <!-- sidebar -->
+    <Border Background="{DynamicResource cSide}"><DockPanel>
+      <Canvas x:Name="Logo" DockPanel.Dock="Top" Width="164" Height="20" Margin="20,24,0,4" HorizontalAlignment="Left"/>
+      <TextBlock DockPanel.Dock="Top" Style="{StaticResource Muted}" Text="made by Temp" Margin="20,4,0,12" FontSize="13"/>
+      <StackPanel DockPanel.Dock="Bottom" Margin="0,4,0,12">
+        <Border x:Name="UpdateBox" Visibility="Collapsed" Margin="12,0,12,6" Padding="12,7,8,7" CornerRadius="12" Background="{DynamicResource cPanel}"><DockPanel>
+          <Button x:Name="UpdateBtn" DockPanel.Dock="Right" Style="{StaticResource Soft}" Tag="about:update" Content="Get it" Padding="12,6" Margin="8,0,0,0"/><TextBlock x:Name="UpdateText" FontSize="13" VerticalAlignment="Center"/></DockPanel></Border>
+        <Border Margin="12,0,12,8" Padding="3" CornerRadius="11" Background="{DynamicResource cHover}"><UniformGrid Rows="1">
+          <RadioButton x:Name="ThemeLight" Style="{StaticResource Half}" Uid="&#xE706;" Tag="theme:light" Content="Light" IsChecked="True" AutomationProperties.Name="Light mode"/>
+          <RadioButton x:Name="ThemeDark" Style="{StaticResource Half}" Uid="&#xE708;" Tag="theme:dark" Content="Dark" AutomationProperties.Name="Dark mode"/></UniformGrid></Border>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pAbout}" Uid="&#xE946;" Tag="go:about" Content="About and settings"/></StackPanel>
+      <ScrollViewer Style="{StaticResource Page}"><StackPanel>
+        <RadioButton x:Name="NavHome" Style="{StaticResource Nav}" Background="{DynamicResource pHome}" Uid="&#xE80F;" Tag="go:home" Content="Home" IsChecked="True"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pApps}" Uid="&#xE71D;" Tag="go:apps" Content="Apps"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pTweaks}" Uid="&#xE9F5;" Tag="go:tweaks" Content="Tweaks"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pClean}" Uid="&#xEA99;" Tag="go:clean" Content="Clean up"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pStartup}" Uid="&#xE7E8;" Tag="go:startup" Content="Startup apps"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pBloat}" Uid="&#xE74D;" Tag="go:bloat" Content="Bloatware"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pGames}" Uid="&#xE7FC;" Tag="go:games" Content="Games"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pNet}" Uid="&#xE774;" Tag="go:net" Content="Internet"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pRepair}" Uid="&#xE90F;" Tag="go:repair" Content="Repair"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pWindows}" Uid="&#xE7F4;" Tag="go:windows" Content="Windows"/>
+      </StackPanel></ScrollViewer></DockPanel></Border>
+
+    <Grid Grid.Column="1"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <StackPanel Grid.RowSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="5">
+        <Button Style="{StaticResource Cap}" Tag="win:min" Content="&#xE921;" AutomationProperties.Name="Minimize"/>
+        <Button x:Name="MaxBtn" Style="{StaticResource Cap}" Tag="win:max" Content="&#xE922;" AutomationProperties.Name="Maximize"/>
+        <Button Style="{StaticResource Cap}" Tag="win:close" Content="&#xE8BB;" AutomationProperties.Name="Close"/></StackPanel>
+      <Border x:Name="LookBar" Visibility="Collapsed" Background="{DynamicResource cAmberSoft}" Padding="34,9,150,9"><DockPanel>
+        <Button DockPanel.Dock="Right" Tag="app:elevate" Content="Restart as admin" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
+        <TextBlock Text="Look-only mode: RigCare was not given admin rights, so it can check things but not change them." VerticalAlignment="Center" FontSize="14" Margin="0,0,14,0"/></DockPanel></Border>
+
+      <Grid x:Name="Pages" Grid.Row="1" Margin="34,40,22,0">
+        <!-- home -->
+        <DockPanel x:Name="P_home">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,20"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE80F;"/></Border>
+            <Button x:Name="QuickBtn" DockPanel.Dock="Right" Style="{StaticResource Primary}" Uid="&#xE945;" Tag="quick:plan" Content="Quick Boost" FontSize="16" Padding="23,13" Margin="16,8,0,0" VerticalAlignment="Center" ToolTip="Cleans up, clears old shaders and switches on the recommended tweaks. It shows the list first."/>
+            <StackPanel VerticalAlignment="Center"><TextBlock x:Name="HomeTitle" Style="{StaticResource H1}" Text="Checking this PC"/><TextBlock x:Name="HomeSay" Style="{StaticResource Lead}" Foreground="{DynamicResource cText}"/><TextBlock x:Name="HomePc" Style="{StaticResource Lead}" FontSize="14" Text="Looking at this PC"/></StackPanel></DockPanel>
+          <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,24">
+            <ItemsControl x:Name="HomeBoxes" Focusable="False" Margin="0,0,-14,0" ItemTemplate="{StaticResource ServiceBox}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{DynamicResource nJobs}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+            <Grid Margin="0,12,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+              <StackPanel><DockPanel Margin="0,0,0,10"><Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="home:report" Content="Save as a report" Margin="0,-8,0,-6"/><TextBlock Style="{StaticResource H2}" Text="PC check"/></DockPanel>
+                <Border Style="{StaticResource Panel}"><Grid><TextBlock x:Name="CheckWait" Style="{StaticResource Muted}" Text="Checking RAM, screen, drivers and drives" Margin="18,15"/><ItemsControl x:Name="HomeChecks" Focusable="False" ItemTemplate="{StaticResource CheckRow}"/></Grid></Border></StackPanel>
+              <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource H2}" Text="Drives" Margin="0,0,0,10"/>
+                <Border Style="{StaticResource Panel}"><ItemsControl x:Name="HomeDrives" Focusable="False" ItemTemplate="{StaticResource DriveRow}"/></Border>
+                <TextBlock x:Name="HomeFreed" Style="{StaticResource Muted}" Margin="2,12,0,0"/></StackPanel></Grid>
+          </StackPanel></ScrollViewer></DockPanel>
+
+        <!-- apps -->
+        <DockPanel x:Name="P_apps" Visibility="Collapsed">
+          <StackPanel DockPanel.Dock="Top" Margin="0,0,12,10"><DockPanel><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE71D;"/></Border>
+              <StackPanel DockPanel.Dock="Right" Width="224" Margin="18,2,0,0"><TextBox x:Name="AppSearch" Uid="Search apps" AutomationProperties.Name="Search apps"/><WrapPanel x:Name="AppLists" HorizontalAlignment="Right" Margin="0,4,0,-4"/></StackPanel>
+              <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Apps"/><TextBlock Style="{StaticResource Lead}" Text="Tick what you want and install it all in one go. Every app comes from its own maker through winget, which checks the file before it runs."/></StackPanel></DockPanel>
+            <WrapPanel x:Name="AppCats" Margin="0,16,-6,0"/></StackPanel>
+          <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="0,12" Margin="0,0,12,0"><DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0"><Button Style="{StaticResource Quiet}" Tag="apps:none" Content="Clear" x:Name="AppsClear"/>
+              <Button x:Name="AppsGo" Style="{StaticResource Primary}" Uid="&#xE896;" Tag="apps:install" Content="Install" IsEnabled="False" Margin="8,0,0,0"/></StackPanel>
+            <WrapPanel x:Name="AppSets" VerticalAlignment="Center"><TextBlock Style="{StaticResource Muted}" Text="Start from a set:" VerticalAlignment="Center" Margin="0,0,4,0"/></WrapPanel></DockPanel></Border>
+          <ScrollViewer x:Name="AppScroll" Style="{StaticResource Page}"><StackPanel Margin="0,4,12,12"><TextBlock x:Name="AppNote" Style="{StaticResource Muted}" Margin="0,0,0,14" Visibility="Collapsed"/><ItemsControl x:Name="AppGroups" Focusable="False" ItemTemplate="{StaticResource GroupApp}"/></StackPanel></ScrollViewer></DockPanel>
+
+        <!-- tweaks -->
+        <DockPanel x:Name="P_tweaks" Visibility="Collapsed">
+          <StackPanel DockPanel.Dock="Top" Margin="0,0,12,12"><DockPanel><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE9F5;"/></Border>
+              <TextBox x:Name="TweakSearch" DockPanel.Dock="Right" Width="224" VerticalAlignment="Top" Margin="18,2,0,0" Uid="Search tweaks" AutomationProperties.Name="Search tweaks"/>
+              <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Tweaks"/><TextBlock Style="{StaticResource Lead}" Text="Each switch shows how this PC is set right now. Your old setting is saved before anything changes, so switching off puts it back."/></StackPanel></DockPanel>
+            <DockPanel Margin="0,16,0,0"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="TweakUndo" Style="{StaticResource Quiet}" Tag="tweak:undoall" Content="Put everything back"/>
+                <Button x:Name="TweakRec" Style="{StaticResource Primary}" Uid="&#xE73E;" Tag="tweak:rec" Content="Switch on the recommended ones" Margin="8,0,0,0"/></StackPanel><WrapPanel x:Name="TweakCats" VerticalAlignment="Center" Margin="0,6,0,0"/></DockPanel></StackPanel>
+          <ScrollViewer x:Name="TweakScroll" Style="{StaticResource Page}"><StackPanel Margin="0,4,12,16"><TextBlock x:Name="TweakNote" Style="{StaticResource Muted}" Text="Reading this PC's settings" Margin="0,0,0,14"/><ItemsControl x:Name="TweakGroups" Focusable="False" ItemTemplate="{StaticResource GroupSwitch}"/></StackPanel></ScrollViewer></DockPanel>
+
+        <!-- clean -->
+        <DockPanel x:Name="P_clean" Visibility="Collapsed">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xEA99;"/></Border>
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconBtn}" Uid="&#xE72C;" Tag="clean:scan" Content="Scan again" VerticalAlignment="Center" Margin="18,10,0,0"/>
+            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Clean up"/><TextBlock Style="{StaticResource Lead}" Text="Temp files, caches and leftovers. Your own files, passwords, logins, history and game saves are never on this list."/></StackPanel></DockPanel>
+          <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="0,12" Margin="0,0,12,0"><DockPanel><Button x:Name="CleanGo" DockPanel.Dock="Right" Style="{StaticResource Primary}" Uid="&#xEA99;" Tag="clean:go" Content="Clean" IsEnabled="False"/><Button x:Name="CleanLast" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="clean:last" Content="What the last cleanup deleted" Visibility="Collapsed" Margin="0,0,8,0"/>
+            <TextBlock x:Name="CleanSum" Style="{StaticResource Muted}" VerticalAlignment="Center"/></DockPanel></Border>
+          <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16"><TextBlock x:Name="CleanNote" Style="{StaticResource Muted}" Margin="0,0,0,14"/><ItemsControl x:Name="CleanGroups" Focusable="False" ItemTemplate="{StaticResource GroupPick}"/></StackPanel></ScrollViewer></DockPanel>
+
+        <!-- startup -->
+        <DockPanel x:Name="P_startup" Visibility="Collapsed">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE7E8;"/></Border>
+            <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="open:ms-settings:startupapps" Content="Open in Windows Settings" VerticalAlignment="Center" Margin="18,10,0,0"/>
+            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Startup apps"/><TextBlock Style="{StaticResource Lead}" Text="Fewer apps here means a faster start and more free RAM. An app you switch off stays installed and opens when you click it."/></StackPanel></DockPanel>
+          <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16"><TextBlock x:Name="StartNote" Style="{StaticResource Muted}" Text="Reading the list" Margin="0,0,0,14"/><ItemsControl x:Name="StartGroups" Focusable="False" ItemTemplate="{StaticResource GroupSwitch}"/></StackPanel></ScrollViewer></DockPanel>
+
+        <!-- bloatware -->
+        <DockPanel x:Name="P_bloat" Visibility="Collapsed">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE74D;"/></Border>
+            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Bloatware"/><TextBlock Style="{StaticResource Lead}" Text="Apps that came with Windows or the PC. They are removed for your account only, and most can be put back from the list below."/></StackPanel></DockPanel>
+          <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="0,12" Margin="0,0,12,0"><DockPanel><Button x:Name="BloatGo" DockPanel.Dock="Right" Style="{StaticResource Primary}" Uid="&#xE74D;" Tag="bloat:remove" Content="Remove" IsEnabled="False" Margin="14,0,0,0"/>
+            <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center" Text="The Store, Xbox apps, Photos, Calculator and other apps Windows or games need are never listed."/></DockPanel></Border>
+          <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16"><TextBlock x:Name="BloatNote" Style="{StaticResource Muted}" Text="Looking for preinstalled apps" Margin="0,0,0,14"/><ItemsControl x:Name="BloatGroups" Focusable="False" ItemTemplate="{StaticResource GroupPick}"/><ItemsControl x:Name="BloatBack" Focusable="False" ItemTemplate="{StaticResource GroupAct}"/></StackPanel></ScrollViewer></DockPanel>
+
+        <!-- games -->
+        <DockPanel x:Name="P_games" Visibility="Collapsed">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE7FC;"/></Border>
+            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Games"/><TextBlock Style="{StaticResource Lead}" Text="For when a game stutters, will not start, or could look and run better."/></StackPanel></DockPanel>
+          <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16">
+            <Border Style="{StaticResource Panel}"><StackPanel>
+              <DockPanel Margin="18,16"><Border DockPanel.Dock="Left" Style="{StaticResource Tile}" Margin="0,0,14,0"><TextBlock Style="{StaticResource TileIcon}" Text="&#xEC4A;"/></Border>
+                <Button x:Name="SlowBtn" DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="slow:scan" Content="Measure" Margin="18,0,0,0"/><StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H2}" Text="What is slowing this PC down right now"/><TextBlock x:Name="SlowNote" Style="{StaticResource Muted}" Text="Measures every app for two seconds. Do it while the game is running."/></StackPanel></DockPanel>
+              <Border x:Name="SlowPanel" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Visibility="Collapsed"><StackPanel>
+                <Border Style="{StaticResource Row}" Padding="18,8"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/><ColumnDefinition Width="100"/><ColumnDefinition Width="110"/><ColumnDefinition Width="96"/></Grid.ColumnDefinitions>
+                  <TextBlock Style="{StaticResource Muted}" Text="App"/><TextBlock Grid.Column="1" Style="{StaticResource Muted}" Text="CPU" HorizontalAlignment="Right"/><TextBlock Grid.Column="2" Style="{StaticResource Muted}" Text="RAM" HorizontalAlignment="Right"/><TextBlock Grid.Column="3" Style="{StaticResource Muted}" Text="Graphics card" HorizontalAlignment="Right"/></Grid></Border>
+                <ItemsControl x:Name="SlowRows" Focusable="False" ItemTemplate="{StaticResource SlowRow}"/></StackPanel></Border></StackPanel></Border>
+            <DockPanel Margin="0,26,0,12"><Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="files:scan" Content="Check again" VerticalAlignment="Center"/><Button x:Name="FilesFix" DockPanel.Dock="Right" Style="{StaticResource Primary}" Uid="&#xE896;" Tag="files:fix" Content="Install what is missing" Visibility="Collapsed" Margin="0,0,6,0"/><StackPanel><TextBlock Style="{StaticResource H2}" Text="Files that games need"/><TextBlock x:Name="FilesNote" Style="{StaticResource Muted}" Text="Checking Visual C++ and DirectX"/></StackPanel></DockPanel>
+            <ItemsControl x:Name="FilesRows" Focusable="False" Margin="0,0,-12,0" ItemTemplate="{StaticResource FileRow}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{DynamicResource nCols}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+            <DockPanel Margin="0,14,0,0"><Button x:Name="GuideOpen" DockPanel.Dock="Right" Tag="guide:open" Content="Open the driver app" Visibility="Collapsed"/><StackPanel><TextBlock Style="{StaticResource H2}" Text="Graphics card guide"/><TextBlock Style="{StaticResource Muted}" Text="What to pick in your card's own app. Nothing is changed from here."/></StackPanel></DockPanel>
+            <WrapPanel x:Name="GuideTabs" Margin="0,12,0,6"/>
+            <Border Style="{StaticResource Panel}" Padding="0,0,0,6"><ItemsControl x:Name="GuideRows" Focusable="False" ItemTemplate="{StaticResource GuideRow}"/></Border>
+          </StackPanel></ScrollViewer></DockPanel>
+
+        <!-- internet -->
+        <DockPanel x:Name="P_net" Visibility="Collapsed">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE774;"/></Border>
+            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Internet"/><TextBlock Style="{StaticResource Lead}" Text="Find out if lag comes from your Wi-Fi, your router or your provider, and pick a faster DNS."/></StackPanel></DockPanel>
+          <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16">
+            <Border Style="{StaticResource Panel}"><StackPanel>
+              <DockPanel Margin="18,16"><Border DockPanel.Dock="Left" Style="{StaticResource Tile}" Margin="0,0,14,0"><TextBlock Style="{StaticResource TileIcon}" Text="&#xEC4A;"/></Border>
+                <Button x:Name="NetBtn" DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="net:test" Content="Test my connection" Margin="18,0,0,0"/><StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H2}" Text="Connection test"/><TextBlock x:Name="NetNote" Style="{StaticResource Muted}" Text="Takes about 10 seconds. It sends small pings to your router and to the internet."/></StackPanel></DockPanel>
+              <Border x:Name="NetPanel" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Visibility="Collapsed"><StackPanel><UniformGrid x:Name="NetNums" Rows="1"/><Border BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0"><ItemsControl x:Name="NetRows" Focusable="False" ItemTemplate="{StaticResource CheckRow}"/></Border></StackPanel></Border></StackPanel></Border>
+            <DockPanel Margin="0,26,0,12"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Style="{StaticResource Quiet}" Tag="dns:flush" Content="Flush DNS"/><Button Tag="dns:speed" Content="Test the speed of each" Margin="6,0,0,0"/></StackPanel>
+              <StackPanel><TextBlock Style="{StaticResource H2}" Text="DNS"/><TextBlock x:Name="DnsNote" Style="{StaticResource Muted}" Text="Reading your DNS"/></StackPanel></DockPanel>
+            <Border Style="{StaticResource Panel}"><ItemsControl x:Name="DnsRows" Focusable="False" ItemTemplate="{StaticResource ActRow}"/></Border>
+            <TextBlock Style="{StaticResource Muted}" Margin="2,12,0,0" MaxWidth="680" HorizontalAlignment="Left" Text="A faster DNS opens websites and game launchers a bit quicker. It does not lower ping inside a game. If names stop working after a switch, RigCare puts your old DNS back by itself."/>
+          </StackPanel></ScrollViewer></DockPanel>
+
+        <!-- repair -->
+        <DockPanel x:Name="P_repair" Visibility="Collapsed">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE90F;"/></Border>
+            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Repair"/><TextBlock Style="{StaticResource Lead}" Text="Fixes for common Windows problems. Each one says what it does and what it resets before it starts."/></StackPanel></DockPanel>
+          <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16">
+            <Border Style="{StaticResource Panel}" Padding="18,16" Margin="0,0,0,26"><DockPanel><Border DockPanel.Dock="Left" Style="{StaticResource Tile}" VerticalAlignment="Top" Margin="0,2,14,0"><TextBlock Style="{StaticResource TileIcon}" Text="&#xE95E;"/></Border>
+              <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="health:ask" Content="Start the scan" Margin="20,0,0,0"/>
+              <StackPanel><TextBlock Style="{StaticResource H2}" Text="Windows health scan"/><TextBlock Style="{StaticResource Muted}" MaxWidth="600" HorizontalAlignment="Left" Margin="0,2,0,0" Text="Runs Windows' own two repair tools, DISM and then sfc /scannow, and tells you in plain words what they found. Takes 10 to 30 minutes, and you can keep using the PC."/>
+                <TextBlock x:Name="HealthLast" Style="{StaticResource Muted}" Margin="0,6,0,0"/></StackPanel></DockPanel></Border>
+            <ItemsControl x:Name="RepairGroups" Focusable="False" ItemTemplate="{StaticResource GroupAct}"/></StackPanel></ScrollViewer></DockPanel>
+
+        <!-- windows -->
+        <DockPanel x:Name="P_windows" Visibility="Collapsed">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE7F4;"/></Border>
+            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Windows"/><TextBlock Style="{StaticResource Lead}" Text="How updates arrive, extra Windows features, and shortcuts to the classic settings windows."/></StackPanel></DockPanel>
+          <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16"><ItemsControl x:Name="UpdGroups" Focusable="False" ItemTemplate="{StaticResource GroupAct}"/><ItemsControl x:Name="FeatGroups" Focusable="False" ItemTemplate="{StaticResource GroupSwitch}"/>
+            <TextBlock Style="{StaticResource H2}" Text="Classic settings windows"/><WrapPanel x:Name="PanelBtns" Margin="0,12,-8,0"/></StackPanel></ScrollViewer></DockPanel>
+
+        <!-- about -->
+        <DockPanel x:Name="P_about" Visibility="Collapsed">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE946;"/></Border>
+            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="About and settings"/><TextBlock x:Name="AboutVer" Style="{StaticResource Lead}"/></StackPanel></DockPanel>
+          <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16"><ItemsControl x:Name="AboutGroups" Focusable="False" ItemTemplate="{StaticResource GroupAct}"/></StackPanel></ScrollViewer></DockPanel>
+      </Grid>
+
+      <!-- the job that is running -->
+      <Border x:Name="JobBar" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource cPanel}" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="34,13,34,15"><StackPanel>
+        <DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="JobList" Style="{StaticResource Quiet}" Tag="job:list" Content="Open as a text file" Visibility="Collapsed"/><Button x:Name="JobMore" Style="{StaticResource Quiet}" Tag="job:more" Content="Show details"/><Button x:Name="JobStop" Tag="job:stop" Content="Stop" Margin="6,0,0,0"/></StackPanel>
+          <StackPanel VerticalAlignment="Center" Margin="0,0,20,0"><DockPanel><TextBlock x:Name="JobPct" DockPanel.Dock="Right" FontFamily="{StaticResource Head}" FontWeight="SemiBold"/><TextBlock x:Name="JobText" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></DockPanel><ProgressBar x:Name="JobProg" Maximum="100" Margin="0,8,0,0"/></StackPanel></DockPanel>
+        <ListBox x:Name="JobLog" Visibility="Collapsed" Height="150" Margin="0,12,0,0" SelectionMode="Extended" FontFamily="Cascadia Mono, Consolas" FontSize="13" Foreground="{DynamicResource cText}" Background="{DynamicResource cBg}" BorderBrush="{DynamicResource cLine}" AutomationProperties.Name="Details" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item">
+          <ListBox.Template><ControlTemplate TargetType="ListBox"><Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="10"><ScrollViewer x:Name="Scroll" Focusable="False" CanContentScroll="True" Padding="10,8"><ItemsPresenter/></ScrollViewer></Border></ControlTemplate></ListBox.Template>
+          <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Mode=OneTime}" TextWrapping="Wrap" LineHeight="19"/></DataTemplate></ListBox.ItemTemplate>
+          <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="B" Background="Transparent" Padding="4,0"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource cHover}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle></ListBox></StackPanel></Border>
+
+      <!-- short message -->
+      <Border x:Name="Toast" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="36,0,36,100" Cursor="Hand" ToolTip="Click to hide" Padding="18,12" CornerRadius="12" Background="{DynamicResource cText}" MaxWidth="640"><TextBlock x:Name="ToastText" Foreground="{DynamicResource cBg}"/></Border>
+    </Grid>
+
+    <!-- question -->
+    <Grid x:Name="Ask" Grid.ColumnSpan="2" Visibility="Collapsed" Background="{DynamicResource cShade}" Panel.ZIndex="20" FocusManager.IsFocusScope="True" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained" KeyboardNavigation.ControlTabNavigation="Cycle">
+      <Border x:Name="AskBox" Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}" Style="{StaticResource Panel}" CornerRadius="18" MaxWidth="620" MinWidth="440" MaxHeight="620" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="30,26" Margin="30,50"><DockPanel>
+        <TextBlock x:Name="AskTitle" DockPanel.Dock="Top" Style="{StaticResource H1}" FontSize="24"/>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0"><Button x:Name="AskNo" Tag="ask:no" Content="Cancel" Padding="18,10"/><Button x:Name="AskAlt" Tag="ask:alt" Margin="8,0,0,0" Padding="18,10" Visibility="Collapsed"/><Button x:Name="AskYes" Style="{StaticResource PrimaryPlain}" Tag="ask:yes" Margin="8,0,0,0"/></StackPanel>
+        <CheckBox x:Name="AskOpt" DockPanel.Dock="Bottom" Margin="0,16,0,0" Visibility="Collapsed"/>
+        <ScrollViewer x:Name="AskScroll" Style="{StaticResource Page}" Focusable="True" Margin="0,8,-14,0"><StackPanel Margin="0,0,14,0"><TextBlock x:Name="AskText" LineHeight="22" Foreground="{DynamicResource cMuted}"/>
+          <Border x:Name="AskPanel" Margin="0,16,0,0" Background="{DynamicResource cBg}" CornerRadius="12" Visibility="Collapsed"><ItemsControl x:Name="AskRows" Focusable="False" ItemTemplate="{StaticResource CheckRow}"/></Border></StackPanel></ScrollViewer></DockPanel></Border>
+      <Button Style="{StaticResource Cap}" Tag="win:close" Content="&#xE8BB;" HorizontalAlignment="Right" VerticalAlignment="Top" AutomationProperties.Name="Close"/></Grid>
+  </Grid>
+</Window>
+'@
+
+# ------------------------------------------------------------ background work --
+
+# The window never waits: every job runs in the background, in a "lane" that
+# has its own copy of this file's functions. Jobs that change something share
+# one lane (main), so two changes never run at the same time.
+# What the functions print goes to the job bar and its details.
+$script:WorkerCode = @'
+function Show-Progress([int]$Done, [int]$Total, [string]$Label) {
+    $global:RigCareJob.Pct = [math]::Min(100, [int](100 * $Done / [math]::Max(1, $Total)))
+    if ($Label) { $global:RigCareJob.Label = $Label }
+}
+function Clear-ProgressLine { }
+function Write-JobLog([string]$Text) { if ($Text) { $global:RigCareJob.Log.Enqueue($Text) } }
+function Say([string]$Text = '', [string]$Color = 'Gray') { Write-JobLog $Text.Trim() }
+function Say-Parts { $t = ''; for ($i = 0; $i -lt $args.Count; $i += 2) { $t += [string]$args[$i] }; Write-JobLog $t.Trim() }
+function Write-Host { }
+function Test-JobStop([string]$When) { return ($global:RigCareJob.Stop -ge $(if ($When -eq 'now') { 2 } else { 1 })) }
+'@
+
+$script:LaneCode = @'
+param($Job, $Text, $Worker, $Shared)
+$global:RigCareJob = $Job
+try {
+    if (-not $global:RigCareReady) {
+        . ([ScriptBlock]::Create($Text))
+        . ([ScriptBlock]::Create($Worker))
+        $global:RigCareReady = $true
+    }
+    if ($Shared.U) { $script:U = $Shared.U; $script:StateFile = $Shared.StateFile }
+    $Job.Result = & ([ScriptBlock]::Create($Job.Code)) $Job.Data
+} catch { $Job.Error = $_.Exception.Message }
+'@
+
+$script:Shared = [hashtable]::Synchronized(@{ U = $null; StateFile = '' })
+$script:Lanes = [ordered]@{ first = $null; main = $null; look = $null; apps = $null; icons = $null }
+$script:Waiting = New-Object System.Collections.Generic.List[object]
+
+function New-LaneRunspace {
+    $iss = [Management.Automation.Runspaces.InitialSessionState]::CreateDefault2()
+    $iss.ExecutionPolicy = 'Bypass'
+    $rs = [RunspaceFactory]::CreateRunspace($iss)
+    $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'
+    $rs.Open()
+    return $rs
+}
+
+# Starts a job. $Code runs in the background and gets $Data as its argument;
+# $Done runs in the window with the result. Lanes: main (changes things, shown
+# in the job bar), look (only reads), apps (asks winget), icons (gets the app logos).
+function Start-Work([string]$Name, [string]$Code, $Data, [scriptblock]$Done, [string]$Lane = 'main', [scriptblock]$Failed = $null, $Tag = $null) {
+    $job = [hashtable]::Synchronized(@{ Name = $Name; Code = $Code; Data = $Data; Pct = -1; Label = $Name; Stop = 0; Result = $null; Error = ''
+                                        Log = (New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]') })
+    $w = [pscustomobject]@{ Job = $job; Lane = $Lane; Done = $Done; Failed = $Failed; Tag = $Tag; Ps = $null; Handle = $null; Since = $null; Told = $false; Page = $script:PageNow; Lines = (New-Object 'System.Collections.ObjectModel.ObservableCollection[string]') }
+    $script:Waiting.Add($w)
+    Step-Work
+    return $w
+}
+
+function Test-Working([string]$Lane = 'main') {
+    if ($script:Lanes[$Lane] -and $script:Lanes[$Lane].Work) { return $true }
+    return (@($script:Waiting | Where-Object { $_.Lane -eq $Lane }).Count -gt 0)
+}
+
+# Called 10 times a second: takes finished jobs, starts waiting ones, draws the job bar
+function Step-Work {
+    foreach ($name in @($script:Lanes.Keys)) {
+        $lane = $script:Lanes[$name]
+        if ($lane -and $lane.Work) {
+            $w = $lane.Work
+            $line = $null
+            while ($w.Job.Log.TryDequeue([ref]$line)) { $w.Lines.Add($line) }
+            if (-not $w.Handle.IsCompleted) { continue }
+            $lane.Work = $null
+            try { [void]$w.Ps.EndInvoke($w.Handle) } catch { $w.Job.Error = $_.Exception.Message }
+            try { $w.Ps.Dispose() } catch {}
+            if ($name -eq 'main') { $script:LastLog = $w.Lines }
+            try {
+                if ($w.Job.Error) {
+                    if ($w.Failed) { & $w.Failed $w.Job.Error $w.Tag }
+                    elseif ($name -eq 'main') { Show-Ask -Title ($w.Job.Name + ' did not finish') -Text (Get-Sentence $w.Job.Error) }
+                    else {
+                        Show-Toast ('That did not work: ' + $w.Job.Error)
+                        # The page this reading was for reads again on the next visit, wherever someone was when it started
+                        $page = @{ 'Measuring what can go' = 'clean'; 'Looking for bloatware' = 'bloat'; 'Checking game files' = 'games'; 'Reading the DNS' = 'net'; 'Reading Windows settings' = 'windows' }[$w.Job.Name]
+                        if (-not $page) { $page = $w.Page }
+                        if ($page -and $page -ne 'tweaks') { $script:Seen[$page] = $false }
+                    }
+                }
+                elseif ($w.Done) { & $w.Done $w.Job.Result $w.Tag }
+            } catch { Show-Toast ('Something went wrong: ' + $_.Exception.Message) }
+        }
+        # Until it is known whose PC this is, only that first question runs
+        if (-not $script:Shared.U -and $name -ne 'first') { continue }
+        # Nothing new starts while Windows is counting down to a restart
+        if ($name -eq 'main' -and $script:RestartSoon) { continue }
+        $next = $null
+        foreach ($x in $script:Waiting) { if ($x.Lane -eq $name) { $next = $x; break } }
+        # What was just done above can have started the next one already
+        if (-not $next -or ($script:Lanes[$name] -and $script:Lanes[$name].Work)) { continue }
+        [void]$script:Waiting.Remove($next)
+        if (-not $script:Lanes[$name]) { $script:Lanes[$name] = [pscustomobject]@{ Rs = (New-LaneRunspace); Work = $null } }
+        $ps = [PowerShell]::Create()
+        $ps.Runspace = $script:Lanes[$name].Rs
+        [void]$ps.AddScript($script:LaneCode).AddArgument($next.Job).AddArgument($script:OwnText).AddArgument($script:WorkerCode).AddArgument($script:Shared)
+        $next.Ps = $ps
+        $script:Lanes[$name].Work = $next
+        $next.Since = Get-Date
+        $next.Handle = $ps.BeginInvoke()
+    }
+    Update-JobBar
+    # Reading usually takes seconds. When a part of Windows does not answer, say it once.
+    foreach ($name in 'first', 'look') {
+        $x = if ($script:Lanes[$name]) { $script:Lanes[$name].Work } else { $null }
+        if ($x -and -not $x.Told -and ((Get-Date) - $x.Since).TotalSeconds -gt 60) {
+            $x.Told = $true
+            Show-Toast ('"{0}" takes longer than usual on this PC. It goes on by itself. If nothing happens for some minutes, restart the PC and open RigCare again.' -f $x.Job.Name) 30
+        }
+    }
+}
+
+# The change that is running now, or the next one that waits
+function Get-WorkName {
+    if ($script:Lanes.main -and $script:Lanes.main.Work) { return [string]$script:Lanes.main.Work.Job.Name }
+    $x = @($script:Waiting | Where-Object { $_.Lane -eq 'main' })[0]
+    return $(if ($x) { [string]$x.Job.Name } else { '' })
+}
+
+# The details of a job. New lines come in at the bottom, unless someone scrolled up to read.
+function Set-JobLog($Lines, [switch]$Top) {
+    $new = -not [object]::ReferenceEquals($UI.JobLog.ItemsSource, $Lines)
+    if ($new) { $UI.JobLog.ItemsSource = $Lines; $script:LogEnd = $true }
+    [void]$UI.JobLog.ApplyTemplate()
+    $s = $UI.JobLog.Template.FindName('Scroll', $UI.JobLog)
+    if (-not $s) { return }
+    if ($Top) { $script:LogEnd = $false; $s.ScrollToTop(); return }
+    # Its size before the new lines were measured (it counts in lines): was the end in view?
+    if (-not $new) { $script:LogEnd = ($s.VerticalOffset -ge $s.ScrollableHeight - 2) }
+    if ($script:LogEnd) { $s.ScrollToEnd() }
+}
+
+# The list of what the last cleanup deleted, from its result
+function Show-CleanList {
+    if (-not $script:CleanLog) { return }
+    $UI.JobBar.Visibility = 'Visible'; $UI.JobLog.Visibility = 'Visible'; $UI.JobMore.Content = 'Hide details'
+    $UI.JobList.Visibility = Get-Vis $script:CleanList
+    # Something else is running already: its own details stay
+    if ($script:Lanes.main -and $script:Lanes.main.Work) { return }
+    $UI.JobText.Text = 'What the last cleanup deleted'; $UI.JobPct.Text = ''; $UI.JobProg.Value = 100; $UI.JobProg.Visibility = 'Collapsed'
+    $UI.JobStop.Content = 'Close'; $UI.JobStop.IsEnabled = $true
+    $UI.JobLog.Height = [math]::Max(150, [math]::Min(340, [int]($UI.Root.ActualHeight * 0.4)))
+    Set-JobLog $script:CleanLog -Top
+    [void]$UI.JobLog.Focus()
+}
+
+function Copy-JobLog {
+    $l = @($UI.JobLog.SelectedItems | ForEach-Object { ([string]$_).Trim() })
+    if ($l.Count -eq 0) { return }
+    try { [Windows.Clipboard]::SetText($l -join "`r`n"); Show-Toast $(if ($l.Count -eq 1) { '1 line copied.' } else { '{0} lines copied.' -f $l.Count }) 3 } catch { Show-Toast 'Another program is using the clipboard. Try again.' }
+}
+
+function Update-JobBar {
+    $main = if ($script:Lanes.main) { $script:Lanes.main.Work } else { $null }
+    if (-not $main) {
+        if ($UI.JobBar.Visibility -ne 'Collapsed' -and $UI.JobLog.Visibility -ne 'Visible') { $UI.JobBar.Visibility = 'Collapsed' }
+        if ($script:BarFor) {
+            $script:BarFor = $null
+            $UI.JobText.Text = 'Done'; $UI.JobPct.Text = ''; $UI.JobProg.Value = 100; $UI.JobStop.Content = 'Close'; $UI.JobStop.IsEnabled = $true
+            Set-JobLog $script:LastLog
+        }
+        return
+    }
+    if ($script:BarFor -ne $main) {
+        $script:BarFor = $main; $script:BarSince = Get-Date; $script:BarLen = -1; $UI.JobProg.Visibility = 'Visible'
+        $UI.JobStop.Content = 'Stop'; $UI.JobStop.IsEnabled = $true
+        $UI.JobList.Visibility = 'Collapsed'; $UI.JobLog.Height = 150
+    }
+    # Very short jobs (one switch) do not flash the bar
+    if (((Get-Date) - $script:BarSince).TotalMilliseconds -gt 350) { $UI.JobBar.Visibility = 'Visible' }
+    $more = @($script:Waiting | Where-Object { $_.Lane -eq 'main' }).Count
+    $t = [string]$main.Job.Label
+    if ($main.Job.Stop -eq 1) { $t = 'Stopping after this step: ' + $t } elseif ($main.Job.Stop -ge 2) { $t = 'Stopping' }
+    if ($more -gt 0) { $t += '   (' + $more + ' waiting)' }
+    if ($UI.JobText.Text -ne $t) { $UI.JobText.Text = $t }
+    $p = [int]$main.Job.Pct
+    $UI.JobPct.Text = if ($p -ge 0) { "$p%" } else { '' }
+    $UI.JobProg.Value = [math]::Max(0, $p)
+    if ($UI.JobLog.Visibility -eq 'Visible' -and $main.Lines.Count -ne $script:BarLen) {
+        $script:BarLen = $main.Lines.Count
+        Set-JobLog $main.Lines
+    }
+}
+
+# -------------------------------------------------------------- small helpers --
+
+# One line of a list: a table of values that tells the window when one of them
+# changes, so the line on the screen changes too
+$script:RowClass = @'
+class RigRow : System.Collections.Hashtable, System.ComponentModel.INotifyPropertyChanged {
+    hidden [System.ComponentModel.PropertyChangedEventHandler] $Seen
+    RigRow() : base([StringComparer]::OrdinalIgnoreCase) { }
+    [void] add_PropertyChanged([System.ComponentModel.PropertyChangedEventHandler]$h) { $this.Seen = [Delegate]::Combine($this.Seen, $h) }
+    [void] remove_PropertyChanged([System.ComponentModel.PropertyChangedEventHandler]$h) { $this.Seen = [Delegate]::Remove($this.Seen, $h) }
+    [void] set_Item([object]$k, [object]$v) {
+        ([System.Collections.Hashtable]$this).set_Item($k, $v)
+        if ($this.Seen) { $this.Seen.Invoke($this, [System.ComponentModel.PropertyChangedEventArgs]::new('Item[]')) }
+    }
+}
+[RigRow]
+'@
+$script:RowType = $null
+
+function New-UiRow([hashtable]$Values) {
+    if (-not $script:RowType) { $script:RowType = & ([ScriptBlock]::Create($script:RowClass)) }
+    $r = $script:RowType::new()
+    foreach ($k in 'Name', 'Text', 'Badge', 'BadgeKind', 'Cmd', 'CmdText', 'Cmd2', 'Cmd2Text', 'Kind', 'Size') { $r[$k] = '' }
+    $r['Can'] = $true; $r['Last'] = $false; $r['On'] = $false; $r['Sel'] = $false
+    # Its picture: a logo (Icon), or an icon (Glyph), or a letter
+    $r['Glyph'] = ''; $r['Letter'] = ''; $r['Icon'] = $null; $r['LetterVis'] = 'Visible'
+    foreach ($k in $Values.Keys) { $r[$k] = $Values[$k] }
+    $r['PicVis'] = Get-Vis ($r['Glyph'] -or $r['Letter'] -or $r['Icon'])
+    $r['CmdVis'] = Get-Vis $r['CmdText']
+    $r['Cmd2Vis'] = Get-Vis $r['Cmd2Text']
+    $r['TextVis'] = Get-Vis $r['Text']
+    return $r
+}
+
+# The list a window control shows: the plain rows, and the last one knows it is the last
+function Get-RowArray($Rows) {
+    $list = New-Object System.Collections.Generic.List[object]
+    foreach ($r in @($Rows)) { if ($null -ne $r) { $list.Add($r.PSObject.BaseObject) } }
+    for ($i = 0; $i -lt $list.Count; $i++) { if ($list[$i] -is $script:RowType) { $z = ($i -eq $list.Count - 1); if ($list[$i]['Last'] -ne $z) { $list[$i]['Last'] = $z } } }
+    return , $list.ToArray()
+}
+
+# The text version writes short notes in small letters; here they are sentences
+function Get-Sentence([string]$Text) {
+    $t = $Text.Trim()
+    if (-not $t) { return '' }
+    $t = $t.Substring(0, 1).ToUpper() + $t.Substring(1)
+    if ($t -notmatch '[.!?)"]$') { $t += '.' }
+    return $t
+}
+
+# Search: every word that was typed is in one of the texts
+function Test-Match([string[]]$Texts, [string]$Words) {
+    foreach ($word in $Words.Split([char[]]' ', [StringSplitOptions]::RemoveEmptyEntries)) {
+        $hit = $false
+        foreach ($t in $Texts) { if ($t -and $t.IndexOf($word, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $hit = $true; break } }
+        if (-not $hit) { return $false }
+    }
+    return $true
+}
+
+function Get-Vis($Show) { if ($Show) { return 'Visible' } else { return 'Collapsed' } }
+
+function New-UiGroup([string]$Name, $Rows, [string]$Text = '') {
+    return (New-UiRow @{ Name = $Name; Text = $Text; NameVis = (Get-Vis $Name); Rows = (Get-RowArray $Rows); Glyph = (Get-Glyph 'group' $Name) })
+}
+
+# The icons of the lists: the first line that fits the name decides. All of them are in
+# the icon font of Windows 11 and in the one of Windows 10.
+$script:Glyphs = @{
+    group = @(@('^Games and speed|^Game launchers', 0xE7FC), @('^Ads', 0xE789), @('^Privacy', 0xE72E), @('^Search', 0xE721), @('^AI$', 0xE99A), @('^Taskbar', 0xE90E), @('^File Explorer', 0xEC50), @('^Look and feel|^Creative|^Colors', 0xE790), @('^Windows and power', 0xE945),
+              @('^Browsers$', 0xE774), @('^Browsers, ', 0xE71D), @('^Gaming tools', 0xEC4A), @('^Chat', 0xE8F2), @('^Music', 0xE8D6), @('^Office', 0xE8A5), @('^Utilities', 0xEC7A), @('^PC check', 0xE9D9), @('^Security|safe$|^Better left', 0xEA18), @('^Coding', 0xE943), @('^Files games', 0xE7B8),
+              @('^Desktop and Windows|^Windows$', 0xE7F4), @('^Internet', 0xE774), @('^Check the hardware', 0xE950), @('^Windows updates', 0xE895), @('^Extra Windows', 0xEA86), @('^Your choice', 0xE9D5), @('^Most people', 0xE74D), @('^Removed', 0xE7A7), @('^This app', 0xE946), @('^Tips', 0xE82F))
+    clean = @(@('^Temp files', 0xE8B7), @('^Installer temp|update files|installer files|^Roblox', 0xE896), @('^Windows Update|^Delivery|^Old update|^Deep', 0xE895), @('^Crash', 0xEBE8), @('shader', 0xF211), @('^Recycle', 0xE74D), @('replays', 0xE714), @('Discord', 0xE8F2), @('Steam|Epic|Minecraft|Medal|Overwolf', 0xE7FC), @('VS Code', 0xE943), @('cache', 0xE774), @('.', 0xE8B7))
+    bloat = @(@('News', 0xE8A1), @('Weather', 0xE706), @('^Tips', 0xE82F), @('Solitaire|Candy|Bubble|March|Royal|Hidden|Farm|Slots', 0xE7FC), @('People|Family|Facebook|Instagram|Twitter|LinkedIn', 0xE716), @('Feedback', 0xED15), @('^Maps', 0xE707), @('Movies|Clipchamp|Netflix|Disney|Prime|Hulu|TikTok', 0xE8B2), @('Office', 0xE8A5), @('Automate', 0xE8EE), @('Cortana|Copilot', 0xE99A), @('Dev Home', 0xE943),
+              @('Mail|Outlook', 0xE715), @('Skype', 0xE717), @('Teams|Messaging', 0xE8F2), @('Paint|Picsart', 0xE790), @('3D|Reality', 0xF158), @('Mobile|Phone', 0xE8EA), @('Bing', 0xE721), @('Help|Assist', 0xE9CE), @('To Do', 0xE9D5), @('Duolingo', 0xE7BE), @('Pay$', 0xE8EC))
+    id    = @(@('^explorer$', 0xE90E), @('^icons$', 0xE8B9), @('^start$', 0xE721), @('^clock$', 0xE823), @('^printer$', 0xE749), @('^store$', 0xE719), @('^update$', 0xE895), @('^network$', 0xE839), @('^winget$', 0xE896), @('^disk$', 0xEDA2), @('^memory$', 0xE964), @('^recovery$', 0xE777), @('^bios$', 0xE950),
+              @('^default$', 0xE895), @('^security$|^quad9$', 0xEA18), @('^pause7$', 0xE769), @('^pause35$', 0xE787), @('^sandbox$', 0xF158), @('^wsl$', 0xE756), @('^hyperv$', 0xE977), @('^vmp$', 0xE8EA), @('^net35$', 0xE943), @('^directplay$', 0xE7FC),
+              @('^auto$', 0xE968), @('^cloudflare$', 0xE753), @('^google$', 0xE774), @('^old$', 0xE81C), @('^light$', 0xE706), @('^dark$', 0xE708), @('^windows$', 0xE770))
+    panel = @(@('^Control Panel', 0xE9F5), @('^Programs', 0xE71D), @('^Network', 0xE839), @('^Power', 0xE945), @('^Sound', 0xE767), @('^Mouse', 0xE962), @('^Date', 0xE823), @('^Region', 0xE774), @('^Advanced', 0xE9E9), @('^System Restore', 0xE777), @('^Device', 0xF211), @('^Disk', 0xEDA2), @('^Services', 0xE835), @('^Task Sch', 0xE787), @('^Event', 0xE8A5), @('^Reliability', 0xE95E),
+              @('^Resource', 0xE9D9), @('^System info', 0xE946), @('^DirectX', 0xE7FC), @('^Indexing', 0xE721), @('^Taskbar', 0xE90E), @('^Active', 0xE823), @('^Storage', 0xEDA2), @('^All', 0xE8FD))
+}
+function Get-Glyph([string]$Kind, [string]$Name) {
+    if ($Name) { foreach ($x in $script:Glyphs[$Kind]) { if ($Name -match $x[0]) { return [string][char]$x[1] } } }
+    return ''
+}
+
+function Set-Rows($Control, $Rows) {
+    $Control.ItemsSource = Get-RowArray $Rows
+}
+
+function Show-Toast([string]$Text, [int]$Seconds = 6) {
+    $UI.ToastText.Text = $Text
+    $UI.Toast.Visibility = 'Visible'
+    $script:ToastUntil = (Get-Date).AddSeconds($Seconds)
+    # A screen reader says it too. Only here, because an old .NET does not know it.
+    try {
+        [Windows.Automation.AutomationProperties]::SetLiveSetting($UI.ToastText, 'Polite')
+        [Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($UI.ToastText).RaiseAutomationEvent('LiveRegionChanged')
+    } catch {}
+}
+
+# A question or a result, shown over the page. $Rows is a list of (kind, name, text).
+# Only one is on the screen: a new one waits until the open one is answered. -Now is
+# for what cannot wait (a restart is counting down): it covers the open one, which
+# comes back after. -Safe puts the keyboard on the "No" button, for what cannot be
+# undone. -Esc says what the Esc key answers.
+$script:AskQueue = New-Object System.Collections.Generic.List[object]
+
+function Show-Ask {
+    param([string]$Title, [string]$Text = '', $Rows = @(), [string]$Yes = 'Close', [string]$No = '', [string]$Alt = '', [string]$Option = '', [bool]$OptionOn = $true,
+          [scriptblock]$OnYes = $null, [scriptblock]$OnAlt = $null, $Data = $null, [switch]$Now, [switch]$Safe, [string]$Esc = 'no')
+    $list = @(foreach ($r in @($Rows)) { New-UiRow @{ Kind = $r[0]; Name = $r[1]; Text = [string]$r[2] } })
+    $a = [pscustomobject]@{ Title = $Title; Text = $Text; Rows = $list; Yes = $Yes; No = $No; Alt = $Alt; Option = $Option; OptionOn = $OptionOn
+                            OnYes = $OnYes; OnAlt = $OnAlt; Data = $Data; Safe = [bool]$Safe; Esc = $Esc; Back = $null }
+    if ($script:AskNow) {
+        if (-not $Now) {
+            # The same question is open or waits already: once is enough
+            if ($list.Count -eq 0 -and @(@($script:AskNow) + $script:AskQueue.ToArray() | Where-Object { $_.Title -eq $Title -and $_.Text -eq $Text }).Count -gt 0) { return }
+            $script:AskQueue.Add($a); return
+        }
+        if ($script:AskNow.Title -eq $Title) { return }    # the same one is open already
+        if ($script:AskNow.Option) { $script:AskNow.OptionOn = [bool]$UI.AskOpt.IsChecked }
+        $a.Back = $script:AskNow.Back
+        $script:AskQueue.Insert(0, $script:AskNow)
+    }
+    Open-Ask $a
+}
+
+function Open-Ask($A) {
+    # Where the keyboard was, so it can go back there
+    $was = [Windows.Input.Keyboard]::FocusedElement
+    if (-not $A.Back -and $was -is [Windows.FrameworkElement] -and -not $UI.Ask.IsAncestorOf($was)) { $A.Back = $was }
+    $script:AskNow = $A
+    $UI.AskTitle.Text = $A.Title
+    $UI.AskText.Text = $A.Text; $UI.AskText.Visibility = Get-Vis $A.Text
+    Set-Rows $UI.AskRows $A.Rows
+    $UI.AskPanel.Visibility = Get-Vis (@($A.Rows).Count -gt 0)
+    $UI.AskYes.Content = $A.Yes
+    $UI.AskNo.Content = $A.No; $UI.AskNo.Visibility = Get-Vis $A.No
+    $UI.AskAlt.Content = $A.Alt; $UI.AskAlt.Visibility = Get-Vis $A.Alt
+    $UI.AskOpt.Content = $A.Option; $UI.AskOpt.IsChecked = $A.OptionOn; $UI.AskOpt.Visibility = Get-Vis $A.Option
+    $UI.AskScroll.ScrollToTop()
+    $UI.Ask.Visibility = 'Visible'
+    # Someone who is typing does not press a button by accident: then no button is chosen yet
+    if ($UI.AppSearch.IsKeyboardFocused -or $UI.TweakSearch.IsKeyboardFocused) { [void]$UI.AskBox.Focus() }
+    elseif ($A.Safe -and $A.No) { [void]$UI.AskNo.Focus() }
+    else { [void]$UI.AskYes.Focus() }
+}
+
+function Close-Ask([string]$Answer) {
+    $a = $script:AskNow
+    if (-not $a) { return }
+    $opt = [bool]($a.Option -and $UI.AskOpt.IsChecked)
+    $UI.Ask.Visibility = 'Collapsed'
+    $script:AskNow = $null
+    try {
+        if ($a.Back) { try { [void]$a.Back.Focus() } catch {} }
+        if ($Answer -eq 'yes' -and $a.OnYes) { & $a.OnYes $a.Data $opt }
+        elseif ($Answer -eq 'alt' -and $a.OnAlt) { & $a.OnAlt $a.Data $opt }
+    } finally {
+        # The next one that waits, unless the answer opened one itself
+        if (-not $script:AskNow -and $script:AskQueue.Count -gt 0) {
+            $next = $script:AskQueue[0]; $script:AskQueue.RemoveAt(0)
+            Open-Ask $next
+        }
+    }
+}
+
+# Says why nothing can be changed, and offers the fix
+function Test-CanChange {
+    if ($script:IsAdmin) { return $true }
+    Show-Ask -Title 'RigCare needs admin rights for this' -Text 'It is open in look-only mode. Restart it as admin and click Yes on the Windows prompt, then try again.' -Yes 'Restart as admin' -No 'Not now' -OnYes { Restart-AsAdmin }
+    return $false
+}
+
+# The same start as in the first lines of this file, with exactly the text that runs now
+function Restart-AsAdmin {
+    if (Test-Working) { Show-Toast 'Wait until RigCare is finished with what it is doing now.'; return }
+    $code = [regex]::Match($script:OwnText, '(?m)^"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "(if \(.+)"\r?$').Groups[1].Value
+    $b = [Text.Encoding]::ASCII.GetBytes($script:OwnText.Replace("`r`n", "`n").Replace("`n", "`r`n"))
+    $only = $true
+    Exit-Single
+    try { & ([ScriptBlock]::Create($code)) }
+    catch {
+        [void](Enter-Single)
+        # 1223: "No" on the Windows prompt. Start-Process passes on only its text.
+        $e = $_.Exception.GetBaseException()
+        $no = (New-Object ComponentModel.Win32Exception 1223).Message
+        Show-Toast $(if ($e.Message.Contains($no)) { 'Admin rights were not given, so nothing changed.' } else { 'RigCare could not restart: ' + $e.Message }) 10
+        return
+    }
+    $script:Win.Close()
+}
+
+function New-Brush([string]$Hex) {
+    $b = New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString($Hex))
+    $b.Freeze()
+    return $b.PSObject.BaseObject
+}
+
+# '' and 'light' are the light colors, 'windows' follows the setting of Windows
+function Set-Theme([string]$Name) {
+    if ($Name -eq 'windows') {
+        $light = 1
+        try { $light = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -ErrorAction Stop).AppsUseLightTheme } catch {}
+        $Name = if ($light -eq 0) { 'dark' } else { 'light' }
+    }
+    if (-not $script:Themes.ContainsKey($Name)) { $Name = 'light' }
+    $script:ThemeNow = $Name
+    $t = $script:Themes[$Name]
+    $all = @{}
+    foreach ($k in $t.Keys) { $all['c' + $k] = New-Brush $t[$k] }
+    if ($Name -eq 'dark') { $UI.ThemeDark.IsChecked = $true } else { $UI.ThemeLight.IsChecked = $true }
+    # Each page carries its own color, so what is on it only has to ask for "the" color
+    foreach ($p in $script:PageColors.Keys) { $all['p' + $p.Substring(0, 1).ToUpper() + $p.Substring(1)] = New-Brush $script:PageColors[$p].Tile }
+    Set-Colors $script:Win ($all + (Get-PageColors 'home'))
+    foreach ($p in $script:PageColors.Keys) { Set-PageColor $UI["P_$p"] $p }
+    Set-FrameColor
+}
+
+# The switch above "About and settings", or the same choice on that page. It stays until someone picks another one.
+function Set-ThemeChoice([string]$Name) {
+    $script:ThemePicked = $Name
+    Set-Theme $Name
+    # Before it is known whose PC this is there is no place to save it yet: Start-First saves it then
+    if ($script:Shared.U) {
+        $s = Get-State; $s.Theme = $Name; Save-State $s
+        if ([string](Get-State).Theme -ne $Name) { Show-Toast 'The colors are switched, but Windows did not let RigCare save that. The next time it opens with the old ones.' }
+    }
+    if ($script:PageNow -eq 'about' -and $script:Shared.U) { Update-About }
+}
+
+function Get-PageColors([string]$Page) {
+    $c = $script:PageColors[$Page]; $v = $c[$script:ThemeNow]
+    return @{ cTile = (New-Brush $c.Tile); cCyan = (New-Brush $v[0]); cCyanHot = (New-Brush $v[1]); cTint = (New-Brush $v[2]) }
+}
+
+# All colors of one place in one go: each single one would make Windows go through everything on it again
+function Set-Colors($On, [hashtable]$Colors) {
+    $d = New-Object Windows.ResourceDictionary
+    foreach ($k in $Colors.Keys) { $d.Add($k, $Colors[$k]) }
+    $m = $On.Resources.MergedDictionaries
+    if ($m.Count) { $m[0] = $d } else { $m.Add($d) }
+}
+
+function Set-PageColor($On, [string]$Page) { Set-Colors $On (Get-PageColors $Page) }
+
+# What is around the pages (the logo, the job bar, the questions) follows the page that is open
+function Set-FrameColor {
+    $p = if ($script:PageNow) { $script:PageNow } else { 'home' }
+    foreach ($e in $UI.Logo, $UI.JobBar, $UI.Ask) { Set-PageColor $e $p }
+}
+
+# How many cards fit next to each other
+function Update-Columns([double]$Width) {
+    $n = if ($Width -ge 1300) { 3 } elseif ($Width -ge 620) { 2 } else { 1 }
+    $j = if ($Width -ge 800) { 3 } else { 2 }
+    if ($script:Win.Resources['nCols'] -ne $n) { $script:Win.Resources['nCols'] = [int]$n }
+    if ($script:Win.Resources['nJobs'] -ne $j) { $script:Win.Resources['nJobs'] = [int]$j }
+}
+
+# The RIG CARE logo, from the same letters as in the text version. The second half has the color of the page.
+function Add-Logo {
+    $x = 0
+    foreach ($part in @(@('RIG', 'Text'), @('CARE', 'Tile'))) {
+        $geo = New-Object Windows.Media.GeometryGroup
+        foreach ($ch in $part[0].ToCharArray()) {
+            $rows = $script:Font[[string]$ch]
+            for ($r = 0; $r -lt 5; $r++) { for ($c = 0; $c -lt 5; $c++) { if ($rows[$r][$c] -eq '#') {
+                $geo.Children.Add((New-Object Windows.Media.RectangleGeometry (New-Object Windows.Rect ($x + $c * 4), ($r * 4), 4.05, 4.05)))
+            } } }
+            $x += 24
+        }
+        $geo.FillRule = 'Nonzero'
+        $p = New-Object Windows.Shapes.Path
+        $p.Data = $geo
+        $p.SetResourceReference([Windows.Shapes.Shape]::FillProperty, 'c' + $part[1])
+        [void]$UI.Logo.Children.Add($p)
+    }
+    [Windows.Automation.AutomationProperties]::SetName($UI.Logo, 'RigCare')
+}
+
+function New-Chip([string]$Text, [string]$Tag, [string]$Group, [bool]$On) {
+    $c = New-Object Windows.Controls.RadioButton
+    $c.Style = $script:Win.FindResource('Chip')
+    $c.Content = $Text; $c.Tag = $Tag; $c.GroupName = $Group; $c.IsChecked = $On
+    return $c
+}
+
+# ------------------------------------------------------------------ home page --
+
+function Update-Home {
+    $s = Get-State
+    # Say and Say2 are what the card shows. Later: it is on the list, but nothing is waiting for it.
+    $pic = @{ 'Clean up' = @('clean', 0xEA99); 'Old shader files' = @('clean', 0xF211); 'Tweaks' = @('tweaks', 0xE9F5); 'App updates' = @('apps', 0xE896); 'Windows health scan' = @('repair', 0xE95E); 'Restart' = @('windows', 0xE777) }
+    $box = {
+        param([string]$Name, [string]$When, [string]$Cmd, [string]$CmdText, [string]$State, [string]$Stamp, [string]$Stamp2, [string]$Say = $Stamp, [string]$Say2 = $Stamp2, [bool]$Later = $false)
+        New-UiRow @{ Name = $Name; When = $When; Cmd = $Cmd; CmdText = $CmdText; State = $State; Stamp = $Stamp; Stamp2 = $Stamp2; Say = $(if ($State -eq 'wait') { 'Checking' } else { $Say }); Say2 = $Say2; Later = $Later; Page = $pic[$Name][0]; Glyph = [string][char]$pic[$Name][1] }
+    }
+    $done = {
+        param([string]$Name, [string]$When, $Last, [int]$Every, [string]$Cmd, [string]$CmdText)
+        $d = Get-DaysSince $Last
+        if ($null -eq $d) { & $box $Name $When $Cmd $CmdText 'due' 'Not done yet' '' }
+        elseif ($d -ge $Every) { & $box $Name $When $Cmd $CmdText 'due' 'Due now' ('last done ' + (Get-AgoText $d)) 'Due now' ('Last done ' + (Get-AgoText $d)) }
+        else { $t = Get-DateText ([datetime]$Last); & $box $Name $When $Cmd $CmdText 'done' 'SERVICED' $t.ToUpper() 'Done' $t }
+    }
+    $b = @()
+    $b += & $done 'Clean up' 'Once a month' $s.LastPc 30 'go:clean' 'Clean up'
+    $b += & $done 'Old shader files' 'Every 3 months' $s.LastShader 90 'go:clean' 'Clean up'
+    if ($script:TweakRows) {
+        $rec = @($script:TweakRows | Where-Object { $_.Rec }); $left = @($rec | Where-Object { -not $_.On -and -not $_.Lock }).Count; $on = @($rec | Where-Object { $_.On }).Count
+        if ($left -eq 0) { $b += & $box 'Tweaks' 'Once, and after a big Windows update' 'go:tweaks' 'Open tweaks' 'done' 'ALL SET' ('{0} OF {1} ON' -f $on, $rec.Count) 'All set' ('{0} of {1} on' -f $on, $rec.Count) }
+        else { $b += & $box 'Tweaks' 'Once, and after a big Windows update' 'go:tweaks' 'Open tweaks' 'due' ('{0} to switch on' -f $left) ('{0} of {1} are on' -f $on, $rec.Count) }
+    } else { $b += & $box 'Tweaks' 'Once, and after a big Windows update' 'go:tweaks' 'Open tweaks' 'wait' '' '' }
+    if ($script:AppState) {
+        $n = @($script:AppState.Updates).Count
+        if (-not $script:AppState.Winget) { $b += & $box 'App updates' 'Once a month' 'go:repair' 'Fix winget' 'due' 'Cannot check' 'winget is missing' }
+        elseif (-not $script:AppState.Ok) { $b += & $box 'App updates' 'Once a month' 'apps:reload' 'Check again' 'due' 'Cannot check' 'winget did not answer' }
+        elseif ($n -eq 0) { $t = Get-DateText (Get-Date); $b += & $box 'App updates' 'Once a month' 'home:updates' 'Open apps' 'done' 'UP TO DATE' $t.ToUpper() 'Up to date' $t }
+        else { $b += & $box 'App updates' 'Once a month' 'home:updates' 'See the updates' 'due' $(if ($n -eq 1) { '1 update' } else { "$n updates" }) 'ready to install' $(if ($n -eq 1) { '1 update' } else { "$n updates" }) 'Ready to install' }
+    } else { $b += & $box 'App updates' 'Once a month' 'home:updates' 'See the updates' 'wait' '' '' }
+    $h = Get-DaysSince $s.LastHealth
+    if ($null -eq $h) { $b += & $box 'Windows health scan' 'When Windows crashes or acts strange' 'go:repair' 'Open repair' 'due' 'No scan yet' 'fine if all works well' 'No scan yet' 'Fine if all works well' $true }
+    else { $t = Get-DateText ([datetime]$s.LastHealth); $b += & $box 'Windows health scan' 'When Windows crashes or acts strange' 'go:repair' 'Open repair' 'done' 'SCANNED' $t.ToUpper() 'Done' $t }
+    $boot = $script:LastBoot
+    $up = if ($boot) { [int][math]::Floor(((Get-Date) - $boot).TotalDays) } else { 0 }
+    if (-not $boot) { $b += & $box 'Restart' 'Once a week. Shut down does not count' 'home:restart' 'Restart' 'wait' '' '' }
+    elseif ($up -ge 7) { $b += & $box 'Restart' 'Once a week. Shut down does not count' 'home:restart' 'Restart' 'due' 'Due now' ('last one ' + (Get-AgoText $up)) 'Due now' ('Last one ' + (Get-AgoText $up)) }
+    else { $t = Get-DateText $boot; $b += & $box 'Restart' 'Once a week. Shut down does not count' 'home:restart' 'Restart' 'done' 'RESTARTED' $t.ToUpper() 'Done' $t }
+    # The first line: how this PC is doing, from the same cards
+    $due = @($b | Where-Object { $_.State -eq 'due' -and -not $_.Later } | ForEach-Object { ([string]$_.Name).ToLower() })
+    $wait = @($b | Where-Object { $_.State -eq 'wait' }).Count
+    $names = if ($due.Count -gt 1) { ($due[0..($due.Count - 2)] -join ', ') + ' and ' + $due[-1] } else { [string]$due }
+    $UI.HomeTitle.Text = if ($due.Count -eq 0) { if ($wait) { 'Checking this PC' } else { 'This PC is up to date' } } elseif ($due.Count -eq 1) { '1 job is due on this PC' } else { "$($due.Count) jobs are due on this PC" }
+    $UI.HomeSay.Text = if ($due.Count) { $names.Substring(0, 1).ToUpper() + $names.Substring(1) + $(if ($wait) { '. Still checking the rest.' } elseif ($due.Count -lt 5) { '. The rest is fine for now.' } else { '.' }) } elseif ($wait) { 'This takes a few seconds.' } else { 'No job on the list is due.' }
+    Set-Rows $UI.HomeBoxes $b
+    $UI.HomeFreed.Text = if ([double]$s.TotalFreed -gt 0) { 'RigCare has freed ' + (Format-Size ([double]$s.TotalFreed)) + ' on this PC so far.' } else { '' }
+}
+
+function Update-Drives($Drives) {
+    Set-Rows $UI.HomeDrives @(foreach ($d in @($Drives)) {
+        $used = 100 - [double]$d.Free / [math]::Max(1.0, [double]$d.Size) * 100
+        $n = if ($d.Label) { '{0} ({1})' -f $d.Label, $d.Id } else { $d.Id }
+        New-UiRow @{ Name = $n; Text = ('{0} free of {1}' -f (Format-Size $d.Free), (Format-Size $d.Size)); Pct = [double]$used; Kind = $(if ($used -gt 88) { 'warn' } else { 'ok' }) }
+    })
+}
+
+function Start-HomeLoad { Start-PcLoad; Start-TweakLoad; Start-AppLoad }
+
+# How updates arrive can have changed: read it again for the Windows page and Home
+function Update-UpdateInfo {
+    if ($script:PageNow -eq 'windows') { Start-WindowsLoad } else { $script:Seen['windows'] = $false }
+    Start-PcLoad $true
+}
+
+function Start-PcLoad([bool]$Again = $false) {
+    [void](Start-Work 'Looking at this PC' @'
+$pc = Get-PcInfo
+$script:PcSeen = $pc; $script:PcSeenAge = [Diagnostics.Stopwatch]::StartNew()
+$script:IsLaptop = $pc.Laptop
+$dr = @(Get-Drives | ForEach-Object { [pscustomobject]@{ Id = $_.DeviceID; Label = [string]$_.VolumeName; Free = [double]$_.FreeSpace; Size = [double]$_.Size } })
+$gpu = @($pc.Gpus | ForEach-Object { Get-ShortGpu $_.Name })
+$boot = $null; try { $boot = (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime } catch {}
+$upd = $null; try { $upd = Get-UpdateState } catch {}
+[pscustomobject]@{ Boot = $boot; Update = $upd; Pc = $pc; Drives = $dr; Line = ('{0}, {1}, {2} GB RAM' -f $pc.Cpu, ($gpu -join ' + '), $pc.RamGB); Tier = (Get-GpuTier $pc); Checks = @(Get-PcChecks $pc) }
+'@ $null {
+        param($r, $again)
+        $script:PcNow = $r
+        $script:LastBoot = $r.Boot
+        Update-Home
+        $UI.HomePc.Text = $r.Line
+        Update-Drives $r.Drives
+        $UI.CheckWait.Visibility = 'Collapsed'
+        # What needs a look comes first
+        $order = @{ warn = 0; info = 2; ok = 1 }
+        $upd = @(if ($r.Update -and $r.Update.Far) { New-UiRow @{ Kind = 'warn'; Name = ('Windows updates are paused until {0}' -f (Get-DateText $r.Update.Until)); Text = 'No security fixes arrive until then. Pick "Windows default" to end the pause.'; Cmd = 'go:windows'; CmdText = 'Open' } }
+                 elseif ($r.Update -and $r.Update.Id -eq 'off') { New-UiRow @{ Kind = 'warn'; Name = 'Windows updates are switched off'; Text = 'Another tool switched the Windows Update service off, so no security fixes arrive. "Fix Windows Update" switches it on again.'; Cmd = 'go:repair'; CmdText = 'Open' } }
+                 elseif ($r.Update -and @($r.Update.Found | Where-Object { $_ -match '^(WUServer = |(NoAutoUpdate|DisableWindowsUpdateAccess|DoNotConnect\w+) = 1$)' }).Count -gt 0) { New-UiRow @{ Kind = 'warn'; Name = 'A rule on this PC blocks Windows updates'; Text = 'No security fixes arrive. Pick "Windows default" to remove the rule.'; Cmd = 'go:windows'; CmdText = 'Open' } })
+        Set-Rows $UI.HomeChecks @($upd + @($r.Checks | Where-Object { $_.Text -notmatch 'press G for the GPU guide' } | Sort-Object { $order[[string]$_.Kind] } | ForEach-Object {
+            $h = ([string]$_.Hint).Replace('The "Page file back on" tweak below fixes it.', 'The "Page file back on" tweak fixes it.')
+            New-UiRow @{ Kind = $_.Kind; Name = $_.Text; Text = $h } }))
+        # Someone can have opened another guide since
+        if ($r.Tier -and -not $again) { Show-Guide $r.Tier }
+    } 'look' $null $Again)
+}
+
+# ------------------------------------------------------------------ apps page --
+
+$script:AppCat = 'Popular'
+$script:AppRowById = @{}
+$script:AppPage = $false
+$script:AppAgain = $false
+$script:OtherNote = 'RigCare runs with another account than the one that is signed in. Some apps install only for that other account.'
+
+function Start-AppLoad {
+    # It is reading already: read once more after that, because something changed since
+    if (Test-Working 'apps') { $script:AppAgain = $true; return }
+    $script:AppAgain = $false
+    [void](Start-Work 'Asking winget' 'Get-AppState' $null { param($r) Complete-AppLoad $r } 'apps' {
+        param($e)
+        Complete-AppLoad ([pscustomobject]@{ Winget = $true; Ok = $false; Installed = @{}; Updates = @() })
+    })
+}
+
+function Complete-AppLoad($State) {
+    $script:AppState = $State
+    foreach ($id in @($script:AppRowById.Keys)) { Update-AppRow $script:AppRowById[$id] }
+    if ($script:AppPage) { Show-AppList }
+    Update-Home
+    if ($script:AppAgain) { Start-AppLoad }
+}
+
+function New-AppRow($A) {
+    $m = [regex]::Match([string]$A.Name, '[A-Za-z0-9]')
+    $r = New-UiRow @{ Id = $A.Id; Name = $A.Name; Text = $A.Desc; Url = $A.Url; Cat = $A.Cat; Letter = $(if ($m.Success) { $m.Value.ToUpper() } else { '?' })
+                      Top = [bool]$A.Top; NoAdmin = [bool]$A.NoAdmin; Paid = [string]$A.Paid; Cell = $(if ($null -ne $A.Cell) { [int]$A.Cell } else { -1 }); Icon = $null; LetterVis = 'Visible'; Busy = $false; Have = $false; New = ''; RemoveVis = 'Collapsed' }
+    $r.WebVis = Get-Vis $A.Url
+    return $r
+}
+
+function Update-AppRow($R) {
+    # An app that is waiting or being installed keeps saying so until it is finished
+    if (-not $script:AppState -or $R.Busy) { return }
+    $R.Have = $script:AppState.Installed.ContainsKey($R.Id)
+    $u = @($script:AppState.Updates | Where-Object { $_.Id -eq $R.Id })[0]
+    # Not for the files other programs need, parts of Windows, and apps RigCare does not know
+    $R.RemoveVis = Get-Vis ($R.Have -and $R.Cat -and $R.Cat -ne 'Files games need' -and $R.Id -ne 'Microsoft.Edge')
+    if ($u) { $R.New = $u.New; $R.Badge = 'Update: ' + $u.Now + ' to ' + $u.New; $R.BadgeKind = 'warn'; $R.Cmd = 'app:one'; $R.CmdText = 'Update'; $R.CmdVis = 'Visible' }
+    elseif ($R.Have) { $R.New = ''; $R.Badge = 'Installed'; $R.BadgeKind = 'good'; $R.CmdText = ''; $R.CmdVis = 'Collapsed'; $R.Sel = $false }
+    else { $R.New = ''; $R.Badge = $R.Paid; $R.BadgeKind = ''; $R.Cmd = 'app:one'; $R.CmdText = 'Install'; $R.CmdVis = 'Visible' }
+}
+
+# The logos are all in one picture. The Apps page cuts them out of it, and so does every
+# other list that names a known app: Chrome cache, Discord in the startup list.
+$script:LogoSheet = $null
+$script:ThemePicked = ''
+$script:LogoAsked = $false
+$script:LogoRows = New-Object System.Collections.Generic.List[object]
+$script:LogoNames = @(@('^Chrome\b', 'Google.Chrome'), @('^Edge\b', 'Microsoft.Edge'), @('^Opera GX\b', 'Opera.OperaGX'), @('^Steam\b', 'Valve.Steam'), @('^Epic Games\b|^EpicGames', 'EpicGames.EpicGamesLauncher'), @('^Minecraft\b', 'Mojang.MinecraftLauncher'), @('\bVS Code\b', 'Microsoft.VisualStudioCode'), @('^Discord\b', 'Discord.Discord'))
+
+function Get-Catalog {
+    if (-not $script:Catalog) { $script:Catalog = @(Get-AppCatalog) }
+    return $script:Catalog
+}
+
+# Where the logo of a named app is in the picture, or -1
+function Get-LogoCell([string]$Name) {
+    $id = ''
+    foreach ($x in $script:LogoNames) { if ($Name -match $x[0]) { $id = $x[1]; break } }
+    $best = $null
+    foreach ($a in Get-Catalog) {
+        if ($id) { if ($a.Id -eq $id) { return [int]$a.Cell }; continue }
+        $n = [string]$a.Name
+        if ($n.Length -lt 4 -or $a.Cat -eq 'Files games need' -or ($best -and $n.Length -le $best.Name.Length) -or $Name.IndexOf($n, [StringComparison]::Ordinal) -lt 0) { continue }
+        if ($Name -cmatch ('(?<![A-Za-z0-9])' + [regex]::Escape($n) + '(?![A-Za-z0-9])')) { $best = $a }
+    }
+    if ($best) { return [int]$best.Cell }
+    return -1
+}
+
+# Gives a line the logo of its app, now or when the picture is there
+function Add-Logo2($Row, [string]$Name) {
+    $c = Get-LogoCell $Name
+    if ($c -lt 0) { return }
+    $Row.Cell = $c
+    if ($script:LogoSheet) { Set-RowLogo $Row } else { $script:LogoRows.Add($Row) }
+}
+
+function Set-RowLogo($Row) {
+    $i = $script:LogoSheet
+    if (-not $i -or $null -eq $Row.Cell -or $Row.Cell -lt 0) { return }
+    $x = ($Row.Cell % 14) * 64; $y = [math]::Floor($Row.Cell / 14) * 64
+    if ($x + 64 -gt $i.PixelWidth -or $y + 64 -gt $i.PixelHeight) { return }
+    $c = New-Object Windows.Media.Imaging.CroppedBitmap $i, (New-Object Windows.Int32Rect $x, $y, 64, 64)
+    $c.Freeze(); $Row.Icon = $c; $Row.LetterVis = 'Collapsed'
+}
+
+function Show-AppIcons($Bytes) {
+    if (-not $Bytes) { return }
+    try {
+        $m = New-Object IO.MemoryStream (, [byte[]]$Bytes)
+        $i = New-Object Windows.Media.Imaging.BitmapImage
+        $i.BeginInit(); $i.CacheOption = 'OnLoad'; $i.StreamSource = $m; $i.EndInit(); $i.Freeze()
+        $script:LogoSheet = $i
+        foreach ($r in $script:AppRows) { Set-RowLogo $r }
+        foreach ($r in $script:LogoRows) { Set-RowLogo $r }
+        $script:LogoRows.Clear()
+    } catch {}
+}
+
+function Start-LogoLoad {
+    if ($script:LogoAsked) { return }
+    $script:LogoAsked = $true
+    [void](Start-Work 'Getting the app logos' 'param($d) , (Get-AppIcons $d $false)' $script:SelfPath {
+        param($b)
+        if ($b) { Show-AppIcons $b; return }
+        # Not on this PC yet: the download has a lane of its own, so nothing waits for a slow connection.
+        # No internet right now: the next page with logos tries again.
+        [void](Start-Work 'Getting the app logos' 'param($d) , (Get-AppIcons $d)' $script:SelfPath { param($b) if ($b) { Show-AppIcons $b } else { $script:LogoAsked = $false } } 'icons' { $script:LogoAsked = $false })
+    } 'look' { $script:LogoAsked = $false })
+}
+
+function Open-AppsPage {
+    if ($script:AppPage) { return }
+    $script:AppPage = $true
+    $script:AppRows = @(Get-Catalog | ForEach-Object { New-AppRow $_ })
+    if ($script:LogoSheet) { foreach ($r in $script:AppRows) { Set-RowLogo $r } }
+    foreach ($r in $script:AppRows) { $script:AppRowById[$r.Id] = $r; Update-AppRow $r }
+    foreach ($c in @('Popular') + @($script:AppCats) + @('On this PC', 'Updates')) { [void]$UI.AppCats.Children.Add((New-Chip $c ('apps:cat:' + $c) 'appcat' ($c -eq $script:AppCat))) }
+    foreach ($s in $script:AppSets) {
+        $b = New-Object Windows.Controls.Button
+        $b.Style = $script:Win.FindResource('Quiet'); $b.Content = $s.Name; $b.Tag = 'apps:set:' + $s.Name; $b.ToolTip = $s.Text
+        [void]$UI.AppSets.Children.Add($b)
+    }
+    foreach ($s in @(@('Save my list', 'apps:save', 'Saves the ticked apps in a small file, to load on another PC.'), @('Load a list', 'apps:load', 'Ticks the apps from a saved file.'))) {
+        $b = New-Object Windows.Controls.Button
+        $b.Style = $script:Win.FindResource('Quiet'); $b.Content = $s[0]; $b.Tag = $s[1]; $b.ToolTip = $s[2]
+        [void]$UI.AppLists.Children.Add($b)
+    }
+    Show-AppList
+    Start-LogoLoad
+}
+
+function Show-AppList([switch]$Top) {
+    $q = $UI.AppSearch.Text.Trim()
+    $note = ''; $groups = @()
+    $byName = { param($l) @($l | Sort-Object { $_.Name }) }
+    if ($q) {
+        $hit = @($script:AppRows | Where-Object { Test-Match @($_.Name, $_.Text, $_.Id, $_.Cat) $q })
+        # Name matches first
+        $hit = @($hit | Where-Object { Test-Match @($_.Name) $q }) + @($hit | Where-Object { -not (Test-Match @($_.Name) $q) })
+        if ($hit.Count -gt 0) { $groups += New-UiGroup '' $hit } else { $note = 'No app on the list matches "' + $q + '". Try a shorter word.' }
+    } elseif ($script:AppCat -eq 'Popular') {
+        foreach ($c in $script:AppCats) { $l = @($script:AppRows | Where-Object { $_.Top -and $_.Cat -eq $c }); if ($l.Count) { $groups += New-UiGroup $c (& $byName $l) } }
+    } elseif ($script:AppCat -eq 'Updates' -or $script:AppCat -eq 'On this PC') {
+        if (-not $script:AppState) { $note = 'Asking winget what is on this PC. This takes about 10 seconds.' }
+        elseif (-not $script:AppState.Winget) { $note = 'winget, the app installer built into Windows, is missing on this PC. Open Repair and choose "Fix winget".' }
+        elseif (-not $script:AppState.Ok) { $note = 'winget did not answer, so it is not known what is on this PC. Check your internet and open RigCare again. If it stays like this, open Repair and choose "Fix winget".' }
+        elseif ($script:AppCat -eq 'Updates') {
+            $l = @(foreach ($u in $script:AppState.Updates) { Get-AnyAppRow $u.Id $u.Name })
+            if ($l.Count) { $groups += New-UiGroup '' $l; $note = 'These apps have a newer version. Tick the ones to update, or press Update on one. Close an app before you update it.' }
+            else { $note = 'Every app winget knows about is up to date.' }
+        } else {
+            $l = @($script:AppRows | Where-Object { $_.Have })
+            if ($l.Count) { $groups += New-UiGroup '' (& $byName $l) } else { $note = 'None of the apps on this list are on this PC yet.' }
+        }
+    } else { $groups += New-UiGroup '' (& $byName @($script:AppRows | Where-Object { $_.Cat -eq $script:AppCat })) }
+    if ($script:AppState -and -not $script:AppState.Winget -and -not $note) { $note = 'winget, the app installer built into Windows, is missing on this PC. Open Repair and choose "Fix winget" before you install apps.' }
+    if ($script:Shared.U.Other) { $note = ($note + ' ' + $script:OtherNote).Trim() }
+    $UI.AppNote.Text = $note; $UI.AppNote.Visibility = Get-Vis $note
+    Set-Rows $UI.AppGroups $groups
+    if ($Top) { $UI.AppScroll.ScrollToTop() }
+    foreach ($c in $UI.AppCats.Children) { if ($c.Tag -eq 'apps:cat:Updates') { $n = if ($script:AppState) { @($script:AppState.Updates).Count } else { 0 }; $c.Content = if ($n) { "Updates ($n)" } else { 'Updates' } } }
+    Update-AppBar
+}
+
+# The row of an app: from the list, or made for one that is only on this PC
+function Get-AnyAppRow([string]$Id, [string]$Name) {
+    if (-not $script:AppRowById.ContainsKey($Id)) {
+        $r = New-AppRow ([pscustomobject]@{ Id = $Id; Name = $Name; Desc = $Id; Url = ''; Cat = ''; Top = $false; NoAdmin = $false; Paid = '' })
+        $script:AppRowById[$Id] = $r
+        Update-AppRow $r
+    }
+    return $script:AppRowById[$Id]
+}
+
+function Get-PickedApps { return @($script:AppRowById.Values | Where-Object { $_.Sel -and -not $_.Busy } | Sort-Object { $_.Name }) }
+
+function Update-AppBar {
+    $p = @(Get-PickedApps)
+    $up = @($p | Where-Object { $_.New }).Count
+    $word = if ($up -eq $p.Count -and $up -gt 0) { 'Update' } elseif ($up -gt 0) { 'Install and update' } else { 'Install' }
+    $UI.AppsGo.Content = if ($p.Count -eq 0) { 'Install' } elseif ($p.Count -eq 1) { "$word 1 app" } else { "$word $($p.Count) apps" }
+    $UI.AppsGo.IsEnabled = ($p.Count -gt 0)
+    $UI.AppsClear.Visibility = Get-Vis ($p.Count -gt 0)
+}
+
+function Start-AppInstall($Rows) {
+    $rows = @($Rows)
+    if ($rows.Count -eq 0) { return }
+    if ($script:AppState -and -not $script:AppState.Winget) { Show-Toast 'winget is missing on this PC. Open Repair and choose "Fix winget" first.'; return }
+    $list = @(foreach ($r in $rows) { , @('info', $r.Name, $(if ($r.New) { 'Update to ' + $r.New } elseif ($r.Paid) { $r.Paid } else { '' })) })
+    if ($script:Shared.U.Other) { $list += , @('warn', $script:OtherNote, 'To install for the account that is signed in, use Settings > Apps or the app''s website.') }
+    $t = if ($rows.Count -eq 1) { 'Install {0}?' -f $rows[0].Name } else { 'Install these {0} apps?' -f $rows.Count }
+    if (@($rows | Where-Object { -not $_.New }).Count -eq 0) { $t = $t.Replace('Install', 'Update') }
+    Show-Ask -Title $t -Text 'winget downloads each one from its maker or the maker''s download mirror, checks the file and installs it without extra windows. Going on accepts the license terms of these apps.' -Rows $list -Yes $t.Split(' ')[0] -No 'Cancel' -Data $rows -OnYes {
+        param($rows)
+        $data = @($rows | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Name = $_.Name; NoAdmin = $_.NoAdmin; What = $(if ($_.New) { 'upgrade' } else { 'install' }) } })
+        foreach ($r in @($rows)) { $r.Busy = $true; $r.Badge = 'Waiting'; $r.BadgeKind = ''; $r.CmdVis = 'Collapsed'; $r.RemoveVis = 'Collapsed'; $r.Sel = $false }
+        Update-AppBar
+        [void](Start-Work 'Installing apps' @'
+param($apps)
+$out = @()
+$out += Invoke-AppJob 'install' @($apps | Where-Object { $_.What -eq 'install' })
+$out += Invoke-AppJob 'upgrade' @($apps | Where-Object { $_.What -eq 'upgrade' })
+$out
+'@ $data { param($r, $tag) Complete-AppJob $r $tag $(if (@($tag | Where-Object { -not $_.New }).Count -eq 0) { 'updated' } else { 'installed' }) } 'main' { param($e, $tag) Stop-AppJob $e $tag } $rows)
+    }
+}
+
+function Start-AppRemove($Row) {
+    if (-not (Test-CanChange)) { return }
+    $more = @(switch ($Row.Id) {
+        'Valve.Steam' { , @('warn', 'Every game installed in the Steam folder is deleted too', 'To keep them, move the folder "steamapps" out of the Steam folder first.') }
+        'Docker.DockerDesktop' { , @('warn', 'All containers, images and volumes on this PC are deleted', '') }
+    })
+    Show-Ask -Safe -Title ('Uninstall {0}?' -f $Row.Name) -Text 'The app is removed with its own uninstaller. Some apps also delete their own data and settings.' -Rows $more -Yes 'Uninstall' -No 'Cancel' -Data $Row -OnYes {
+        param($row)
+        $row.Busy = $true; $row.Badge = 'Waiting'; $row.BadgeKind = ''; $row.RemoveVis = 'Collapsed'; $row.CmdVis = 'Collapsed'; $row.Sel = $false; Update-AppBar
+        [void](Start-Work ('Removing ' + $row.Name) 'param($a) Invoke-AppJob "uninstall" @($a)' ([pscustomobject]@{ Id = $row.Id; Name = $row.Name; NoAdmin = $false }) { param($r, $tag) Complete-AppJob $r $tag 'removed' } 'main' { param($e, $tag) Stop-AppJob $e $tag } @($row))
+    }
+}
+
+function Stop-AppJob([string]$Why, $Rows) {
+    foreach ($r in @($Rows)) { $r.Busy = $false; Update-AppRow $r }
+    Show-Ask -Title 'That did not finish' -Text (Get-Sentence $Why)
+    Start-AppLoad
+}
+
+function Complete-AppJob($Results, $Rows, [string]$Word) {
+    $res = @($Results | Where-Object { $_ })
+    $rest = @()
+    foreach ($r in @($Rows)) {
+        $r.Busy = $false
+        $x = @($res | Where-Object { $_.Id -eq $r.Id })[0]
+        if ($x -and $x.Ok -and $script:AppState) {
+            if ($Word -eq 'removed') { [void]$script:AppState.Installed.Remove($r.Id) } else { $script:AppState.Installed[$r.Id] = $true }
+            $script:AppState.Updates = @($script:AppState.Updates | Where-Object { $_.Id -ne $r.Id })
+        }
+        Update-AppRow $r
+        # Stop was pressed before its turn came: it is ticked again, for the next try
+        if (-not $x) { $rest += $r; if ($Word -ne 'removed') { $r.Sel = $true } }
+    }
+    $bad = @($res | Where-Object { -not $_.Ok }); $good = @($res | Where-Object { $_.Ok }); $all = $res.Count + $rest.Count
+    $restart = @($good | Where-Object { $_.Restart })
+    if ($all -gt 1 -or $bad.Count -gt 0 -or $rest.Count -gt 0 -or $restart.Count -gt 0) {
+        # Not named $rows: that is the parameter
+        $lines = @(@($bad) + @($good) | ForEach-Object { , @($(if ($_.Ok) { 'ok' } else { 'bad' }), $_.Name, $(if ($_.Ok -and $_.Text -eq 'done') { '' } else { Get-Sentence $_.Text })) })
+        foreach ($r in $rest) { $lines += , @('info', $r.Name, 'Not started.') }
+        $t = if ($good.Count -eq 0) { 'Not {0}' -f $Word } elseif ($all -eq 1) { '{0} is {1}' -f $good[0].Name, $Word } elseif ($good.Count -eq $all) { 'All {0} {1}' -f $all, $Word } else { '{0} of {1} {2}' -f $good.Count, $all, $Word }
+        if ($restart.Count -gt 0) { Show-Ask -Title $t -Text 'Restart the PC to finish.' -Rows $lines -Yes 'Restart now' -No 'Later' -Safe -OnYes { Start-RestartSoon } }
+        else {
+            # When winget cannot do it, the maker's own page can
+            $page = $null
+            if ($Word -ne 'removed') { foreach ($b in $bad) { $p = @($Rows | Where-Object { $_.Id -eq $b.Id -and $_.Url -like 'https://*' })[0]; if ($p) { $page = $p; break } } }
+            Show-Ask -Title $t -Rows $lines -Alt $(if ($page) { 'Open the website of ' + $page.Name } else { '' }) -Data $page -OnAlt { param($p) Open-Page $p.Url }
+        }
+    } elseif ($good.Count -eq 1) { Show-Toast ('{0} is {1}.' -f $good[0].Name, $Word) }
+    if ($script:AppPage) { Update-AppBar }
+    Start-AppLoad
+}
+
+# Opens a page or a Settings page. When RigCare runs with another account, that
+# account's browser can stay hidden: then the address is shown too.
+function Open-Page([string]$Target) {
+    Open-ForUser $Target
+    if ($script:Shared.U.Other -and $Target -like 'http*') { Show-Toast ('If nothing opens, go to ' + $Target) 20 }
+}
+
+function Save-AppList {
+    $ids = @(Get-PickedApps | ForEach-Object { $_.Id })
+    if ($ids.Count -eq 0) { $ids = @($script:AppRows | Where-Object { $_.Have } | ForEach-Object { $_.Id }) }
+    if ($ids.Count -eq 0) { Show-Toast 'Tick some apps first, then save the list.'; return }
+    $d = New-Object Microsoft.Win32.SaveFileDialog
+    $d.Filter = 'RigCare app list (*.json)|*.json'; $d.FileName = 'RigCare-apps.json'; $d.InitialDirectory = $script:Shared.U.Desktop
+    if (-not $d.ShowDialog($script:Win)) { return }
+    try { [IO.File]::WriteAllText($d.FileName, (ConvertTo-Json ([pscustomobject]@{ RigCareApps = $ids }))); Show-Toast ('Saved {0}. On another PC, choose "Load a list".' -f $(if ($ids.Count -eq 1) { '1 app' } else { "$($ids.Count) apps" })) }
+    catch { Show-Toast ('The list was not saved: ' + $_.Exception.Message) }
+}
+
+function Open-AppList {
+    $d = New-Object Microsoft.Win32.OpenFileDialog
+    $d.Filter = 'RigCare app list (*.json)|*.json'; $d.InitialDirectory = $script:Shared.U.Desktop
+    if (-not $d.ShowDialog($script:Win)) { return }
+    $n = Select-AppList $d.FileName
+    if (-not $n) { Show-Toast 'That file is not a RigCare app list.'; return }
+    $t = if ($n.New -eq 1) { 'Ticked 1 app that is not on this PC yet.' } elseif ($n.New -gt 1) { 'Ticked {0} apps that are not on this PC yet.' -f $n.New } elseif ($n.Unknown -eq 0) { 'All apps on that list are already on this PC.' } else { '' }
+    if ($n.Unknown -gt 0) { $t = ($t + ' ' + $(if ($n.Unknown -eq 1) { '1 app on that list is not known to this version of RigCare.' } else { '{0} apps on that list are not known to this version of RigCare.' -f $n.Unknown })).Trim() }
+    Show-Toast $t 10
+}
+
+# Only ids that are on RigCare's own list are taken from a file
+function Select-AppList([string]$Path) {
+    try { $j = [IO.File]::ReadAllText($Path) | ConvertFrom-Json -ErrorAction Stop } catch { return $null }
+    if ($null -eq $j.RigCareApps) { return $null }
+    $n = [pscustomobject]@{ New = 0; Unknown = 0 }
+    foreach ($id in @($j.RigCareApps)) {
+        $r = @($script:AppRows | Where-Object { $_.Id -eq [string]$id })[0]
+        if (-not $r) { $n.Unknown++ } elseif (-not $r.Have -and -not $r.Busy) { $r.Sel = $true; $n.New++ }
+    }
+    Update-AppBar
+    return $n
+}
+
+# ---------------------------------------------------------------- tweaks page --
+
+$script:TweakCat = 'All'
+
+# Counts every change of a switch. A reading that was already on its way when one changed is too old.
+$script:TweakSeq = 0
+
+# The page can have been read again since: the row that is on it now
+function Get-TweakRowNow($Row) {
+    $x = @($script:TweakRows | Where-Object { $_.Id -eq $Row.Id })[0]
+    if ($x) { return $x }
+    return $Row
+}
+
+function Start-TweakLoad {
+    [void](Start-Work 'Reading the settings' '$x = @(Get-TweakRows); [pscustomobject]@{ Rows = $x; Also = @(Get-OtherSaved $x); Damaged = (Get-DamagedBackup) }' $null {
+        param($r, $seq)
+        if ($r.Damaged) {
+            Show-Ask -Title 'The saved old settings were damaged' -Text ('The file with the old values of your settings could not be read. A power cut can do that. Your settings stay as they are now. Most switches can still go to the Windows default. The privacy ones marked "Already set in Windows" are changed in Windows itself: Settings > Privacy & security. The damaged file is kept as "{0}".' -f $r.Damaged) -Alt 'Open the folder' -OnAlt { Open-ForUser (Split-Path -Parent $script:StateFile) }
+        }
+        # A switch changed while this was being read: read it once more
+        if ($script:TweakRows -and $seq -ne $script:TweakSeq) { Start-TweakLoad; return }
+        $script:TweakAlso = @($r.Also | Where-Object { $_ })
+        $script:TweakRows = @(foreach ($t in @($r.Rows)) {
+            $o = @($script:TweakRows | Where-Object { $_.Id -eq $t.Id })[0]
+            # A switch that waits for its turn or is changing right now keeps its row
+            if ($o -and $o.Busy) { $o; continue }
+            $x = New-UiRow @{ Id = $t.Id; Name = $t.Name; Text = (Get-Sentence $t.Why); Group = $t.Group; Level = $t.Level; Rec = [bool]$t.Rec; On = [bool]$t.On; Mine = [bool]$t.Mine; Saved = [bool]$t.Saved; Apply = $t.Apply
+                Does = (Get-Sentence $t.Does); Notice = (Get-Sentence $t.Notice); Down = (Get-Sentence $t.Down); Where = $t.Where; Lock = [string]$t.Lock; Keep = [bool]$t.Keep; Page = [string]$t.Page; Cmd = 'tweak:flip'; MoreText = 'Details'; MoreVis = 'Collapsed'; MoreBtn = 'Visible'; OneWay = [bool]$t.OneWay }
+            # Details that are open stay open
+            if ($o) { $x.MoreVis = $o.MoreVis; $x.MoreText = $o.MoreText }
+            Update-TweakRow $x
+            $x
+        })
+        if ($UI.TweakCats.Children.Count -eq 0) { foreach ($c in 'All', 'Recommended', 'Changed by RigCare') { [void]$UI.TweakCats.Children.Add((New-Chip $c ('tweak:cat:' + $c) 'tweakcat' ($c -eq $script:TweakCat))) } }
+        Show-TweakPage
+        Update-Home
+    } 'look' $null $script:TweakSeq)
+}
+
+function Update-TweakRow($R) {
+    $R.Busy = $false
+    $R.Can = -not (($R.OneWay -and $R.On) -or ($R.Lock -and -not ($R.Mine -and $R.On)) -or ($R.Keep -and $R.On -and -not $R.Mine))
+    if ($R.Lock) { $R.Badge = $R.Lock; $R.BadgeKind = '' }
+    elseif ($R.Keep -and $R.On -and -not $R.Mine) { $R.Badge = 'Already set in Windows'; $R.BadgeKind = '' }
+    elseif ($R.Mine -and $R.On) { $R.Badge = 'Set by RigCare'; $R.BadgeKind = 'good' }
+    elseif ($R.Rec -and -not $R.On) { $R.Badge = 'Recommended'; $R.BadgeKind = '' }
+    elseif ($R.Level -eq 'care' -and -not $R.On) { $R.Badge = 'Read the downside first'; $R.BadgeKind = 'warn' }
+    else { $R.Badge = ''; $R.BadgeKind = '' }
+}
+
+function Show-TweakPage {
+    if (-not $script:TweakRows) { return }
+    $q = $UI.TweakSearch.Text.Trim()
+    $l = @($script:TweakRows)
+    if ($q) { $l = @($l | Where-Object { Test-Match @($_.Name, $_.Text, $_.Does, $_.Group) $q }) }
+    elseif ($script:TweakCat -eq 'Recommended') { $l = @($l | Where-Object { $_.Rec }) }
+    elseif ($script:TweakCat -eq 'Changed by RigCare') { $l = @($l | Where-Object { $_.Mine -or $_.Saved }) }
+    $groups = @(foreach ($g in $script:TweakGroups) { $x = @($l | Where-Object { $_.Group -eq $g }); if ($x.Count) { New-UiGroup $g $x } })
+    Set-Rows $UI.TweakGroups $groups
+    $note = ''
+    if ($groups.Count -eq 0) { $note = if ($q) { 'No tweak matches "' + $q + '".' } elseif ($script:TweakCat -eq 'Changed by RigCare') { 'RigCare has not changed any setting on this PC.' } else { 'Nothing here.' } }
+    $UI.TweakNote.Text = $note; $UI.TweakNote.Visibility = Get-Vis $note
+    Update-TweakBar
+}
+
+function Update-TweakBar {
+    $n = @($script:TweakRows | Where-Object { $_.Rec -and -not $_.On -and -not $_.Lock }).Count
+    $UI.TweakRec.Content = if ($n -eq 0) { 'All recommended ones are on' } elseif ($n -eq 1) { 'Switch on the 1 recommended' } else { "Switch on the $n recommended" }
+    $UI.TweakRec.IsEnabled = ($n -gt 0)
+    $UI.TweakUndo.IsEnabled = (@($script:TweakRows | Where-Object { $_.Mine -or $_.Saved }).Count + @($script:TweakAlso).Count -gt 0)
+}
+
+function Start-TweakFlip($Row) {
+    $want = [bool]$Row.On    # the switch already moved with the click
+    if (-not $script:IsAdmin) { $Row.On = -not $want; [void](Test-CanChange); return }
+    if ($want -and $Row.Level -eq 'care') {
+        $Row.On = $false
+        Show-Ask -Title ('Switch on "{0}"?' -f $Row.Name) -Rows @(@('info', 'What it does', $Row.Does), @('warn', 'Downside', $Row.Down)) -Yes 'Switch it on' -No 'Leave it off' -Data $Row -OnYes { param($row) $row.On = $true; Start-TweakSet $row $true }
+        return
+    }
+    Start-TweakSet $Row $want
+}
+
+function Start-TweakSet($Row, [bool]$On) {
+    $Row = Get-TweakRowNow $Row; $Row.On = $On; $script:TweakSeq++
+    $Row.Busy = $true; $Row.Can = $false; $Row.Badge = $(if ($On) { 'Switching on' } else { 'Putting it back' }); $Row.BadgeKind = ''
+    [void](Start-Work ($(if ($On) { 'Switching on: ' } else { 'Switching off: ' }) + $Row.Name) 'param($d) Set-TweakState $d.Id $d.Name $d.On' ([pscustomobject]@{ Id = $Row.Id; Name = $Row.Name; On = $On }) {
+        param($r, $row)
+        $script:TweakSeq++; $row = Get-TweakRowNow $row
+        Complete-Tweak $row $r
+        if (-not $r.Ok -and $r.Blocked -and $row.Page) { Show-Ask -Title 'Windows blocks this change' -Text ('On this PC only the Settings app may change "{0}". Open it and switch it there.' -f $row.Name) -Yes 'Open Settings' -No 'Close' -Data $row.Page -OnYes { param($u) $script:ReadAgain = $true; Open-ForUser $u } }
+        elseif (-not $r.Ok) { Show-Toast ('"{0}" was not changed. {1}' -f $row.Name, $r.Error) 10 } else { Show-ApplyHint @($row) }
+        Update-TweakBar
+        if (-not (Test-Working)) { Update-Home }
+    } 'main' {
+        param($e, $row)
+        # A row that was read again since is right already
+        $script:TweakSeq++
+        if ((Get-TweakRowNow $row) -eq $row) { $row.On = -not $row.On; Update-TweakRow $row }
+        Show-Toast $e
+    } $Row)
+}
+
+function Complete-Tweak($Row, $R) {
+    $Row.On = [bool]$R.On; $Row.Mine = [bool]$R.Mine; $Row.Saved = [bool]$R.Saved
+    Update-TweakRow $Row
+}
+
+# What is still needed before a change shows: said once, for the most that is needed
+function Show-ApplyHint($Rows) {
+    $a = @($Rows | ForEach-Object { $_.Apply })
+    if ($a -contains 'restart') { Show-Toast 'Done. Restart the PC to finish this change.' }
+    elseif ($a -contains 'signout') { Show-Toast 'Done. Sign out and in again (or restart) to see this change.' }
+    elseif ($a -contains 'explorer') {
+        if ($script:Shared.U.Other) { Show-Toast 'Done. Sign out and in again to see this change.' }
+        else { Show-ExplorerOffer }
+    }
+}
+
+function Show-ExplorerOffer {
+    # Said yes already, and the restart waits for the changes before it: it covers this one too
+    if (@($script:Waiting | Where-Object { $_.Job.Code -eq 'Restart-Explorer' }).Count -gt 0) { return }
+    Show-Ask -Title 'Restart Explorer to see the change?' -Text 'The taskbar closes and comes back in a second or two. Open folder windows close, and a file copy that is running stops. Apps and games stay open.' -Yes 'Restart Explorer' -No 'Later' -OnYes {
+        [void](Start-Work 'Restarting Explorer' 'Restart-Explorer' $null { Show-Toast 'Done.' })
+    }
+}
+
+function Start-TweakRecommended {
+    if (-not (Test-CanChange)) { return }
+    $todo = @($script:TweakRows | Where-Object { $_.Rec -and -not $_.On -and -not $_.Lock })
+    if ($todo.Count -eq 0) { return }
+    $rows = @(foreach ($t in $todo) { , @('info', $t.Name, $(if ($t.Down -match '^(none|nothing)\b') { $t.Text } else { 'Downside: ' + $t.Down })) })
+    Show-Ask -Title $(if ($todo.Count -eq 1) { 'Switch on 1 tweak?' } else { "Switch on these $($todo.Count) tweaks?" }) -Text 'Your old settings are saved first. Every one of them can be switched off again on its own.' -Rows $rows -Yes 'Switch them on' -No 'Cancel' -Option 'Make a System Restore point first (up to a minute)' -Data $todo -OnYes {
+        param($todo, $point)
+        $script:TweakSeq++; $todo = @($todo | ForEach-Object { Get-TweakRowNow $_ })
+        foreach ($t in $todo) { $t.Busy = $true; $t.Can = $false; $t.Badge = 'Waiting' }
+        [void](Start-Work 'Switching on the tweaks' 'param($d) Invoke-TweakSet $d.Items $d.Point' ([pscustomobject]@{ Items = @($todo | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Name = $_.Name } }); Point = $point }) {
+            param($r, $todo)
+            Complete-TweakSet $r $todo
+            $rows = @(foreach ($x in @($r.Failed)) { , @('bad', $x.Name, $x.Error) }) + @(foreach ($x in @($r.Done)) { , @('ok', $x.Name, '') })
+            $txt = Get-PointText $r.Point
+            $n = @($r.Done | Where-Object { $_ }).Count; $ids = @($r.Done | ForEach-Object { $_.Id })
+            if (@($todo | Where-Object { $ids -contains $_.Id -and $_.Apply -ne 'now' }).Count -gt 0) { $txt = ($txt + ' Restart the PC to finish.').Trim() }
+            if ($r.Stopped) { $txt = ('Stopped before the end. ' + $txt).Trim() }
+            Show-Ask -Title $(if ($n -eq 1) { '1 tweak is on' } else { "$n tweaks are on" }) -Text $txt -Rows $rows
+        } 'main' { param($e, $todo) $script:TweakSeq++; foreach ($t in $todo) { Update-TweakRow (Get-TweakRowNow $t) }; Show-Toast $e; Start-TweakLoad } $todo)
+    }
+}
+
+function Complete-TweakSet($R, $Todo) {
+    $script:TweakSeq++
+    foreach ($t in @($Todo | ForEach-Object { Get-TweakRowNow $_ })) {
+        $x = @(@($R.Done) + @($R.Failed) | Where-Object { $_.Id -eq $t.Id })[0]
+        if ($x) { Complete-Tweak $t $x } else { Update-TweakRow $t }
+    }
+    Update-TweakBar; Update-Home
+}
+
+function Get-PointText([string]$Point) {
+    switch ($Point) {
+        'ok' { return 'A System Restore point was made first.' }
+        'recent' { return 'Windows made a restore point in the last 24 hours and allows one a day, so that one counts.' }
+        'off' { return 'No restore point was made: System Restore is off on this PC. The old settings are still saved, so each switch can go back.' }
+    }
+    return ''
+}
+
+function Start-TweakUndoAll {
+    if (-not (Test-CanChange)) { return }
+    $mine = @($script:TweakRows | Where-Object { $_.Mine -or $_.Saved })
+    Show-Ask -Title 'Put everything back?' -Text 'Every setting RigCare changed goes back to how it was before.' -Rows (@(foreach ($m in $mine) { , @('info', $m.Name, $(if ($m.Mine) { '' } else { 'You switched it off here. It goes back to how it was before.' })) }) + @(foreach ($n in @($script:TweakAlso)) { , @('info', $n, '') })) -Yes 'Put it all back' -No 'Cancel' -OnYes {
+        [void](Start-Work 'Putting the old settings back' '$n = Invoke-Revert; $s = Get-State; if ($n -eq 0) { $s.LastTweaks = ""; Save-State $s }; $n' $null {
+            param($left)
+            $script:TweakSeq++
+            Start-TweakLoad
+            Update-UpdateInfo
+            if ([int]$left -gt 0) { Show-Toast ('{0} setting(s) could not be put back. Restart the PC and try again.' -f $left) 10 }
+            else { Show-Ask -Title 'Everything is back' -Text 'All settings RigCare changed are as they were. Restart the PC so every part of Windows notices.' }
+        })
+    }
+}
+
+# ----------------------------------------------------------------- clean page --
+
+function Start-CleanScan {
+    $UI.CleanNote.Text = 'Measuring. Nothing is deleted yet.'; $UI.CleanNote.Visibility = 'Visible'
+    $UI.CleanGo.IsEnabled = $false
+    [void](Start-Work 'Measuring what can go' 'Get-CleanScan' $null { param($r) Show-CleanScan $r } 'look')
+}
+
+function Show-CleanScan($Scan) {
+    $script:CleanNow = $Scan
+    $groups = @()
+    $new = {
+        param([string]$Id, [string]$Name, [double]$Bytes, [bool]$Sel, [string]$Text, $Target, [string]$Open)
+        $r = New-UiRow @{ Id = $Id; Name = $Name; Bytes = $Bytes; Size = $(if ($Bytes -gt 0) { Format-Size $Bytes } else { '' }); Sel = $Sel; Text = $Text; Cmd = 'clean:pick'; Target = $Target; Glyph = (Get-Glyph 'clean' $Name) }
+        if ($Id -eq 'target') { Add-Logo2 $r $Name }
+        if ($Open) { $r.Can = $false; $r.Sel = $false; $r.Badge = 'Open right now, so it is skipped'; $r.BadgeKind = 'warn'; $r.Cmd2 = 'clean:close'; $r.Cmd2Text = 'Close ' + $Open; $r.Cmd2Vis = 'Visible'; $r.App = $Open }
+        return $r
+    }
+    $all = @()
+    $apps = @('Browser caches', 'Discord cache', 'Game and launcher caches', 'App caches')
+    foreach ($g in @(@('Windows', @($script:GroupOrder | Where-Object { $apps -notcontains $_ })), @('Browsers, launchers and apps', $apps))) {
+        $rows = @(foreach ($k in $g[1]) { foreach ($t in @($Scan.Targets | Where-Object { $_.Group -eq $k -and -not $_.Optional -and ($_.Bytes -gt 0 -or $_.Open) })) { & $new 'target' $t.Name $t.Bytes $true '' $t ([string]$t.Open) } })
+        if ($rows.Count) { $groups += New-UiGroup $g[0] $rows; $all += $rows }
+    }
+    $more = @()
+    if ($Scan.Shaders -and $Scan.Shaders.OldBytes -gt 0) { $more += & $new 'shaders' 'Old shader files' $Scan.Shaders.OldBytes ($Scan.Shaders.OldBytes -gt 0) ('Shader files no game used in the last {0} days. A game you have not played for a while can stutter a little at first.' -f $Scan.Shaders.Days) $null '' }
+    if ($Scan.Recycle -gt 0) { $more += & $new 'recycle' 'Recycle Bin' $Scan.Recycle $false 'Everything in it is gone for good.' $null '' }
+    foreach ($t in @($Scan.Targets | Where-Object { $_.Optional -and ($_.Bytes -gt 0 -or $_.Open) })) { $more += & $new 'target' $t.Name $t.Bytes $false 'Matches Fortnite saved by itself. Replays you named are kept.' $t ([string]$t.Open) }
+    $dt = 'Removes replaced Windows Update files with Windows'' own tool. Takes 5 to 20 minutes. '
+    $dt += if ($null -eq $Scan.DeepDays) { 'Not done yet. After it, updates already installed can no longer be uninstalled.' } else { 'Last done ' + (Get-AgoText $Scan.DeepDays) + '.' }
+    $more += & $new 'deep' 'Deep Windows Update cleanup' 0 $false $dt $null ''
+    $groups += New-UiGroup 'Your choice' $more
+    $all += $more
+    $script:CleanRows = $all
+    Set-Rows $UI.CleanGroups $groups
+    $UI.CleanNote.Text = if ($Scan.WindowsOld) { 'A copy of your previous Windows (Windows.old) is on this drive. Remove it in Settings > System > Storage > Temporary files if you do not want to go back.' } else { '' }
+    $UI.CleanNote.Visibility = Get-Vis $UI.CleanNote.Text
+    Update-CleanBar
+}
+
+function Update-CleanBar {
+    $UI.CleanLast.Visibility = Get-Vis ([bool]$script:CleanLog -or [IO.File]::Exists((Get-LastCleanFile)))
+    $sel = @($script:CleanRows | Where-Object { $_.Sel })
+    $b = 0.0; foreach ($r in $sel) { $b += [double]$r.Bytes }
+    $UI.CleanGo.Content = if ($b -gt 0) { 'Clean ' + (Format-Size $b) } else { 'Clean' }
+    $UI.CleanGo.IsEnabled = ($sel.Count -gt 0 -and ($b -gt 0 -or @($sel | Where-Object { $_.Id -eq 'deep' }).Count -gt 0))
+    $open = @($script:CleanRows | Where-Object { $_.Cmd2Text } | ForEach-Object { $_.App } | Select-Object -Unique)
+    $UI.CleanSum.Text = if ($open.Count -gt 0) { 'Open and skipped: ' + ($open -join ', ') + '. Close them to clean their cache too.' } else { 'Untick anything you want to keep.' }
+}
+
+function Start-Clean {
+    if (-not (Test-CanChange)) { return }
+    $sel = @($script:CleanRows | Where-Object { $_.Sel })
+    if ($sel.Count -eq 0) { return }
+    $data = [pscustomobject]@{ Targets = @($sel | Where-Object { $_.Id -eq 'target' } | ForEach-Object { $_.Target }); Shaders = $null
+                               Recycle = (@($sel | Where-Object { $_.Id -eq 'recycle' }).Count -gt 0); Deep = (@($sel | Where-Object { $_.Id -eq 'deep' }).Count -gt 0) }
+    if (@($sel | Where-Object { $_.Id -eq 'shaders' }).Count -gt 0) { $data.Shaders = $script:CleanNow.Shaders }
+    $go = {
+        param($data)
+        $UI.CleanGo.IsEnabled = $false
+        [void](Start-Work 'Cleaning' 'param($d) Invoke-CleanRun $d.Targets $d.Shaders $d.Recycle $d.Deep' $data { param($r) Set-CleanLog $r; Show-CleanResult $r; Start-CleanScan; Update-Home; Start-DriveLoad } 'main' {
+            param($e, $since)
+            Show-Ask -Title 'The cleanup did not finish' -Text (Get-Sentence $e) -Alt $(if (Set-CleanLogAfterError $since) { 'Show every deleted file' } else { '' }) -OnAlt { Show-CleanList }
+            Start-CleanScan
+        } (Get-Date))
+    }
+    # The files on the list are listed on the page already. Only what cannot come back is asked again.
+    if ($data.Recycle -or $data.Deep) {
+        $rows = @()
+        if ($data.Recycle) { $rows += , @('warn', 'Recycle Bin', 'Everything in it is deleted for good.') }
+        if ($data.Deep) { $rows += , @('warn', 'Deep Windows Update cleanup', 'Updates already installed can no longer be uninstalled.') }
+        Show-Ask -Title 'Clean these too?' -Text 'This cannot be undone.' -Rows $rows -Safe -Yes 'Clean' -No 'Cancel' -Data $data -OnYes $go
+    } else { & $go $data }
+}
+
+function Get-LastCleanFile { return (Join-Path (Split-Path -Parent $script:StateFile) 'last-clean.txt') }
+
+# Keeps the list of a cleanup that just ended
+function Set-CleanLog($R) {
+    if (-not $R.List -and [double]$R.Freed -le 0) { return }    # nothing was deleted: the list before it stays
+    $script:CleanLog = $script:LastLog; $script:CleanList = [string]$R.List
+    if ($UI.JobLog.Visibility -eq 'Visible') { $UI.JobList.Visibility = Get-Vis $script:CleanList }
+}
+
+# After an error in the middle: what was deleted until then was saved. Is there such a list?
+function Set-CleanLogAfterError($Since) {
+    $f = Get-LastCleanFile
+    try { $ok = [IO.File]::Exists($f) -and [IO.File]::GetLastWriteTime($f) -gt $Since } catch { $ok = $false }
+    if ($ok) { Set-CleanLog ([pscustomobject]@{ List = $f; Freed = 0.0 }) }
+    return [bool]$ok
+}
+
+function Show-CleanResult($R) {
+    $rows = @(@($R.Rows) | Where-Object { $_.Bytes -gt 0 } | Sort-Object Bytes -Descending | Select-Object -First 12 | ForEach-Object { , @('ok', $_.Name, (Format-Size $_.Bytes)) })
+    foreach ($x in @($R.Rows | Where-Object { $_.Name -match 'did not finish' })) { $rows = @(, @('warn', $x.Name, 'Restart the PC and try it again.')) + $rows }
+    $t = @(Get-CleanMeaning ([double]$R.Freed)) -join ' '
+    if ([int]$R.Files -gt 0) { $t = $(if ([int]$R.Files -eq 1) { '1 file was deleted. ' } else { '{0:N0} files were deleted. ' -f [int]$R.Files }) + $t }
+    if (@($R.Skipped).Count -gt 0) { $t += ' Skipped because they are open: ' + (@($R.Skipped) -join ', ') + '.' }
+    if ($R.Stopped) { $t = 'Stopped before the end. ' + $t }
+    Show-Ask -Title ((Format-Size ([double]$R.Freed)) + ' freed') -Text $t.Trim() -Rows $rows -Alt $(if ($R.List) { 'Show every deleted file' } else { '' }) -OnAlt { Show-CleanList }
+}
+
+function Start-DriveLoad {
+    [void](Start-Work 'Reading the drives' '@(Get-Drives | ForEach-Object { [pscustomobject]@{ Id = $_.DeviceID; Label = [string]$_.VolumeName; Free = [double]$_.FreeSpace; Size = [double]$_.Size } })' $null { param($r) Update-Drives $r } 'look')
+}
+
+function Start-CloseApp([string]$Name, [string[]]$Procs, [scriptblock]$Then) {
+    Show-Ask -Title ('Close {0}?' -f $Name) -Text 'Save your work first. Closing it can end calls, downloads and matches. It is asked to close normally, so it can still ask you to save.' -Yes ('Close ' + $Name) -No 'Cancel' -Option 'If it stays open, force it to close' -OptionOn $false -Data ([pscustomobject]@{ Name = $Name; Procs = $Procs; Then = $Then }) -OnYes {
+        param($d, $force)
+        [void](Start-Work ('Closing ' + $d.Name) 'param($d) @(Close-ByName $d.Procs $d.Force)' ([pscustomobject]@{ Procs = $d.Procs; Force = $force }) {
+            param($left, $d)
+            if (@($left | Where-Object { $_ }).Count -gt 0) { Show-Toast ('{0} is still open. Close it from the tray next to the clock.' -f $d.Name) } else { Show-Toast ('{0} is closed.' -f $d.Name) }
+            if ($d.Then) { & $d.Then }
+        } 'main' $null $d)
+    }
+}
+
+# --------------------------------------------------------------- quick boost --
+
+function Start-QuickPlan {
+    if (-not (Test-CanChange)) { return }
+    $UI.QuickBtn.IsEnabled = $false; $UI.QuickBtn.Content = 'Looking what to do'
+    [void](Start-Work 'Looking what to do' 'Get-QuickPlan' $null {
+        param($plan)
+        $UI.QuickBtn.IsEnabled = $true; $UI.QuickBtn.Content = 'Quick Boost'
+        $run = @($plan.Scan.Targets | Where-Object { -not $_.Optional -and $_.Bytes -gt 0 })
+        $b = 0.0; foreach ($t in $run) { $b += $t.Bytes }
+        $sb = if ($plan.Scan.Shaders) { [double]$plan.Scan.Shaders.OldBytes } else { 0.0 }
+        $rows = @()
+        if ($b -gt 0) { $rows += , @('info', ('Clean up ' + (Format-Size $b)), 'Temp files, caches and leftovers. Your files, passwords, logins and game saves stay.') }
+        if ($sb -gt 0) { $rows += , @('info', ('Clear {0} of old shader files' -f (Format-Size $sb)), 'Only ones no game used lately.') }
+        foreach ($t in @($plan.Tweaks)) { $rows += , @('info', ('Switch on: ' + $t.Name), (Get-Sentence $t.Why)) }
+        $open = @($plan.Scan.Targets | Where-Object { $_.Open -and -not $_.Optional } | ForEach-Object { $_.App } | Select-Object -Unique)
+        if ($open.Count -gt 0) { $rows += , @('warn', ('Skipped because they are open: ' + ($open -join ', ')), 'Close them first if you want their cache cleaned too.') }
+        if ($b + $sb -le 0 -and @($plan.Tweaks).Count -eq 0) { Show-Ask -Title 'Nothing to do' -Text 'This PC is clean and the recommended tweaks are on.' -Rows $rows; return }
+        $opt = if (@($plan.Tweaks).Count -gt 0) { 'Make a System Restore point first (up to a minute)' } else { '' }
+        Show-Ask -Title 'Quick Boost will do this' -Rows $rows -Yes 'Start' -No 'Cancel' -Option $opt -Data $plan -OnYes {
+            param($plan, $point)
+            [void](Start-Work 'Quick Boost' 'param($d) Invoke-QuickRun $d.Plan $d.Point' ([pscustomobject]@{ Plan = $plan; Point = $point }) {
+                param($r)
+                Set-CleanLog $r.Clean
+                $done = @($r.Tweaks.Done)
+                $rows = @(, @('ok', ((Format-Size ([double]$r.Clean.Freed)) + ' freed'), ''))
+                foreach ($x in $done) { $rows += , @('ok', ($x.Name), 'Switched on') }
+                foreach ($x in @($r.Tweaks.Failed)) { $rows += , @('bad', $x.Name, $x.Error) }
+                Show-Ask -Title $(if ($r.Clean.Stopped -or $r.Tweaks.Stopped) { 'Quick Boost was stopped' } else { 'Quick Boost is done' }) -Text ($(if ($r.Clean.Stopped -or $r.Tweaks.Stopped) { 'Not everything was cleaned or switched on. ' }) + (Get-PointText $r.Tweaks.Point) + $(if ($done.Count) { ' Restart the PC to finish the tweaks.' } else { '' })).Trim() -Rows $rows -Alt $(if ($r.Clean.List) { 'Show every deleted file' } else { '' }) -OnAlt { Show-CleanList }
+                Start-TweakLoad; Start-DriveLoad; Update-Home
+                if ($script:CleanRows) { Start-CleanScan }
+            } 'main' {
+                param($e, $since)
+                Show-Ask -Title 'Quick Boost did not finish' -Text (Get-Sentence $e) -Alt $(if (Set-CleanLogAfterError $since) { 'Show every deleted file' } else { '' }) -OnAlt { Show-CleanList }
+                Start-TweakLoad; Start-DriveLoad
+            } (Get-Date))
+        }
+    } 'look' { param($e) $UI.QuickBtn.IsEnabled = $true; $UI.QuickBtn.Content = 'Quick Boost'; Show-Toast $e })
+}
+
+# ------------------------------------------------------- startup and bloatware --
+
+function Start-StartupLoad {
+    [void](Start-Work 'Reading startup apps' 'Get-StartupList' $null {
+        param($r)
+        $rows = @(foreach ($a in @($r | Where-Object { $_ })) {
+            $note = [string]$a.Note
+            $x = New-UiRow @{ Name = $a.Display; Text = $(if ($a.Desc -and $a.Desc -ne $a.Display) { $a.Desc } else { '' }); On = [bool]$a.On; Cmd = 'start:flip'; App = $a; MoreBtn = 'Collapsed'; MoreVis = 'Collapsed'; MoreText = ''; Letter = $(if ([string]$a.Display -match '[A-Za-z0-9]') { $Matches[0].ToUpper() } else { '?' }) }
+            Add-Logo2 $x ([string]$a.Display)
+            if ($note -like 'keep*') { $x.Badge = 'Keep this on: ' + ($note -replace '^keep on: ', ''); $x.BadgeKind = 'warn' } elseif ($note) { $x.Badge = $note }
+            $x
+        })
+        $free = @($rows | Where-Object { $_.Badge -notlike 'Keep*' }); $keep = @($rows | Where-Object { $_.Badge -like 'Keep*' })
+        $g = @(); if ($free.Count) { $g += New-UiGroup 'Your choice' $free }; if ($keep.Count) { $g += New-UiGroup 'Better left on' $keep }
+        Set-Rows $UI.StartGroups $g
+        $on = @($rows | Where-Object { $_.On }).Count
+        $UI.StartNote.Text = if ($rows.Count -eq 0) { 'No apps start with Windows on this PC.' } else { '{0} of {1} apps start with Windows.' -f $on, $rows.Count }
+        $script:StartRows = $rows
+    } 'look')
+}
+
+function Start-StartupFlip($Row) {
+    $want = [bool]$Row.On
+    if (-not $script:IsAdmin) { $Row.On = -not $want; [void](Test-CanChange); return }
+    $Row.Can = $false
+    [void](Start-Work ('Changing ' + $Row.Name) 'param($d) Set-StartupApp $d.App $d.On' ([pscustomobject]@{ App = $Row.App; On = $want }) {
+        param($ok, $row)
+        $row.Can = $true
+        if (-not $ok) { $row.On = -not $row.On; Show-Toast ('Windows did not let RigCare change "{0}".' -f $row.Name); return }
+        $UI.StartNote.Text = '{0} of {1} apps start with Windows. This counts from the next start of the PC.' -f @($script:StartRows | Where-Object { $_.On }).Count, $script:StartRows.Count
+    } 'main' { param($e, $row) $row.Can = $true; $row.On = -not $row.On; Show-Toast $e } $Row)
+}
+
+function Start-BloatLoad {
+    [void](Start-Work 'Looking for bloatware' 'Get-BloatState' $null {
+        param($r)
+        $junk = @(); $own = @()
+        foreach ($a in @($r.Apps)) {
+            $x = New-UiRow @{ Name = $a.Name; Text = ''; Sel = [bool]$a.Junk; Cmd = 'bloat:pick'; App = $a; Glyph = (Get-Glyph 'bloat' $a.Name) }
+            if (-not $x.Glyph) { $x.Letter = ([string]$a.Name).Substring(0, 1).ToUpper(); $x.PicVis = 'Visible' }
+            if ($a.Junk) { $junk += $x } else { $own += $x }
+        }
+        $g = @()
+        if ($junk.Count) { $g += New-UiGroup 'Most people never use these' $junk }
+        if ($own.Count) { $g += New-UiGroup 'Your choice' $own 'Some people use these, so none are ticked.' }
+        Set-Rows $UI.BloatGroups $g
+        $script:BloatRows = @($junk) + @($own)
+        $UI.BloatNote.Text = if ($script:BloatRows.Count -eq 0) { 'No preinstalled extras found. This PC is clean.' } else { '' }
+        $UI.BloatNote.Visibility = Get-Vis $UI.BloatNote.Text
+        $back = @(foreach ($p in @($r.Removed)) { New-UiRow @{ Name = $p.Name; Text = ''; Cmd = 'bloat:back'; CmdText = 'Put back'; App = $p; Glyph = (Get-Glyph 'bloat' $p.Name) } })
+        Set-Rows $UI.BloatBack @(if ($back.Count) { New-UiGroup 'Removed by RigCare' $back })
+        Update-BloatBar
+    } 'look')
+}
+
+function Update-BloatBar {
+    $n = @($script:BloatRows | Where-Object { $_.Sel }).Count
+    $UI.BloatGo.Content = if ($n -eq 0) { 'Remove' } elseif ($n -eq 1) { 'Remove 1 app' } else { "Remove $n apps" }
+    $UI.BloatGo.IsEnabled = ($n -gt 0)
+}
+
+function Start-BloatRemove {
+    if (-not (Test-CanChange)) { return }
+    $sel = @($script:BloatRows | Where-Object { $_.Sel })
+    if ($sel.Count -eq 0) { return }
+    Show-Ask -Title $(if ($sel.Count -eq 1) { 'Remove 1 app?' } else { "Remove these $($sel.Count) apps?" }) -Text 'They are uninstalled for your account, with the settings and files each app keeps inside itself. You can put them back from this page while Windows still has a copy. Microsoft no longer offers a few old ones in its Store: Paint 3D, 3D Viewer, 3D Builder and Maps.' -Rows @(foreach ($s in $sel) { , @('info', $s.Name, '') }) -Yes 'Remove' -No 'Cancel' -Safe -Data @($sel | ForEach-Object { $_.App }) -OnYes {
+        param($apps)
+        [void](Start-Work 'Removing apps' 'param($a) $a = @($a); $n = Invoke-BloatRemove $a; [pscustomobject]@{ Done = $n; Apps = @($a | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Ok = [bool]$_.Ok; Tried = ($null -ne $_.Ok) } }) }' $apps {
+            param($r)
+            $bad = @($r.Apps | Where-Object { -not $_.Ok })
+            if ($bad.Count -gt 0) { Show-Ask -Title ('{0} removed, {1} not' -f $r.Done, $bad.Count) -Rows @(foreach ($b in $bad) { , @($(if ($b.Tried) { 'bad' } else { 'info' }), $b.Name, $(if ($b.Tried) { 'Windows would not remove it' } else { 'Not started, because you stopped it.' })) }) }
+            else { Show-Toast $(if ($r.Done -eq 1) { '1 app removed.' } else { '{0} apps removed.' -f $r.Done }) }
+            Start-BloatLoad
+        })
+    }
+}
+
+function Start-BloatBack($Row) {
+    if (-not (Test-CanChange)) { return }
+    [void](Start-Work ('Putting back ' + $Row.Name) @'
+param($p)
+$all = @(Read-Removed)
+$mine = @($all | Where-Object { $_.Name -eq $p.Name }); $rest = @($all | Where-Object { $_.Name -ne $p.Name })
+$left = @(Invoke-BloatRestore $mine $rest)
+($left.Count -eq 0)
+'@ $Row.App {
+        param($ok, $row)
+        if ($ok) { Show-Toast ('{0} is back in the Start menu.' -f $row.Name) }
+        else { Show-Ask -Title ('Get {0} from the Microsoft Store' -f $row.Name) -Text 'Windows no longer has a copy of it on this PC. Look for it in the Store and click Get. If it is not there, Microsoft does not offer it any more.' -Yes 'Open the Store' -No 'Close' -Data $row.Name -OnYes { param($n) Open-ForUser ('ms-windows-store://search/?query=' + [uri]::EscapeDataString($n)) } }
+        Start-BloatLoad
+    } 'main' $null $Row)
+}
+
+# ----------------------------------------------------------------- games page --
+
+function Start-SlowScan {
+    $UI.SlowBtn.IsEnabled = $false; $UI.SlowNote.Text = 'Measuring for two seconds'
+    [void](Start-Work 'Measuring' @'
+$r = Get-SlowApps
+[pscustomobject]@{ Cpu = $r.Cpu; RamUsed = $r.RamUsed; RamTotal = $r.RamTotal; Gpu = $r.Gpu
+    Top = @($r.Top | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Display = $_.Display; Cpu = $_.Cpu; Ram = $_.Ram; Gpu = $_.Gpu; Closable = $_.Closable } }) }
+'@ $null {
+        param($r)
+        $UI.SlowBtn.IsEnabled = $true; $UI.SlowBtn.Content = 'Measure again'
+        $ram = [double]$r.RamUsed / [math]::Max(1.0, [double]$r.RamTotal) * 100
+        $say = if ($r.Cpu -ge 85) { 'The processor is the limit right now.' } elseif ($ram -ge 88) { 'RAM is almost full: close what you do not need.' } elseif ($null -ne $r.Gpu -and $r.Gpu -ge 90) { 'The graphics card is fully used. In a game that is normal.' } else { 'Nothing is at its limit right now.' }
+        $UI.SlowNote.Text = ('{0} Processor {1:N0}%, RAM {2} of {3}{4}.' -f $say, $r.Cpu, (Format-Size $r.RamUsed), (Format-Size $r.RamTotal), $(if ($null -ne $r.Gpu) { ', graphics card {0:N0}%' -f $r.Gpu } else { '' }))
+        Set-Rows $UI.SlowRows @(foreach ($a in @($r.Top)) { New-UiRow @{ Name = $(switch ($a.Name) { 'MsMpEng' { 'Microsoft Defender (antivirus)' } 'powershell' { 'Windows PowerShell (RigCare runs in it)' } default { $a.Display } }); Proc = $a.Name; Cpu = ('{0:N0}%' -f $a.Cpu); Ram = (Format-Size $a.Ram); Gpu = $(if ($null -ne $r.Gpu) { '{0:N0}%' -f $a.Gpu } else { '-' }); CmdText = $(if ($a.Closable) { 'Close' } else { '' }) } })
+        $UI.SlowPanel.Visibility = 'Visible'
+    } 'look' { param($e) $UI.SlowBtn.IsEnabled = $true; $UI.SlowNote.Text = 'Windows did not give the numbers. Try again in a moment.' })
+}
+
+function Start-FilesLoad { [void](Start-Work 'Checking game files' 'Get-GameFileRows' $null { param($r) Show-GameFileRows $r } 'look') }
+
+function Show-GameFileRows($R) {
+    $script:FilesNow = $R
+    Set-Rows $UI.FilesRows @(foreach ($x in @($R.Rows)) {
+        $u = if ($x.Kind -eq 'ok') { '' } elseif ($x.Name -like 'DirectX*') { 'open:' + $script:DxUrl } else { '' }
+        New-UiRow @{ Kind = $x.Kind; Name = $x.Name; Text = ($x.Text + $(if ($x.Hint) { '. ' + $x.Hint } else { '' })); Cmd = $u; CmdText = $(if ($u) { 'Get it from Microsoft' } else { '' }); Letter = $(if ($x.Name -like 'DirectX*') { 'DX' } else { 'C++' }) }
+    })
+    $n = @($R.Fix).Count
+    $UI.FilesFix.Visibility = Get-Vis ($n -gt 0)
+    $need = @($R.Rows | Where-Object { $_.Kind -eq 'warn' }).Count
+    $UI.FilesNote.Text = if ($need -gt 0) { 'Something most games need is missing or old.' } elseif ($n -gt 0) { 'New games have what they need. Some older games may ask for the rest.' } else { 'Everything is there.' }
+}
+
+function Start-FilesFix {
+    if (-not (Test-CanChange)) { return }
+    $fix = @($script:FilesNow.Fix)
+    if ($fix.Count -eq 0) { return }
+    Show-Ask -Title 'Install these from Microsoft?' -Text 'winget gets them from Microsoft and checks each file. Close your games first. Going on accepts Microsoft''s license terms for them.' -Rows @(foreach ($f in $fix) { , @('info', $f.Name, '') }) -Yes 'Install' -No 'Cancel' -Data $fix -OnYes {
+        param($fix)
+        [void](Start-Work 'Installing game files' 'param($l) Invoke-VcFix @($l)' $fix {
+            param($r, $fix)
+            Show-GameFileRows $r.State
+            $res = @($r.Results | Where-Object { $_ }); $did = @($res | ForEach-Object { $_.Id })
+            $rest = @($fix | Where-Object { $did -notcontains $_.Id })
+            $bad = @($res | Where-Object { -not $_.Ok }).Count
+            $rows = @(foreach ($x in $res) { , @($(if ($x.Ok) { 'ok' } else { 'bad' }), $x.Name, $(if ($x.Ok) { '' } else { $x.Text })) }) + @(foreach ($x in $rest) { , @('info', $x.Name, 'Not started.') })
+            Show-Ask -Title $(if ($bad + $rest.Count -eq 0) { 'Game files are installed' } else { 'Some are still missing' }) -Text $(if (@($res | Where-Object { -not $_.Ok -and $_.Code -eq -1978335189 }).Count) { 'The list says what to do. Then press "Check again".' } elseif ($bad) { 'Restart the PC and check again.' } elseif ($rest.Count) { 'Press "Install what is missing" again for the rest.' } else { 'A game that said a file like MSVCP140.dll was missing should start now.' }) -Rows $rows
+        } 'main' $null $fix)
+    }
+}
+
+function Show-Guide([string]$Tier) {
+    if ($UI.GuideTabs.Children.Count -eq 0) { foreach ($t in 'gtx', 'rtx2030', 'rtx4050', 'amd', 'intel') { [void]$UI.GuideTabs.Children.Add((New-Chip $script:TierNames[$t] ('guide:' + $t) 'guide' ($t -eq $Tier))) } }
+    foreach ($c in $UI.GuideTabs.Children) { if ($c.Tag -eq ('guide:' + $Tier) -and -not $c.IsChecked) { $c.IsChecked = $true } }
+    $script:GuideTier = $Tier
+    $mine = ($script:PcNow -and $script:PcNow.Tier -eq $Tier)
+    Set-Rows $UI.GuideRows @(Get-GpuGuideRows $Tier $mine | ForEach-Object { New-UiRow @{ Kind = $_.Kind; Name = $_.Name; Text = $_.Text } })
+    $app = $null
+    if ($script:Shared.U) { $script:U = $script:Shared.U; $app = Get-VendorApp $Tier }
+    $script:GuideApp = $app
+    $UI.GuideOpen.Visibility = Get-Vis ([bool]$app)
+    if ($app) { $UI.GuideOpen.Content = 'Open ' + $app.Name }
+}
+
+# -------------------------------------------------------------- internet page --
+
+function Start-NetTest {
+    $UI.NetBtn.IsEnabled = $false; $UI.NetNote.Text = 'Testing. This takes about 10 seconds.'
+    [void](Start-Work 'Testing the connection' 'Invoke-NetTest' $null {
+        param($r)
+        $UI.NetBtn.IsEnabled = $true; $UI.NetBtn.Content = 'Test again'
+        $how = switch ($r.Link.Kind) { 'wifi' { 'Wi-Fi' + $(if ($r.Link.Band) { ' ' + $r.Link.Band + ' GHz' } else { '' }) + $(if ($null -ne $r.Link.Signal) { ', signal ' + $r.Link.Signal + '%' } else { '' }) } 'cable' { 'Cable' } 'other' { 'VPN or virtual adapter' } default { 'Not connected' } }
+        $UI.NetNote.Text = $how + $(if ($r.Link.Mbps -gt 0) { ', link speed {0:N0} Mbps' -f $r.Link.Mbps } else { '' })
+        $UI.NetNums.Children.Clear()
+        $num = {
+            param([string]$Big, [string]$Small)
+            $p = New-Object Windows.Controls.StackPanel; $p.Margin = '18,14,10,14'
+            $a = New-Object Windows.Controls.TextBlock; $a.Text = $Big; $a.FontSize = 24; $a.FontFamily = $script:Win.FindResource('Head'); $a.FontWeight = 'SemiBold'
+            $b = New-Object Windows.Controls.TextBlock; $b.Text = $Small; $b.Style = $script:Win.FindResource('Muted')
+            [void]$p.Children.Add($a); [void]$p.Children.Add($b); [void]$UI.NetNums.Children.Add($p)
+        }
+        if ($r.Gw -and $r.Gw.Ok) { & $num ('{0:N0} ms' -f $r.Gw.Avg) 'to your router' }
+        if ($r.Net.Ok) {
+            & $num ('{0:N0} ms' -f $r.Net.Avg) 'ping to the internet'
+            & $num ('{0:N1} ms' -f $r.Net.Jitter) 'how much ping jumps'
+            & $num ('{0:N0}%' -f $r.Net.Loss) 'packets lost'
+        } else { & $num 'No answer' 'from the internet' }
+        $rows = @(); $last = $null
+        foreach ($v in @($r.Verdicts)) {
+            if ($v[0] -eq 'hint' -and $last) { $last.Text = ($last.Text + ' ' + $v[1]).Trim(); $last.TextVis = 'Visible' }
+            else { $last = New-UiRow @{ Kind = $v[0]; Name = $v[1] }; $rows += $last }
+        }
+        Set-Rows $UI.NetRows $rows
+        $UI.NetPanel.Visibility = 'Visible'
+    } 'look' { param($e) $UI.NetBtn.IsEnabled = $true; $UI.NetNote.Text = 'The test did not finish: ' + $e })
+}
+
+function Start-DnsLoad([bool]$Measure = $false) {
+    if ($Measure) { $UI.DnsNote.Text = 'Asking each one a few questions' }
+    [void](Start-Work 'Reading the DNS' 'param($m) Get-DnsState $m' $Measure { param($r) Show-DnsState $r } 'look')
+}
+
+function Show-DnsState($R) {
+    $script:DnsNow = $R
+    $UI.DnsNote.Text = if ($R.Info.IfIndex) { 'Now: ' + $R.Info.Label } else { 'No internet connection found.' }
+    $best = $null
+    foreach ($k in $R.Speed.Keys) { if ($null -ne $R.Speed[$k] -and ($null -eq $best -or $R.Speed[$k] -lt $R.Speed[$best])) { $best = $k } }
+    $rows = @(foreach ($p in $script:DnsList) {
+        $on = ($R.Info.Id -eq $p.Id)
+        $sp = if ($R.Speed.ContainsKey($p.Id)) { if ($null -ne $R.Speed[$p.Id]) { '{0:N0} ms' -f $R.Speed[$p.Id] } else { 'no answer' } } else { '' }
+        if ($sp -and $p.Id -eq $best) { $sp += ', the fastest here' }
+        $x = New-UiRow @{ Id = $p.Id; Name = $p.Name; Text = ($p.Note.Substring(0, 1).ToUpper() + $p.Note.Substring(1) + $(if ($sp) { '. Answered in ' + $sp } else { '' })).Replace('Answered in no answer', 'It did not answer'); Cmd = 'dns:set'; CmdText = $(if ($on) { '' } else { 'Use this' }); Can = [bool]($R.CanSet -or -not $script:IsAdmin); Glyph = (Get-Glyph 'id' $p.Id) }
+        if ($on) { $x.Badge = 'In use'; $x.BadgeKind = 'good' }
+        $x
+    })
+    if ($R.Old) { $rows += New-UiRow @{ Id = 'old'; Name = 'Your own DNS from before'; Text = ((@($R.Old.V4) + @($R.Old.V6) | Where-Object { $_ }) -join ', '); Cmd = 'dns:set'; CmdText = 'Put back'; Can = [bool]$R.CanSet; Glyph = (Get-Glyph 'id' 'old') } }
+    Set-Rows $UI.DnsRows $rows
+}
+
+function Start-DnsSet($Row) {
+    if (-not (Test-CanChange)) { return }
+    $ask = if ($Row.Id -eq 'quad9') { 'Quad9 also refuses addresses of known malware and scam sites.' } else { '' }
+    Show-Ask -Title ('Switch the DNS to {0}?' -f $Row.Name) -Text (('It changes the DNS of "{0}" only, and checks that names still work. If they do not, your old DNS goes back by itself. {1}' -f $script:DnsNow.Info.Alias, $ask).Trim() + ' On a work or school PC, leave it on Automatic.') -Yes 'Switch' -No 'Cancel' -Data $Row.Id -OnYes {
+        param($id)
+        [void](Start-Work 'Switching the DNS' 'param($id) Set-DnsChoice $id' $id {
+            param($r)
+            if ($r -eq 'ok') { Show-Toast 'DNS switched, and names work.' } elseif ($r -eq 'reverted') { Show-Toast 'Names did not work with that DNS, so your old one was put back.' 10 }
+            elseif ($r -eq 'own') { Show-Toast 'This network has its own DNS, set in Windows Settings, and that one is in use now. To change it: Settings > Network & internet > Wi-Fi > the properties of your network.' 15 }
+            elseif ($r -eq 'away') { Show-Toast 'Your old DNS was set for one Wi-Fi network only, and not for this one. Here it is Automatic now. In that network, Windows uses your old DNS again by itself.' 15 }
+            else { Show-Toast ('The DNS was not changed. ' + ($r -replace '^error: ', '')) 10 }
+            Start-DnsLoad
+        })
+    }
+}
+
+# ------------------------------------------------- repair, Windows, about pages --
+
+function Start-Health {
+    if (-not (Test-CanChange)) { return }
+    Show-Ask -Title 'Start the health scan?' -Text 'It takes 10 to 30 minutes. DISM can download good copies of damaged Windows files from Windows Update. Your own files are not touched, and stopping it is safe.' -Yes 'Start the scan' -No 'Cancel' -OnYes {
+        [void](Start-Work 'Windows health scan' 'Invoke-HealthWork' $null {
+            param($r)
+            if ($r.Pending) { Show-Ask -Title 'Restart first' -Text 'Windows is waiting for a restart to finish an update or a repair. The scan cannot work until then.' -Yes 'Restart now' -No 'Later' -Safe -OnYes { Start-RestartSoon }; return }
+            if ($r.Stopped) { Show-Toast 'The scan was stopped. Nothing is broken by that.'; return }
+            $names = @{ ok = 'The repair store is fine'; source = 'Windows could not get repair files'; admin = 'Needs admin rights'; fail = 'DISM did not finish'
+                        clean = 'No damaged files found'; repaired = 'Damaged files were found and repaired'; notfixed = 'Some files could not be repaired'; pending = 'Waiting for a restart'; unknown = 'Finished' }
+            $good = @('ok', 'clean', 'repaired')
+            $rows = @(, @($(if ($good -contains $r.Dism) { 'ok' } else { 'warn' }), $names[[string]$r.Dism], 'DISM')) + @(, @($(if ($good -contains $r.Sfc) { 'ok' } else { 'warn' }), $names[[string]$r.Sfc], $(if ($r.Sfc -eq 'unknown') { $r.Words } else { 'sfc /scannow' })))
+            $title = $r.Summary.Big.Substring(0, 1) + $r.Summary.Big.Substring(1).ToLower() + ': ' + $r.Summary.Small
+            Show-Ask -Title $title -Text (@($r.Summary.Tips) -join ' ') -Rows $rows -Yes $(if ($r.Need) { 'Restart now' } else { 'Close' }) -No $(if ($r.Need) { 'Later' } else { '' }) -Safe -OnYes $(if ($r.Need) { { Start-RestartSoon } } else { $null })
+            Update-HealthLast; Update-Home
+        })
+    }
+}
+
+function Update-HealthLast {
+    $d = Get-DaysSince (Get-State).LastHealth
+    $UI.HealthLast.Text = if ($null -eq $d) { 'You have not run it yet.' } else { 'Last scan: ' + (Get-AgoText $d) }
+}
+
+# Restarts in 30 seconds. The same window can stop it.
+function Start-RestartSoon([bool]$Anyway = $false) {
+    if (-not $Anyway -and (Test-Working)) {
+        Show-Ask -Title 'RigCare is still busy' -Text ('"{0}" is not finished. A restart now can leave it half done.' -f (Get-WorkName)) -Yes 'Wait' -Alt 'Restart anyway' -OnAlt { Start-RestartSoon $true }
+        return
+    }
+    if ((Invoke-Shutdown @('/r', '/t', '30', '/c', 'RigCare: restarting. Save your work.')) -ne 0) { Show-Toast 'Windows did not start the restart. Use Start > Power > Restart.' 10; return }
+    Show-Countdown 'Save your work now.' ''
+}
+
+# Windows is counting down now. Esc and the button both cancel it.
+function Show-Countdown([string]$Text, [string]$Kind) {
+    $script:RestartSoon = $true
+    Show-Ask -Now -Esc 'yes' -Title 'Restarting in 30 seconds' -Text ($Text + ' Closing the RigCare window does not stop the restart.') -Yes 'Cancel the restart' -Data $Kind -OnYes { param($kind) Stop-RestartSoon $kind }
+}
+
+function Stop-RestartSoon([string]$Kind) {
+    # A restart into the BIOS has its own way to cancel
+    $codes = @(if ($Kind -eq 'bios') { Invoke-Shutdown @('/a', '/fw') }) + @(Invoke-Shutdown @('/a'))
+    if ($codes -contains 0) { $script:RestartSoon = $false; Show-Toast 'The restart is canceled.' }
+    elseif ($codes -contains 1116) { $script:RestartSoon = $false; Show-Toast 'No restart is waiting any more.' }
+    else { Show-Toast 'Windows did not cancel the restart. Save your work now.' 25 }
+}
+
+function Show-RestartAsk {
+    Show-Ask -Title 'Restart this PC?' -Text 'Save your work first. You get 30 seconds, and you can cancel in that time.' -Yes 'Restart' -No 'Cancel' -Safe -OnYes { Start-RestartSoon }
+}
+
+function Open-RepairPage {
+    Update-HealthLast
+    if ($UI.RepairGroups.ItemsSource) { return }
+    $g = @(foreach ($n in $script:RepairGroups) {
+        $rows = @(foreach ($r in @($script:RepairData | Where-Object { $_.Group -eq $n })) { New-UiRow @{ Id = $r.Id; Name = $r.Name; Text = $r.Why; Cmd = 'repair:ask'; CmdText = 'Fix'; Def = $r; Glyph = (Get-Glyph 'id' $r.Id) } })
+        if ($rows.Count) { New-UiGroup $n $rows }
+    })
+    Set-Rows $UI.RepairGroups $g
+}
+
+function Start-Repair($Row) {
+    if (-not (Test-CanChange)) { return }
+    $d = $Row.Def
+    $rows = @(@($d.Steps) | ForEach-Object { , @('info', $_, '') })
+    if ($d.Side) { $rows += , @('warn', $d.Side, '') }
+    Show-Ask -Title ($d.Name + '?') -Text ('Use it when: ' + $d.When) -Rows $rows -Yes 'Start' -No 'Cancel' -Data $Row -OnYes {
+        param($row)
+        [void](Start-Work $row.Name 'param($id) Invoke-Repair $id' $row.Id {
+            param($r, $row)
+            if ($row.Id -eq 'winget') { Start-AppLoad }
+            if ($row.Id -eq 'update') { Update-UpdateInfo }
+            $rows = @(foreach ($x in @($r.Rows)) { if ($x) { , @($x.Kind, $x.Name, $x.Text) } })
+            if ($r.Count) {
+                Show-Countdown ('Save your work now. ' + $r.Text) $r.Count
+            } elseif ($r.Restart) { Show-Ask -Title $(if ($r.Ok) { 'Restart to finish' } else { 'Restart first' }) -Text $r.Text -Rows $rows -Yes 'Restart now' -No 'Later' -Safe -OnYes { Start-RestartSoon } }
+            else {
+                $t = if ($r.Ok) { 'Done' } elseif ($row.Id -eq 'disk') { 'A drive needs a repair' } else { 'That did not fully work' }
+                if ($r.Open) { Show-Ask -Title $t -Text $r.Text -Rows $rows -Yes $(if ($r.Open -like 'ms-windows-store*') { 'Open the Store' } else { 'Open Settings' }) -No 'Close' -Data $r.Open -OnYes { param($u) Open-ForUser $u } }
+                else { Show-Ask -Title $t -Text $r.Text -Rows $rows }
+            }
+        } 'main' $null $row)
+    }
+}
+
+function Start-WindowsLoad {
+    [void](Start-Work 'Reading Windows settings' '$f = @(); try { $f = @(Get-FeatureRows) } catch {}; [pscustomobject]@{ Update = (Get-UpdateState); Features = $f }' $null {
+        param($r)
+        $u = $r.Update
+        $rows = @(foreach ($c in $script:UpdateChoices) {
+            if ($u.Home -and -not $c.Home) { continue }
+            $on = ($u.Id -eq $c.Id)
+            New-UiRow @{ Id = $c.Id; Name = $c.Name; Text = $c.Text; Cmd = 'upd:set'; CmdText = $(if ($on -or $u.Id -in 'managed', 'off') { '' } else { 'Use this' }); Badge = $(if ($on) { 'In use' } else { '' }); BadgeKind = 'good'; Glyph = (Get-Glyph 'id' $c.Id) }
+        })
+        if ($u.Id -eq 'pause') {
+            $x = New-UiRow @{ Name = ('Updates are paused until {0}' -f (Get-DateText $u.Until)); Badge = 'Now'; BadgeKind = 'warn'; Glyph = (Get-Glyph 'id' 'pause7')
+                              Text = $(if ($u.Far) { 'That is much longer than Windows itself allows. No security fixes arrive until then. Pick "Windows default" to end it.' } else { 'Pick "Windows default" to end the pause sooner.' }) }
+            $rows = @($x) + $rows
+        }
+        if ($u.Id -eq 'off') {
+            $rows = @(New-UiRow @{ Name = 'No updates arrive on this PC'; Badge = 'Now'; BadgeKind = 'warn'; Glyph = [string][char]0xE7BA; Text = 'Another tool switched the Windows Update service off. "Fix Windows Update" switches it on again.'; Cmd = 'go:repair'; CmdText = 'Open' }) + $rows
+        }
+        $txt = switch ($u.Id) {
+            'managed' { 'The updates of this PC are managed by your work or school, so nothing can be changed here.' }
+            'other' { 'This PC has its own update rules, set by you or another tool. Picking one here replaces them, and the old ones are saved.' }
+            default { 'RigCare never turns updates off completely: that leaves the PC open to attacks.' }
+        }
+        Set-Rows $UI.UpdGroups @(New-UiGroup 'Windows updates' $rows $txt)
+        $f = @(foreach ($x in @($r.Features)) { New-UiRow @{ Id = $x.Id; Name = $x.Name; Text = $x.Text; On = [bool]$x.On; Can = [bool]$x.Known; Cmd = 'feat:flip'; Badge = $(if (-not $x.Known) { $x.Why } else { '' }); MoreBtn = 'Collapsed'; MoreVis = 'Collapsed'; MoreText = ''; Glyph = (Get-Glyph 'id' $x.Id) } })
+        Set-Rows $UI.FeatGroups @(if ($f.Count) { New-UiGroup 'Extra Windows features' $f 'Parts of Windows that are off until you need them. Most need a restart.' })
+    } 'look')
+    if ($UI.PanelBtns.Children.Count -eq 0) {
+        foreach ($p in $script:PanelList) {
+            if (-not (Get-PanelStart $p[1])) { continue }    # not part of this Windows
+            $b = New-Object Windows.Controls.Button
+            $b.Style = $script:Win.FindResource('IconBtn'); $b.Uid = Get-Glyph 'panel' $p[0]
+            $b.Content = $p[0]; $b.Tag = 'panel:' + $p[0]; $b.Margin = '0,0,8,8'; $b.ToolTip = $p[2]
+            [void]$UI.PanelBtns.Children.Add($b)
+        }
+    }
+}
+
+function Start-UpdateSet($Row) {
+    if (-not (Test-CanChange)) { return }
+    Show-Ask -Title ('Use "{0}"?' -f $Row.Name) -Text $Row.Text -Yes 'Use this' -No 'Cancel' -Data $Row.Id -OnYes {
+        param($id)
+        [void](Start-Work 'Changing how updates arrive' 'param($id) Set-UpdateChoice $id' $id { param($err) if ($err) { Show-Toast $err 10 } else { Show-Toast 'Done. Windows Update follows this from its next check.' }; Start-WindowsLoad; Start-TweakLoad; Start-PcLoad $true } 'main' { param($e) Show-Toast ('That did not work: ' + $e) 10; Start-WindowsLoad })
+    }
+}
+
+function Start-FeatureFlip($Row) {
+    $want = [bool]$Row.On
+    $Row.On = -not $want
+    if (-not (Test-CanChange)) { return }
+    Show-Ask -Title ('Switch {0} {1}?' -f $(if ($want) { 'on' } else { 'off' }), $Row.Name) -Text $(if ($want) { 'Windows adds it with its own tool. This takes a few minutes, and can download files from Windows Update.' } else { 'Windows removes it with its own tool. This takes a few minutes. Anything that needs it stops working.' }) -Yes $(if ($want) { 'Switch on' } else { 'Switch off' }) -No 'Cancel' -Data ([pscustomobject]@{ Row = $Row; On = $want }) -OnYes {
+        param($d)
+        $d.Row.Can = $false; $d.Row.Badge = 'Working on it'
+        [void](Start-Work ($d.Row.Name) 'param($d) Set-Feature $d.Id $d.On' ([pscustomobject]@{ Id = $d.Row.Id; On = $d.On }) {
+            param($r)
+            if ($r.Ok -and $r.Restart) { Show-Ask -Title 'Restart to finish' -Text 'Windows adds or removes this during the next restart.' -Yes 'Restart now' -No 'Later' -Safe -OnYes { Start-RestartSoon } }
+            elseif ($r.Ok) { Show-Toast 'Done.' } else { Show-Toast ('That did not work: ' + $r.Text) 10 }
+            Start-WindowsLoad
+        } 'main' { param($e) Show-Toast $e; Start-WindowsLoad })
+    }
+}
+
+function Update-About {
+    $UI.AboutVer.Text = 'RigCare v' + $script:Version + ', made by Temp.'
+    $kept = Test-Kept
+    $new = Get-NewerVersion
+    $g = @()
+    $rows = @()
+    if ($kept) {
+        $rows += New-UiRow @{ Name = 'RigCare is kept on this PC'; Text = 'It is in the Start menu. Right-click it there to pin it to the taskbar.'; Cmd = 'about:unkeep'; CmdText = 'Remove it'; Badge = 'Kept'; BadgeKind = 'good'; Glyph = [string][char]0xE718 }
+    } else { $rows += New-UiRow @{ Name = 'Keep RigCare on this PC'; Text = 'Puts it in Program Files with a Start menu shortcut, so you do not need the download or the command again. Nothing runs in the background.'; Cmd = 'about:keep'; CmdText = 'Keep it'; Glyph = [string][char]0xE718 } }
+    if ($new) { $rows += New-UiRow @{ Name = ('RigCare v{0} is out' -f $new); Text = $(if ($kept) { 'Update the kept copy now, or read what is new first.' } else { 'You have v' + $script:Version + '.' }); Cmd = 'about:update'; CmdText = $(if ($kept) { 'Update' } else { 'Open the download page' }); Badge = 'New'; BadgeKind = 'warn'; Glyph = [string][char]0xE896 } }
+    else { $rows += New-UiRow @{ Name = 'RigCare updates'; Text = 'It asks GitHub for the newest version number once a day. This is the newest it knows about.'; Cmd = 'open:' + $script:RepoPage; CmdText = 'What is new'; Glyph = [string][char]0xE895 } }
+    $g += New-UiGroup 'This app' $rows
+    $th = if ($script:ThemePicked) { $script:ThemePicked } else { [string](Get-State).Theme }
+    if (-not $th) { $th = 'light' }
+    $look = @(foreach ($t in @(@('light', 'Light'), @('dark', 'Dark'), @('windows', 'Same as Windows'))) {
+        $x = New-UiRow @{ Id = $t[0]; Name = $t[1]; Cmd = 'about:theme'; CmdText = $(if ($th -eq $t[0]) { '' } else { 'Use this' }); Glyph = (Get-Glyph 'id' $t[0]) }
+        if ($th -eq $t[0]) { $x.Badge = 'In use'; $x.BadgeKind = 'good' }
+        $x
+    })
+    $g += New-UiGroup 'Colors' $look
+    $g += New-UiGroup 'How it keeps your PC safe' @(
+        (New-UiRow @{ Glyph = [string][char]0xE8B7; Name = 'Your files are never touched'; Text = 'Desktop, Documents, Downloads, Pictures, Videos, game saves, passwords, logins, history and bookmarks are not on any list in RigCare.' }),
+        (New-UiRow @{ Glyph = [string][char]0xE7A7; Name = 'Every setting can go back'; Text = 'The old value of a setting is saved before it is changed. Tweaks > Put everything back uses that. Deleted files cannot come back, so the Clean up page shows them first.'; Cmd = 'about:data'; CmdText = 'Open the saved data' }),
+        (New-UiRow @{ Glyph = [string][char]0xE72E; Name = 'Nothing about you is sent'; Text = 'RigCare asks GitHub for a version number, winget for apps, Windows Update for repairs and features, and the servers it tests on the Internet page.' }),
+        (New-UiRow @{ Glyph = [string][char]0xE8A5; Name = 'You can read all of it'; Text = 'RigCare is one text file. Open it in Notepad to see exactly what it does.'; Cmd = 'about:read'; CmdText = 'Open in Notepad' }))
+    $g += New-UiGroup 'Tips' @(
+        (New-UiRow @{ Glyph = [string][char]0xEA99; Name = 'Clean once a month, not every day'; Text = 'Caches help apps open faster. Emptying them daily makes the PC slower.' }),
+        (New-UiRow @{ Glyph = [string][char]0xE777; Name = 'Restart once a week'; Text = 'Use Restart. With Fast Startup on, Shut down does not fully reset Windows.' }),
+        (New-UiRow @{ Glyph = [string][char]0xE711; Name = 'Skip "RAM cleaners" and "registry cleaners"'; Text = 'They make PCs slower or less stable. So do most "FPS boost" registry files from videos.' }))
+    Set-Rows $UI.AboutGroups $g
+}
+
+function Start-Keep {
+    if (-not (Test-CanChange)) { return }
+    Show-Ask -Title 'Keep RigCare on this PC?' -Text ('It is saved in {0} with a shortcut in the Start menu. Only an admin can change a file there, so nothing can swap it for something else.' -f (Get-KeepPaths).Dir) -Yes 'Keep it' -No 'Cancel' -Option 'Put a shortcut on the desktop too' -OnYes {
+        param($d, $desk)
+        [void](Start-Work 'Saving RigCare on this PC' 'param($d) Invoke-Keep $d.Text $d.Icon $d.Desk' ([pscustomobject]@{ Text = $script:OwnText; Icon = (Get-IconBytes); Desk = $desk }) { Show-Toast 'RigCare is in your Start menu now.'; Update-About })
+    }
+}
+
+function Start-Unkeep {
+    if (-not (Test-CanChange)) { return }
+    Show-Ask -Title 'Remove RigCare from this PC?' -Text 'The app and its shortcuts go. Tweaks you switched on stay on, and the saved old settings are kept, so a later RigCare can still put them back.' -Yes 'Remove it' -No 'Cancel' -OnYes {
+        [void](Start-Work 'Removing RigCare' 'Remove-Kept' $null { Show-Toast 'RigCare is removed from this PC. This window stays open until you close it.'; Update-About })
+    }
+}
+
+# The icon for the shortcut: a magenta R and a cyan C on dark, drawn here
+function Get-IconBytes {
+    try {
+        $frames = @(foreach ($size in 16, 32, 48, 256) { , (Get-IconPng $size) })
+        $sizes = 16, 32, 48, 0
+        $ms = New-Object IO.MemoryStream
+        $w = New-Object IO.BinaryWriter $ms
+        $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]$frames.Count)
+        $at = 6 + 16 * $frames.Count
+        for ($i = 0; $i -lt $frames.Count; $i++) {
+            $w.Write([byte]$sizes[$i]); $w.Write([byte]$sizes[$i]); $w.Write([byte]0); $w.Write([byte]0); $w.Write([uint16]1); $w.Write([uint16]32)
+            $w.Write([uint32]$frames[$i].Length); $w.Write([uint32]$at); $at += $frames[$i].Length
+        }
+        foreach ($f in $frames) { $w.Write([byte[]]$f) }
+        $w.Flush()
+        return , $ms.ToArray()
+    } catch { return $null }
+}
+
+function Get-IconPng([int]$Size) {
+    $v = New-Object Windows.Media.DrawingVisual
+    $c = $v.RenderOpen()
+    $brush = { param($x) New-Object Windows.Media.SolidColorBrush ([Windows.Media.ColorConverter]::ConvertFromString($x)) }
+    $c.DrawRoundedRectangle((& $brush '#1D2127'), $null, (New-Object Windows.Rect 0, 0, $Size, $Size), ($Size * 0.16), ($Size * 0.16))
+    # 13 cells wide: R, a gap, C, with a margin of 1
+    $cell = $Size / 13.0
+    $x0 = 1
+    foreach ($p in @(@('R', '#E85AAD'), @('C', '#3CC8E0'))) {
+        for ($r = 0; $r -lt 5; $r++) { for ($k = 0; $k -lt 5; $k++) { if ($script:Font[$p[0]][$r][$k] -eq '#') {
+            $c.DrawRectangle((& $brush $p[1]), $null, (New-Object Windows.Rect (($x0 + $k) * $cell), ((4 + $r) * $cell), ($cell * 1.02), ($cell * 1.02)))
+        } } }
+        $x0 += 6
+    }
+    $c.Close()
+    $b = New-Object Windows.Media.Imaging.RenderTargetBitmap $Size, $Size, 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
+    $b.Render($v)
+    $e = New-Object Windows.Media.Imaging.PngBitmapEncoder
+    $e.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($b))
+    $ms = New-Object IO.MemoryStream
+    $e.Save($ms)
+    return , $ms.ToArray()
+}
+
+# --------------------------------------------------------- pages and commands --
+
+$script:Pages = @('home', 'apps', 'tweaks', 'clean', 'startup', 'bloat', 'games', 'net', 'repair', 'windows', 'about')
+$script:Seen = @{}
+
+function Show-Page([string]$Name) {
+    foreach ($p in $script:Pages) { $UI["P_$p"].Visibility = if ($p -eq $Name) { 'Visible' } else { 'Collapsed' } }
+    $script:PageNow = $Name
+    Set-FrameColor
+    foreach ($n in $script:NavButtons) { if ($n.Tag -eq "go:$Name" -and -not $n.IsChecked) { $n.IsChecked = $true } }
+    $first = -not $script:Seen[$Name]
+    $script:Seen[$Name] = $true
+    switch ($Name) {
+        'home' { Update-Home }
+        'apps' { Open-AppsPage }
+        # Settings can have been changed somewhere else since
+        'tweaks' { if ($script:Shared.U -and -not (Test-Working 'look') -and (-not $script:TweakRows -or (-not $first -and -not (Test-Working)))) { Start-TweakLoad } }
+        'clean' { if ($first) { Start-CleanScan; Start-LogoLoad } }
+        'startup' { Start-StartupLoad; Start-LogoLoad }
+        'bloat' { if ($first) { Start-BloatLoad } }
+        'games' { if ($first) { Start-FilesLoad; if (-not $script:GuideTier) { Show-Guide 'rtx4050' } } }
+        'net' { if ($first) { Start-DnsLoad } }
+        'repair' { Open-RepairPage }
+        'windows' { if ($first) { Start-WindowsLoad } }
+        'about' { if ($script:Shared.U) { Update-About } }
+    }
+}
+
+# Every button has a command in its Tag. $Row is the line the button is on.
+function Invoke-Command2([string]$Cmd, $Row) {
+    $p = $Cmd.Split([char[]]':', 2)
+    $arg = if ($p.Count -gt 1) { $p[1] } else { '' }
+    switch ($p[0]) {
+        'go' { Show-Page $arg; return }
+        'open' { Open-Page $arg; return }
+        'panel' { $x = @($script:PanelList | Where-Object { $_[0] -eq $arg })[0]; if ($x) { Open-Panel $x[1] }; return }
+        'guide' { if ($arg -eq 'open') { if ($script:GuideApp) { Open-ForUser $script:GuideApp.Path } } else { Show-Guide $arg }; return }
+    }
+    if ($Cmd -like 'apps:cat:*') { $script:AppCat = $Cmd.Substring(9); $UI.AppSearch.Text = ''; Show-AppList -Top; return }
+    if ($Cmd -like 'tweak:cat:*') { $script:TweakCat = $Cmd.Substring(10); $UI.TweakSearch.Text = ''; Show-TweakPage; return }
+    if ($Cmd -like 'apps:set:*') {
+        $s = @($script:AppSets | Where-Object { $_.Name -eq $Cmd.Substring(9) })[0]
+        $n = @(foreach ($id in $s.Ids) { $r = $script:AppRowById[$id]; if ($r -and -not $r.Have -and -not $r.Busy) { $r.Sel = $true; $r.Name } })
+        Update-AppBar
+        Show-Toast $(if ($n.Count -eq 1) { 'Ticked ' + $n[0] + '. You have the rest.' } elseif ($n.Count) { 'Ticked {0} apps: {1}.' -f $n.Count, ($n -join ', ') } else { 'You already have all of them.' })
+        return
+    }
+    switch ($Cmd) {
+        'win:min' { $script:Win.WindowState = 'Minimized' }
+        'win:max' { $script:Win.WindowState = if ($script:Win.WindowState -eq 'Maximized') { 'Normal' } else { 'Maximized' } }
+        'win:close' { $script:Win.Close() }
+        'ask:yes' { Close-Ask 'yes' }
+        'ask:no' { Close-Ask 'no' }
+        'ask:alt' { Close-Ask 'alt' }
+        'job:more' { $v = $UI.JobLog.Visibility -eq 'Visible'; $UI.JobLog.Visibility = Get-Vis (-not $v); $UI.JobMore.Content = if ($v) { 'Show details' } else { 'Hide details' }; $script:BarLen = -1 }
+        'job:list' { if ($script:CleanList) { Open-ForUser $script:CleanList } }
+        'job:stop' {
+            $w = if ($script:Lanes.main) { $script:Lanes.main.Work } else { $null }
+            if (-not $w) { $UI.JobLog.Visibility = 'Collapsed'; $UI.JobList.Visibility = 'Collapsed'; $UI.JobLog.Height = 150; $UI.JobMore.Content = 'Show details'; $UI.JobBar.Visibility = 'Collapsed' }
+            else { $w.Job.Stop = [int]$w.Job.Stop + 1; if ($w.Job.Stop -ge 2) { $UI.JobStop.IsEnabled = $false } else { $UI.JobStop.Content = 'Stop now' } }
+        }
+        'app:elevate' { Restart-AsAdmin }
+        'home:report' {
+            if (-not $script:PcNow) { Show-Toast 'Still checking the PC. Try again in a moment.' }
+            else { [void](Start-Work 'Saving the report' 'param($d) Read-Backup; Save-Report $d.Pc $d.Checks' $script:PcNow { param($p) if ($p) { Show-Toast ('Saved on your desktop: ' + (Split-Path -Leaf $p)); Open-ForUser $p } else { Show-Toast 'The report could not be saved.' } } 'look') }
+        }
+        'home:updates' { $script:AppCat = 'Updates'; Show-Page 'apps'; foreach ($c in $UI.AppCats.Children) { if ($c.Tag -eq 'apps:cat:Updates') { $c.IsChecked = $true } }; $UI.AppSearch.Text = ''; Show-AppList -Top }
+        'apps:reload' { $script:AppState = $null; Update-Home; Start-AppLoad }
+        'home:restart' { Show-RestartAsk }
+        'quick:plan' { Start-QuickPlan }
+        'app:pick' { Update-AppBar }
+        'app:web' { if ($Row.Url -like 'https://*') { Open-Page $Row.Url } }
+        'app:one' { Start-AppInstall @($Row) }
+        'app:remove' { Start-AppRemove $Row }
+        'apps:none' { foreach ($r in @(Get-PickedApps)) { $r.Sel = $false }; Update-AppBar }
+        'apps:install' { Start-AppInstall @(Get-PickedApps) }
+        'apps:save' { Save-AppList }
+        'apps:load' { Open-AppList }
+        'row:more' { $v = $Row.MoreVis -eq 'Visible'; $Row.MoreVis = Get-Vis (-not $v); $Row.MoreText = if ($v) { 'Details' } else { 'Hide' } }
+        'tweak:flip' { Start-TweakFlip $Row }
+        'tweak:rec' { Start-TweakRecommended }
+        'tweak:undoall' { Start-TweakUndoAll }
+        'clean:scan' { Start-CleanScan }
+        'clean:pick' { Update-CleanBar }
+        'clean:go' { Start-Clean }
+        'clean:last' { if ($script:CleanLog) { Show-CleanList } elseif (Test-Path -LiteralPath (Get-LastCleanFile)) { Open-ForUser (Get-LastCleanFile) } }
+        'files:scan' { $UI.FilesNote.Text = 'Checking Visual C++ and DirectX'; Start-FilesLoad }
+        'clean:close' { Start-CloseApp $Row.App @($Row.Target.Procs) { Start-CleanScan } }
+        'start:flip' { Start-StartupFlip $Row }
+        'bloat:pick' { Update-BloatBar }
+        'bloat:remove' { Start-BloatRemove }
+        'bloat:back' { Start-BloatBack $Row }
+        'slow:scan' { Start-SlowScan }
+        'slow:close' { Start-CloseApp $Row.Name @($Row.Proc) { Start-SlowScan } }
+        'files:fix' { Start-FilesFix }
+        'net:test' { Start-NetTest }
+        'dns:set' { Start-DnsSet $Row }
+        'dns:speed' { Start-DnsLoad $true }
+        'dns:flush' { [void](Start-Work 'Flushing the DNS' 'Clear-DnsCache' $null { param($n) Show-Toast ('DNS flushed: {0} remembered addresses are gone.' -f [int]$n) }) }
+        'health:ask' { Start-Health }
+        'repair:ask' { Start-Repair $Row }
+        'upd:set' { Start-UpdateSet $Row }
+        'feat:flip' { Start-FeatureFlip $Row }
+        'about:keep' { Start-Keep }
+        'about:unkeep' { Start-Unkeep }
+        'about:theme' { Set-ThemeChoice $Row.Id }
+        'theme:light' { if ($script:ThemePicked -ne 'light') { Set-ThemeChoice 'light' } }
+        'theme:dark' { if ($script:ThemePicked -ne 'dark') { Set-ThemeChoice 'dark' } }
+        'about:data' { Open-ForUser (Split-Path -Parent $script:StateFile) }
+        'about:read' { Open-OwnText }
+        'about:update' {
+            if ((Test-Kept) -and $script:IsAdmin) { [void](Start-Work 'Updating RigCare' 'Update-Kept' $null { param($v) Show-Ask -Title ('RigCare v{0} is ready' -f $v) -Text 'Close this window and open RigCare from the Start menu to use it.'; Update-About }) }
+            else { Open-ForUser $script:RepoPage }
+        }
+    }
+}
+
+# What a line of the panel list starts: file and arguments, or nothing when it is not on this Windows
+function Get-PanelStart([string]$What) {
+    $sys = Join-Path $env:SystemRoot 'System32'
+    $k, $v = $What.Split([char[]]':', 2)
+    switch ($k) {
+        'control' { return @((Join-Path $sys 'control.exe'), [string]$v) }
+        'cpl' { if (Test-Path -LiteralPath (Join-Path $sys $v)) { return @((Join-Path $sys 'control.exe'), $v) } }
+        'msc' { if (Test-Path -LiteralPath (Join-Path $sys $v)) { return @((Join-Path $sys 'mmc.exe'), (Join-Path $sys $v)) } }
+        'exe' { $p = $v.Split([char[]]' ', 2); $f = Join-Path $sys $p[0]; if (Test-Path -LiteralPath $f) { return @($f, $(if ($p.Count -gt 1) { $p[1] } else { '' })) } }
+        'uri' { return @((Join-Path $env:SystemRoot 'explorer.exe'), $v) }
+        'shell' { return @((Join-Path $env:SystemRoot 'explorer.exe'), ('shell:' + $v)) }
+    }
+    return $null
+}
+
+function Open-Panel([string]$What) {
+    $s = @(Get-PanelStart $What)
+    if ($s.Count -lt 2) { Show-Toast 'This Windows does not have it.'; return }
+    try { if ($s[1]) { Start-Process -FilePath $s[0] -ArgumentList $s[1] -ErrorAction Stop } else { Start-Process -FilePath $s[0] -ErrorAction Stop } }
+    catch { Show-Toast 'Windows did not open it.' }
+}
+
+# RigCare's own text in Notepad: a copy, so nothing in it can be changed by accident
+function Open-OwnText {
+    try {
+        $f = Join-Path $script:Shared.U.Temp 'RigCare-code.txt'
+        [IO.File]::WriteAllText($f, $script:OwnText.Replace("`r`n", "`n").Replace("`n", "`r`n"))
+        Open-ForUser $f
+    } catch { Show-Toast 'The file could not be opened.' }
+}
+
+# ---------------------------------------------------------------- the window --
+
+function New-RigWindow {
+    Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+    $r = New-Object Xml.XmlNodeReader ([xml]$script:Xaml)
+    $script:Win = [Windows.Markup.XamlReader]::Load($r)
+    # Small screen, or a big one with 150% scaling: never larger than what is free on it
+    $wa = [Windows.SystemParameters]::WorkArea
+    $script:Win.MinWidth = [math]::Min(940, $wa.Width); $script:Win.MinHeight = [math]::Min(600, $wa.Height)
+    $script:Win.Width = [math]::Min(1180, $wa.Width); $script:Win.Height = [math]::Min(780, $wa.Height)
+    $global:UI = @{}
+    foreach ($m in [regex]::Matches($script:Xaml, 'x:Name="(\w+)"')) { $n = $m.Groups[1].Value; $c = $script:Win.FindName($n); if ($c) { $UI[$n] = $c } }
+    $script:NavButtons = @(Get-NavButtons $UI.Root)
+    Set-Theme ([string](Get-State).Theme)
+    Add-Logo
+    $UI.LookBar.Visibility = Get-Vis (-not $script:IsAdmin)
+
+    # One handler for every button, tick box and switch
+    $script:Win.AddHandler([Windows.Controls.Primitives.ButtonBase]::ClickEvent, [Windows.RoutedEventHandler]{
+        param($s, $e)
+        try {
+            $b = $e.OriginalSource
+            if ($b.Tag -is [string] -and $b.Tag) { Invoke-Command2 $b.Tag $b.DataContext }
+        } catch { Show-Toast ('Something went wrong: ' + $_.Exception.Message) }
+    })
+    # A screen reader can pick a side of the switch without a click
+    $UI.ThemeLight.Add_Checked({ try { if ($script:ThemeNow -ne 'light') { Set-ThemeChoice 'light' } } catch {} })
+    $UI.ThemeDark.Add_Checked({ try { if ($script:ThemeNow -ne 'dark') { Set-ThemeChoice 'dark' } } catch {} })
+    $UI.AppSearch.Add_TextChanged({ try { Show-AppList -Top } catch {} })
+    $UI.Pages.Add_SizeChanged({ param($s, $e) try { Update-Columns $e.NewSize.Width } catch {} })
+    $UI.JobLog.Add_KeyDown({ param($s, $e) if ($e.Key -eq 'C' -and ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control)) { Copy-JobLog; $e.Handled = $true } })
+    $UI.Toast.Add_MouseLeftButtonUp({ $script:ToastUntil = $null; $UI.Toast.Visibility = 'Collapsed' })
+    # Back from the Settings app, where Windows made you change something by hand
+    $script:Win.Add_Activated({ try { if ($script:ReadAgain) { $script:ReadAgain = $false; Start-TweakLoad } } catch {} })
+    $UI.TweakSearch.Add_TextChanged({ try { Show-TweakPage } catch {} })
+    $script:Win.Add_PreviewKeyDown({
+        param($s, $e)
+        try {
+            if ($e.Key -eq 'Escape' -and $script:AskNow) { Close-Ask $script:AskNow.Esc; $e.Handled = $true }
+            elseif ($e.Key -eq 'F' -and [Windows.Input.Keyboard]::Modifiers -eq 'Control' -and -not $script:AskNow) {
+                if ($script:PageNow -eq 'tweaks') { [void]$UI.TweakSearch.Focus() } else { Show-Page 'apps'; [void]$UI.AppSearch.Focus() }
+                $e.Handled = $true
+            }
+        } catch {}
+    })
+    # A maximized window sticks out of the screen by the size of its border
+    $script:Win.Add_StateChanged({ $m = $script:Win.WindowState -eq 'Maximized'; $UI.Root.Margin = if ($m) { '7' } else { '0' }; $UI.MaxBtn.Content = [string][char]$(if ($m) { 0xE923 } else { 0xE922 }) })
+    $script:Win.Add_Closing({
+        param($s, $e)
+        if ((Test-Working) -and -not $script:CloseAnyway) {
+            $e.Cancel = $true
+            Show-Ask -Now -Title 'Something is still running' -Text ('"{0}" is not finished. Press Stop and wait for it, or close anyway.' -f (Get-WorkName)) -Yes 'Keep it open' -Alt 'Close anyway' -OnAlt { $script:CloseAnyway = $true; $script:Win.Close() }
+        }
+    })
+    $script:Clock = New-Object Windows.Threading.DispatcherTimer
+    $script:Clock.Interval = [TimeSpan]::FromMilliseconds(100)
+    $script:Clock.Add_Tick({
+        try {
+            Step-Work
+            if ($script:ToastUntil -and (Get-Date) -gt $script:ToastUntil) { $UI.Toast.Visibility = 'Collapsed'; $script:ToastUntil = $null }
+            if ($script:UpdJob) { Receive-UpdateCheck; if (-not $script:UpdJob) { Update-NewBox } }
+        } catch {}
+    })
+}
+
+function Get-NavButtons($Node) {
+    foreach ($c in [Windows.LogicalTreeHelper]::GetChildren($Node)) {
+        if ($c -is [Windows.Controls.RadioButton] -and $c.GroupName -eq 'nav') { $c }
+        elseif ($c -is [Windows.DependencyObject]) { Get-NavButtons $c }
+    }
+}
+
+function Update-NewBox {
+    $v = Get-NewerVersion
+    if (-not $v) { return }
+    $UI.UpdateText.Text = "RigCare v$v is out"
+    $UI.UpdateBox.Visibility = 'Visible'
+}
+
+# First: whose PC is this? Everything else waits for that answer.
+function Start-First {
+    [void](Start-Work 'Starting' '$u = Get-TargetUser; [pscustomobject]@{ U = $u; StateFile = (Join-Path (Get-DataFolder $u.Local) "state.json") }' $null {
+        param($r)
+        $script:Shared.StateFile = $r.StateFile
+        $script:Shared.U = $r.U
+        $script:U = $r.U; $script:StateFile = $r.StateFile
+        if ($script:ThemePicked) { Set-ThemeChoice $script:ThemePicked } else { Set-Theme ([string](Get-State).Theme) }
+        Update-Home
+        if ($script:PageNow -eq 'about') { Update-About }
+        Start-HomeLoad
+        try { Start-UpdateCheck } catch {}
+        Update-NewBox
+    } 'first' {
+        param($e)
+        # Without this answer nothing else can start
+        Show-Ask -Title 'RigCare could not start its work' -Text ('Windows did not say whose PC this is. ' + (Get-Sentence $e)) -Yes 'Try again' -Alt 'Open the text version' -Esc 'yes' -OnYes { Start-First } -OnAlt { if (Open-TextVersion) { $script:Win.Close() } else { Show-Toast 'The text version could not be started.' } }
+    })
+}
+
+function Start-Window {
+    $script:SelfPath = [string]$env:RIGCARE_SELF
+    # Not left behind for apps that are started or installed from here
+    Remove-Item Env:RIGCARE_SELF -ErrorAction SilentlyContinue
+    $script:OwnText = $ownAst.Extent.Text
+    $script:StateFile = Join-Path $env:LOCALAPPDATA 'RigCare by Temp\state.json'
+    New-RigWindow
+    Update-Home
+    $script:Win.Add_ContentRendered({ $script:Clock.Start(); Start-First })
+    try { [void]$script:Win.ShowDialog() }
+    finally {
+        $script:Clock.Stop()
+        foreach ($l in $script:Lanes.Values) { if ($l) { try { if ($l.Work) { $l.Work.Job.Stop = 2 } } catch {} } }
+        # Closed in the middle of a cleanup: it stops at the next file and saves the list of what it deleted
+        $x = if ($script:Lanes.main) { $script:Lanes.main.Work } else { $null }
+        if ($x -and $x.Handle -and $x.Job.Name -in 'Cleaning', 'Quick Boost') { try { [void]$x.Handle.AsyncWaitHandle.WaitOne(8000) } catch {} }
+    }
+}
+
+# ------------------------------------------------------------------- start --
+
+# Only one RigCare at a time: two could lose each other's saved old settings
+function Enter-Single {
+    try {
+        $m = [Threading.Mutex]::new($false, 'Local\RigCare by Temp')
+        $ok = $false
+        try { $ok = $m.WaitOne(1500) } catch [Threading.AbandonedMutexException] { $ok = $true }
+        if ($ok) { $script:Single = $m } else { $m.Dispose() }
+        return $ok
+    } catch {
+        # Not allowed to see it: the open one runs with admin rights
+        return ($_.Exception.GetBaseException() -isnot [UnauthorizedAccessException])
+    }
+}
+
+function Exit-Single {
+    if ($script:Single) { try { $script:Single.ReleaseMutex(); $script:Single.Dispose() } catch {}; $script:Single = $null }
+}
+
+# The same work in a plain text window, for a PC where the window does not work
+function Open-TextVersion {
+    $self = if ($script:SelfPath) { $script:SelfPath } else { [string]$env:RIGCARE_SELF }
+    if (-not $self -or -not (Test-Path -LiteralPath $self)) { return $false }
+    Exit-Single
+    try { Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') -ArgumentList ('/d /c ""' + $self + '" /text"') -ErrorAction Stop; return $true } catch { return $false }
+}
+
+try {
+    if ($env:RIGCARE_MODE -eq 'text') {
+        if (Enter-Single) { Start-Main }
+        else { Write-Host ''; Write-Host '   RigCare is already open. Look for it on the taskbar.' -ForegroundColor Yellow; Start-Sleep -Seconds 4 }
+    }
+    # The hidden rest of a closed window can take some seconds to end: a new start does not wait for
+    # that, unless a change is still running
+    elseif (Enter-Single) { try { Start-Window } finally { if (-not (Test-Working)) { Exit-Single } } }
+    else { [void](New-Object -ComObject WScript.Shell).Popup('RigCare is already open. Look for it on the taskbar.', 20, 'RigCare', 4160) }
+} catch {
+    $why = $_.Exception.Message
+    if ($env:RIGCARE_MODE -eq 'text') {
+        Write-Host ''
+        Write-Host ('   Something went wrong: ' + $why) -ForegroundColor Red
+        Write-Host '   Nothing else was changed. Close this window and start RigCare again.' -ForegroundColor Yellow
+        try { [void][Console]::ReadKey($true) } catch {}
+    } else {
+        # The window could not open on this PC: the text version does the same work
+        try { [void](New-Object -ComObject WScript.Shell).Popup(("RigCare could not open its window.`n`n" + $why + "`n`nThe text version opens now."), 0, 'RigCare', 4144) } catch {}
+        [void](Open-TextVersion)
+    }
+}
+# RigCare: end of file

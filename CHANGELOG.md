@@ -2,6 +2,28 @@
 
 Each version below becomes a download on the Releases page. The version number is `$script:Version` in `RigCare.bat` (`PC Cleaner.bat` up to v1.2).
 
+## v2.0
+
+RigCare is a real app now, with a window. Everything from v1.3 is still in it, and there is a lot more.
+
+- **Two ways to start it:** download it and double-click `RigCare.bat` as before, or paste one command into PowerShell: `irm https://github.com/iTempzy/RigCare/releases/latest/download/RigCare.bat | iex`. It is the same app, and nothing has to be installed. If you like it, **About and settings > Keep RigCare on this PC** adds it to the Start menu.
+- **New: Apps.** Install, update and uninstall apps without hunting for download pages: browsers, game launchers, chat, music, creative apps, office, tools and more, 194 in total. Each one has its logo, so you find it fast. Tick what you want and install it all in one go. There are ready-made sets, and you can save your own list for the next PC. Apps come through winget, the installer built into Windows, which checks each file before it runs.
+- **More tweaks:** over 60 switches instead of 10, now also for ads and suggestions, privacy, search, AI features, the taskbar and File Explorer. Each switch shows how your PC is set right now and says what it does, what you will notice, the downside, and exactly what it changes. Switch one off and your old setting is back. **Put everything back** undoes them all.
+- **New: Repair.** The Windows health scan plus 13 more helpers: fix Windows Update, the network, the Start menu and search, icons, the clock, the print queue, the Store and winget, check the drives, test the memory, or restart into the recovery screen or the BIOS.
+- **New: Windows.** Choose how updates arrive (normal, security first, or a pause that ends by itself), switch Windows features like Sandbox and WSL on or off, and open the classic panels.
+- **New home page:** it shows what is due and when each job was last done, with the PC check and your drives below it.
+- **Look-only mode:** click No on the admin prompt and RigCare still opens. It can check things, but not change them.
+- **A clean, bright look:** every page has its own color and icon, so you always see where you are. Prefer dark? The Light and Dark switch sits above About and settings, and RigCare remembers what you pick.
+- Search boxes for apps and tweaks, and long jobs run in the background with a progress bar and a Stop button.
+- **Safer cleaning:** the caches of Steam, Epic, Minecraft and Overwolf are cleaned without the website logins kept next to them, update downloads from the last 10 days stay, and a cleanup folder that is a link to another place is left alone.
+- **See what was deleted:** the details of a cleanup list every deleted file with its full path and size, and you can open that list as a text file.
+- **Game files, all in one place:** the Games page now checks Visual C++ from 2005 to 2026 and all older DirectX files, and one button installs what is missing straight from Microsoft.
+- **Better undo:** putting a setting back keeps what you changed yourself in the same place since then, such as Auto HDR or VRR. The file with your old settings is written in one step, so a crash or a power cut can not damage it.
+- Maps, Paint 3D, 3D Viewer and 3D Builder are no longer ticked on the bloatware list, because Microsoft took them out of its Store.
+- **The text version is still there:** `RigCare.bat /text`.
+
+Your saved settings and undo backups from older versions keep working.
+
 ## v1.3.1
 
 Fixes for v1.3:

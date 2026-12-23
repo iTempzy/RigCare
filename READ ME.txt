@@ -1,138 +1,80 @@
 RIGCARE  -  made by Temp
 ========================
-Called PC Cleaner up to v1.2. Your saved settings come along by themselves.
+One free app to set up, tune, clean and repair a Windows 10 or 11 PC.
 
-HOW TO USE
+HOW TO START IT
 1. Extract "RigCare.bat" anywhere (your Desktop is fine).
 2. Double-click it and click "Yes" when Windows asks for admin rights.
    If Windows shows a warning first, click "More info" > "Run anyway"
    (or "Run"). It shows up because the file came from the internet.
    Some antivirus apps also warn about any script that asks for admin
    rights: open the file in Notepad to read every line it runs.
-3. Press a key in the menu. Nothing changes until you say yes.
-   Not sure where to start? Press Q (Quick Boost).
-   Not sure what something does? Press ? (or F1) on that screen.
+3. The RigCare window opens. Nothing changes until you say yes.
+   Not sure where to start? Click "Quick Boost" on the home page.
 
-WHAT IT DOES
-[Q] Quick Boost
-    The safe basics in one go: PC Cleanup, old shader files and the
-    tweaks Speed Tweaks recommends for your PC. It shows the whole list
-    first and asks once. The Recycle Bin, Fortnite replays, the deep
-    Windows Update cleanup, telemetry, the power plan, startup apps and
-    bloatware stay your choice, in their own menus.
+If you click "No" on the admin prompt, RigCare still opens, but it can
+only look and not change anything.
 
-[1] PC Cleanup
-    Temp files, browser / Discord / Steam / launcher caches, crash dumps,
-    Windows Update leftovers and old driver installer files.
-    It shows you what it found and asks before deleting anything.
-    Files from the last 24 hours in temp folders are kept.
-    Apps that are open keep their caches: press C to let it close them
-    first. It warns you about unsaved work, downloads and Discord calls,
-    asks again before forcing an app in the tray to close, and never
-    closes Windows, anti-cheat or its own window.
-    Fortnite auto-saved replays, the Recycle Bin and the deep Windows
-    Update cleanup are each asked about separately.
-    H = Windows health scan: Windows' own repair tools, DISM and then
-        sfc /scannow, check the Windows system files and replace the
-        damaged ones (5-15 minutes each). Your files are not touched.
-        Then it asks: restart now or later. Restart now counts down
-        30 seconds, and A cancels it.
+THE OTHER WAY: ONE COMMAND
+Paste this line into PowerShell and press Enter. It gets the newest
+version and starts the same window, so you do not need this file:
 
-[2] Shader Cleanup
-    Removes GPU shader cache files (NVIDIA, AMD, Intel) your games stopped
-    using. Every file a game opened in the last 30 days stays. If Windows
-    does not record when files are opened, it goes by when each file last
-    changed, with a safer 90-day limit.
+irm https://github.com/iTempzy/RigCare/releases/latest/download/RigCare.bat | iex
 
-[3] Speed Tweaks
-    First a PC check: RAM speed (is XMP / EXPO on?), single RAM stick,
-    monitor refresh rate (is your 144 Hz screen stuck at 60 Hz?), old
-    graphics driver, days since the last restart, drive health, page
-    file, almost-full C: drive.
-    Then gaming tweaks you tick one by one: Game Mode, Xbox background
-    recording off, mouse acceleration off, Sticky Keys popup off, Windows
-    telemetry off, GPU scheduling (HAGS), optimizations for windowed games
-    (Windows 11), animations off (for slower PCs), and the High performance
-    power plan (not ticked: it means more heat and power at idle).
-    Before anything is applied it shows exactly what changes
-    (for example "Game Mode: off -> on") and offers a System Restore
-    point. The old settings are saved first: if you don't notice a
-    difference, open Speed Tweaks and press R to revert everything.
-    G = GPU guide: the best driver settings for your graphics card, and a
-        shortcut to the NVIDIA App or AMD Software. It changes nothing.
-    D = PC report: a text file on your Desktop with your hardware and
-        settings, to paste when you ask for help. No names or files in it.
+TO KEEP IT
+About and settings > "Keep RigCare on this PC" adds it to the Start
+menu like any other app. You can remove it in the same place. Nothing
+runs in the background.
 
-[4] Startup Apps
-    Turn apps on or off at Windows startup (the same switch as Task
-    Manager > Startup apps). Nothing is uninstalled. Drivers, Windows
-    Security and game anti-cheat are marked "keep on".
+WHAT IS IN IT
+Home          What is due, and when each job was last done.
+              Below it a check of the RAM, monitor, drives and more.
+Apps          194 apps to install, update or uninstall in one go:
+              browsers, launchers, chat, music, tools and more.
+Tweaks        Over 60 switches. Each one says what it does, what you
+              notice and the downside. Switching one off puts your old
+              setting back.
+Clean up      Temp files, caches, update leftovers, old shader files.
+              Shows every deleted file with its folder afterwards.
+Startup apps  Choose what starts with Windows.
+Bloatware     Remove preinstalled apps. Most can be put back.
+Games         What slows the PC down, the files games need (Visual C++
+              and DirectX, one button installs what is missing), and
+              the best settings for your graphics card.
+Internet      A connection test with plain answers, and DNS.
+Repair        The Windows health scan and 13 more helpers.
+Windows       How updates arrive, Windows features, classic panels.
 
-[5] Remove Bloatware
-    Lists the preinstalled apps it finds (Candy Crush, News, Weather,
-    Solitaire, Clipchamp, Movies & TV...). Only the ones you tick are
-    removed, after you say yes. Press R there to restore them.
-    Never touches the Microsoft Store, Xbox apps (games need them),
-    Photos, Paint, Notepad, Calculator or Windows Security.
+The Light / Dark switch is above About and settings.
 
-[6] Game Check
-    For when games run badly. It only looks, and changes nothing unless
-    you ask.
-    1 = What is slowing me down: the apps using the most CPU, RAM and
-        graphics card right now. Press an app's number to close it (it
-        asks first). Windows parts, games with anti-cheat and this window
-        are never offered.
-    2 = Internet check: Wi-Fi or cable, Wi-Fi signal, ping, jitter and
-        lost packets to your router and to the internet, and what the
-        numbers mean (for example "Wi-Fi is the problem").
-    3 = Game files check: are Visual C++ (2008 to 2026) and the older
-        DirectX files installed? F installs missing Visual C++ from
-        Microsoft (winget), after it shows the list and you say yes.
-        For DirectX it opens Microsoft's own download page.
-    4 = DNS: which DNS your PC uses, and how fast your router,
-        Cloudflare, Google and Quad9 answer. F flushes the DNS cache.
-        1-4 switches DNS after asking, and puts the old one back by
-        itself if sites stop working. O = back to the DNS you had set
-        yourself. DNS does not change your ping in a match.
-
-[7] Tips
-    What to run, and when. U = list app updates (installs nothing).
-
-Long lists come in pages: use the Left / Right arrow keys.
-
-WHEN
-- Quick Boost: once a month (it covers Cleanup, Shaders and Tweaks).
-- Game Check: when a game stutters, lags or will not start.
-- Health scan (PC Cleanup > H): when Windows crashes, freezes or an
-  update keeps failing. A PC that works fine does not need it.
-- PC Cleanup: once a month.
-- Shader Cleanup: every 3 months, or after a big graphics driver update.
-- Speed Tweaks and Bloatware: once, and again after a big Windows update.
-- Restart your PC about once a week (Restart, not Shut down).
-The menu reminds you when it's time.
-
-BEFORE YOU CLEAN
-Save your work. Open apps keep their caches locked: let PC Cleanup close
-them (C), or close your browser, Discord, Steam and games yourself (also
-from the tray next to the clock).
+WHEN TO USE IT
+- New PC: Apps, then Tweaks, then Bloatware.
+- Once a month: Quick Boost and app updates.
+- After a big Windows update: Tweaks again.
+- A game stutters or does not start: Games, then Internet.
+- Windows crashes or acts strange: Repair, health scan first.
+- Once a week: restart the PC (Restart, not Shut down).
 
 IT NEVER TOUCHES
 Your files (Desktop, Documents, Downloads, Pictures, Videos), game saves,
-passwords, logins, browser history and bookmarks, Spotify songs.
-No "FPS boost" registry hacks: only tweaks that really do something.
+passwords, logins, browser history and bookmarks.
+It never switches Windows updates or security off for good, and it has
+no "secret FPS" registry hacks: only settings that really do something.
 
 INTERNET
-Once a day the menu asks GitHub for the newest version number. If there
-is a newer one, it tells you, and U opens the download page. The Internet
-check pings your router and 1.1.1.1 when you start it, and the DNS
-screen times a few lookups with your router, Cloudflare, Google and
-Quad9. Nothing about you or your PC is sent, and nothing is downloaded
-by itself: only the Visual C++ fix (F) downloads, from Microsoft, after
-you say yes, and the health scan (H) may get repair files from Windows
-Update.
+Nothing about you or your PC is sent. Once a day RigCare asks GitHub for
+its newest version number. winget asks which of your apps have an update
+and downloads the apps you choose. The connection test and the DNS test
+only run when you start them. If the folder "images" is missing, the
+picture with the app logos comes from RigCare's GitHub page, once.
+
+THE TEXT VERSION
+The old menu is still there, for example if the window does not open.
+Open a terminal in this folder and type:   .\RigCare.bat /text
 
 It's one plain text file: open it in Notepad to read every line it runs.
 
 Copyright (c) 2026 Temp. All rights reserved. Free to use on your own
 PCs. Do not change it, reuse its code or upload copies elsewhere: share
 the link to the GitHub page instead. See the LICENSE file.
+The names and logos of the apps belong to their makers.

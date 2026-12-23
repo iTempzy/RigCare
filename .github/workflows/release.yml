@@ -1,13 +1,15 @@
 name: Release
 
-# Builds the download zip and publishes it on the Releases page whenever the
-# RigCare changes. A new version number ($script:Version in RigCare.bat)
+# Builds the download zip and publishes it on the Releases page, together with
+# the bare RigCare.bat and the app logos, whenever RigCare changes. The command and the
+# Update button download the bare file, so its name must stay RigCare.bat.
+# A new version number ($script:Version in RigCare.bat)
 # makes a new release; the same number refreshes the zip of the existing one.
 
 on:
   push:
     branches: [main]
-    paths: ['RigCare.bat', 'READ ME.txt', 'CHANGELOG.md', 'LICENSE']
+    paths: ['RigCare.bat', 'images/app-icons.png', 'READ ME.txt', 'CHANGELOG.md', 'LICENSE']
   workflow_dispatch:
 
 permissions:
@@ -30,11 +32,22 @@ jobs:
         run: |
           mkdir out
           zip -j "out/RigCare-by-Temp-v${{ steps.v.outputs.ver }}.zip" "RigCare.bat" "READ ME.txt" "LICENSE"
+          # A file that could not start is not published: every line needs a Windows
+          # line ending, only plain ASCII is allowed, and the end mark must be there
+          python3 - <<'PY'
+          b = open("RigCare.bat", "rb").read()
+          assert b.count(b"\n") == b.count(b"\r\n"), "RigCare.bat does not have Windows line endings"
+          assert max(b) < 128, "RigCare.bat has characters that are not ASCII"
+          assert b.rstrip().endswith(b"# RigCare: end of file"), "RigCare.bat is cut off"
+          PY
+          cp RigCare.bat images/app-icons.png out/
+          zip "out/RigCare-by-Temp-v${{ steps.v.outputs.ver }}.zip" images/app-icons.png
+          test "$(sha256sum images/app-icons.png | cut -c1-64)" = "$(sed -n "s/^\$script:IconHash = '\([0-9a-f]*\)'.*/\1/p" RigCare.bat)" || { echo "images/app-icons.png does not match RigCare.bat" >&2; exit 1; }
 
       - name: Release notes from CHANGELOG.md
         run: |
           awk -v v="## v${{ steps.v.outputs.ver }}" '{ sub(/\r$/, "") } $0 == v { p = 1; next } /^## / { p = 0 } p' CHANGELOG.md > notes.md
-          printf '\n**How to use:** download the zip below, extract it, double-click `RigCare.bat` and click Yes. If Windows says "Windows protected your PC", click More info > Run anyway.\n' >> notes.md
+          printf '\n**How to use:** download the zip below, extract it, double-click `RigCare.bat` and click Yes. If Windows says "Windows protected your PC", click More info > Run anyway.\n\nOr paste this into PowerShell: `irm https://github.com/%s/releases/latest/download/RigCare.bat | iex`\n' "$GITHUB_REPOSITORY" >> notes.md
 
       - name: Create or update the release
         env:
@@ -42,8 +55,8 @@ jobs:
         run: |
           tag="v${{ steps.v.outputs.ver }}"
           if gh release view "$tag" > /dev/null 2>&1; then
-            gh release upload "$tag" out/*.zip --clobber
+            gh release upload "$tag" out/* --clobber
             gh release edit "$tag" --notes-file notes.md
           else
-            gh release create "$tag" out/*.zip --title "RigCare by Temp $tag" --notes-file notes.md --target "$GITHUB_SHA"
+            gh release create "$tag" out/* --title "RigCare by Temp $tag" --notes-file notes.md --target "$GITHUB_SHA"
           fi
