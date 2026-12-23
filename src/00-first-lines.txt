@@ -1,0 +1,116 @@
+<# : RigCare - made by Temp
+@echo off
+setlocal
+set "RIGCARE_SELF=%~f0"
+title RigCare - made by Temp
+rem ---- always the normal 64-bit PowerShell of Windows, also when a 32-bit program starts this
+set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if exist "%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe" set "PS=%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+if /i "%~1"=="/text" goto text
+
+rem ---- the window: Windows asks for admin rights once. If you click No, it
+rem ---- still opens, but it can only look and not change anything. A copy in the
+rem ---- temp folder is started, so it also works from a zip, a network drive or
+rem ---- a USB stick. The admin part checks that it got exactly this file.
+echo.
+echo   Starting RigCare. Click "Yes" on the Windows prompt.
+echo   (No window? Run it like this for the text version:  RigCare.bat /text)
+"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Host '  Windows does not let scripts run on this PC (Smart App Control or a work policy), so RigCare cannot start.' -ForegroundColor Yellow; exit 3 }; $g={param($z) [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($z)).Replace('-','')}; $f=[string]$env:RIGCARE_SELF; $h=''; try { if (-not $b) { $b=[IO.File]::ReadAllBytes($f) }; $h=& $g $b; $c=[IO.Path]::Combine([IO.Path]::GetTempPath(),'RigCare',$h.Substring(0,16),'RigCare.bat'); $o=$null; try { $o=[IO.File]::ReadAllBytes($c) } catch {}; if (-not $o -or (& $g $o) -ne $h) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($c)); [IO.File]::WriteAllBytes($c,$b) }; $f=$c } catch { if (-not $f) { throw } }; $d=[string][char]34; $x=$env:SystemRoot+'\System32\WindowsPowerShell\v1.0\powershell.exe'; $a='-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -Command '+$d+'$env:PSModulePath=$env:SystemRoot+''\System32\WindowsPowerShell\v1.0\Modules''; $env:RIGCARE_SELF='''+($f -replace '[\x27\u2018-\u201B]','$0$0')+'''; try { $b=[IO.File]::ReadAllBytes($env:RIGCARE_SELF); if ('''+$h+''' -and [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($b)).Replace(''-'','''') -ne '''+$h+''') { throw ''the file was changed while it was starting'' }; $s=[ScriptBlock]::Create([Text.Encoding]::ASCII.GetString($b)) } catch { [void](New-Object -ComObject WScript.Shell).Popup((''RigCare could not start: '' + $_.Exception.Message + ''. Copy RigCare.bat to your desktop and start it from there.''),0,''RigCare'',4144); exit }; . $s'+$d; try { Start-Process -FilePath $x -ArgumentList $a -Verb RunAs -WindowStyle Hidden -ErrorAction Stop } catch { if ($only) { throw }; Start-Process -FilePath $x -ArgumentList $a -WindowStyle Hidden }"
+if errorlevel 3 pause
+exit /b
+
+:text
+"%SystemRoot%\System32\fltmc.exe" >nul 2>&1 || (
+    echo.
+    echo   RigCare needs admin rights to clean Windows' own temp folders.
+    echo   Click "Yes" on the Windows prompt.
+    "%PS%" -NoProfile -ExecutionPolicy Bypass -Command "$d=[string][char]34; $f=$env:RIGCARE_SELF; try { $c=[IO.Path]::Combine([IO.Path]::GetTempPath(),'RigCare','text-'+[IO.File]::GetLastWriteTimeUtc($f).Ticks.ToString('x'),'RigCare.bat'); [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($c)); [IO.File]::Copy($f,$c,$true); $f=$c } catch {}; try { Start-Process -FilePath ($env:SystemRoot+'\System32\cmd.exe') -ArgumentList ('/d /c '+$d+$d+$f+$d+' /text'+$d) -Verb RunAs -ErrorAction Stop } catch { exit 1 }" || (
+        echo.
+        echo   Nothing was done, because admin rights were not given.
+        echo   Run it again and click "Yes" on the Windows prompt.
+        echo.
+        pause
+    )
+    exit /b
+)
+set "RIGCARE_MODE=text"
+"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "& ([ScriptBlock]::Create([IO.File]::ReadAllText($env:RIGCARE_SELF)))"
+exit /b
+#>
+
+# =============================================================================
+#  RIGCARE  -  made by Temp
+#  Copyright (c) 2026 Temp. All rights reserved. See the LICENSE file.
+#
+#  The lines above only start this file. Everything below is the PowerShell
+#  that does the work. Open the file in Notepad to read all of it.
+#  It is joined from the smaller files in the "src" folder on GitHub.
+#
+#  Two ways to start it:
+#    - double-click RigCare.bat
+#    - paste this into PowerShell (it gets the same file from GitHub):
+#        irm https://github.com/iTempzy/RigCare/releases/latest/download/RigCare.bat | iex
+#
+#  What is where in this file:
+#    part 1   settings, helpers, and the text version (RigCare.bat /text):
+#             cleanup, old shaders, PC check, tweaks, startup apps, bloatware,
+#             game check, DNS, Windows health scan
+#    part 2   the lists: apps, tweaks, repairs, Windows features
+#    part 3   the work behind the window: one switch per tweak with its own
+#             undo, installing apps with winget, repairs, updates
+#    part 4   the window: how it looks, and what each button does
+#
+#  How it stays safe:
+#    - it shows what it will do and asks first
+#    - the old value of every setting is saved before it is changed, and each
+#      change is read back after
+#    - your files, passwords, logins and game saves are never touched
+#    - apps come from winget, which checks each download before it runs
+#
+#  Internet: once a day it asks GitHub for RigCare's newest version number.
+#  Nothing about you or your PC is sent. winget is asked for app updates when
+#  you open the window.
+# =============================================================================
+
+# Started with the one-line command: it runs inside someone's own PowerShell
+# window, so nothing is defined or changed there. The file is saved in the temp
+# folder and started like a downloaded one, in its own process.
+if (-not $env:RIGCARE_SELF -and -not (Test-Path variable:global:RigCareJob)) {
+    & {
+        if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Host '  Windows does not let scripts run on this PC (Smart App Control or a work policy), so RigCare cannot start.' -ForegroundColor Yellow; return }
+        if ([Environment]::OSVersion.Platform -ne 'Win32NT') { Write-Host '  RigCare is for Windows 10 and 11.'; return }
+        $own = {}.Ast
+        while ($own.Parent) { $own = $own.Parent }
+        $own = $own.Extent.Text
+        if ($own.Length -lt 100000 -or $own -notmatch '(?m)^# RigCare: end of file') {
+            Write-Host '  The download was cut off. Check your internet and run the command again.' -ForegroundColor Yellow
+            return
+        }
+        Write-Host ''
+        Write-Host '  Starting RigCare. Click "Yes" on the Windows prompt.' -ForegroundColor Cyan
+        # A .bat file needs Windows line endings
+        $b = [Text.Encoding]::ASCII.GetBytes($own.Replace("`r`n", "`n").Replace("`n", "`r`n")); $only = $false
+        try {
+            if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
+                # This is the 32-bit PowerShell: the saved file starts the normal one
+                $f = Join-Path ([IO.Path]::GetTempPath()) 'RigCare\RigCare.bat'
+                [void][IO.Directory]::CreateDirectory((Split-Path -Parent $f))
+                [IO.File]::WriteAllBytes($f, $b)
+                Start-Process -FilePath (Join-Path $env:SystemRoot 'Sysnative\cmd.exe') -ArgumentList ('/d /c ""' + $f + '""') -WindowStyle Hidden -ErrorAction Stop
+            } else {
+                # The same start as in the first lines of this file, with the text that was just downloaded
+                & ([ScriptBlock]::Create([regex]::Match($own, '(?m)^"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "(if \(.+)"\r?$').Groups[1].Value))
+            }
+        } catch {
+            Write-Host ('  RigCare could not start: ' + $_.Exception.Message) -ForegroundColor Yellow
+            Write-Host '  Is the drive full? Free some space, or download the zip from GitHub.' -ForegroundColor Yellow
+        }
+    }
+    return
+}
+
+$script:RepoFile = 'https://github.com/iTempzy/RigCare/releases/latest/download/RigCare.bat'
+
+# This file's own text, whichever way it was started
+$ownAst = {}.Ast
+while ($ownAst.Parent) { $ownAst = $ownAst.Parent }

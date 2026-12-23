@@ -3,3 +3,8 @@
 # repository); the .txt files are kept exactly as they are.
 *.bat text eol=crlf
 *.txt -text
+# The files RigCare.bat is joined from. RigCare.bat itself is marked as made by a
+# build, so GitHub counts and shows these.
+*.ps1 text eol=crlf
+src/*.txt text eol=crlf
+RigCare.bat linguist-generated=true

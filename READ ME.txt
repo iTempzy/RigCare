@@ -31,6 +31,7 @@ Home          What is due, and when each job was last done.
               Below it a check of the RAM, monitor, drives and more.
 Apps          194 apps to install, update or uninstall in one go:
               browsers, launchers, chat, music, tools and more.
+              Click an app to pick it, or use "Select all".
 Tweaks        Over 60 switches. Each one says what it does, what you
               notice and the downside. Switching one off puts your old
               setting back.
@@ -45,7 +46,8 @@ Internet      A connection test with plain answers, and DNS.
 Repair        The Windows health scan and 13 more helpers.
 Windows       How updates arrive, Windows features, classic panels.
 
-The Light / Dark switch is above About and settings.
+The Light / Dark switch is above About and settings. The animations can
+be switched on or off in About and settings.
 
 WHEN TO USE IT
 - New PC: Apps, then Tweaks, then Bloatware.

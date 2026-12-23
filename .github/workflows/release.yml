@@ -9,7 +9,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: ['RigCare.bat', 'images/app-icons.png', 'READ ME.txt', 'CHANGELOG.md', 'LICENSE']
+    paths: ['RigCare.bat', 'src/*.ps1', 'src/*.txt', 'images/app-icons.png', 'READ ME.txt', 'CHANGELOG.md', 'LICENSE']
   workflow_dispatch:
 
 permissions:
@@ -27,6 +27,10 @@ jobs:
           ver=$(sed -n "s/^\$script:Version = '\([0-9.]*\)'.*/\1/p" "RigCare.bat" | head -n 1)
           if [ -z "$ver" ]; then echo "No \$script:Version found in RigCare.bat" >&2; exit 1; fi
           echo "ver=$ver" >> "$GITHUB_OUTPUT"
+
+      - name: Check that RigCare.bat fits the files in src
+        shell: pwsh
+        run: ./src/build.ps1 -Check
 
       - name: Build the zip
         run: |

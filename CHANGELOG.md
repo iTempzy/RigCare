@@ -2,6 +2,18 @@
 
 Each version below becomes a download on the Releases page. The version number is `$script:Version` in `RigCare.bat` (`PC Cleaner.bat` up to v1.2).
 
+## v2.1
+
+Faster, and easier to click.
+
+- **Faster:** the Apps page opens about ten times faster than in v2.0, and so does the first letter of a search. Long lists scroll smoothly, because RigCare only draws what is on the screen, and it gets the big pages ready while nothing else is going on.
+- **Select all:** one button ticks every update, a whole category of apps, everything a search found, or a group on Clean up and Bloatware. Click it again to untick them.
+- **Click anywhere on a card:** you no longer have to hit the small box. This works for apps, for Clean up and for Bloatware.
+- **Smaller app cards:** more of them fit on the screen, most of all in full screen.
+- **The mouse wheel goes further:** one step is about one row of cards, as in other programs. Before, it was less than half of that.
+- **Short animations:** pages, switches, ticks and the progress bar move a little, so you see what changed. They follow Windows: if animations are off there, RigCare only fades softly. **About and settings > Animations** has your own choice.
+- **The source code is in smaller files:** the folder `src` has one PowerShell file per page or job, and `RigCare.bat` is joined from them. For you nothing changes: `RigCare.bat` is still the only file you need.
+
 ## v2.0
 
 RigCare is a real app now, with a window. Everything from v1.3 is still in it, and there is a lot more.

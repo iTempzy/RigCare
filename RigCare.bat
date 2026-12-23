@@ -44,6 +44,7 @@ exit /b
 #
 #  The lines above only start this file. Everything below is the PowerShell
 #  that does the work. Open the file in Notepad to read all of it.
+#  It is joined from the smaller files in the "src" folder on GitHub.
 #
 #  Two ways to start it:
 #    - double-click RigCare.bat
@@ -124,7 +125,7 @@ $env:PSModulePath = "$env:ProgramFiles\WindowsPowerShell\Modules;$env:SystemRoot
 # On some PCs a part of Windows never answers: ask 15 seconds, then go on without it
 $PSDefaultParameterValues['Get-CimInstance:OperationTimeoutSec'] = 15
 
-$script:Version = '2.0'
+$script:Version = '2.1'
 $script:IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 $script:Files = 0
@@ -443,7 +444,7 @@ function Write-SmallFile([string]$Path, [string]$Text) {
 
 function Get-State([switch]$Strict) {
     $s = [ordered]@{ LastPc = ''; LastShader = ''; LastDeep = ''; LastTweaks = ''; TotalFreed = 0.0
-                     LastUpdateCheck = ''; LatestVersion = ''; LastHealth = ''; DnsBackup = ''; Theme = ''; DamagedTold = '' }
+                     LastUpdateCheck = ''; LatestVersion = ''; LastHealth = ''; DnsBackup = ''; Theme = ''; Motion = ''; DamagedTold = '' }
     $text = ''
     # Not readable right now is not the same as empty: with -Strict it is an error
     try { if (Test-SmallFile $script:StateFile) { $text = Read-SmallFile $script:StateFile } } catch { if ($Strict) { throw } }
@@ -6092,7 +6093,9 @@ function Get-AppState {
     # No answer is not the same as "nothing to update". The two other codes mean: nothing found
     $r.Ok = $read -and ($u.Code -in 0, -1978335212, -1978335189)
     # winget offers the old Epic launcher (1.x) as an update for the new one (0.x)
-    $r.Updates = @(Read-UpgradeLines $u.Lines $r.Installed | Where-Object { -not ($_.Id -eq 'EpicGames.EpicGamesLauncher' -and $_.Now -like '0.*') })
+    # An app that is on this PC twice (64-bit and 32-bit) has two lines, but it is one update
+    $seen = @{}
+    $r.Updates = @(Read-UpgradeLines $u.Lines $r.Installed | Where-Object { -not ($_.Id -eq 'EpicGames.EpicGamesLauncher' -and $_.Now -like '0.*') -and -not $seen.ContainsKey($_.Id) -and ($seen[$_.Id] = $true) })
     foreach ($x in $r.Updates) { $r.Installed[$x.Id] = $true }
     # winget takes a part that Store games bring for the whole DirectX package: only the files count
     if ($r.Installed['Microsoft.DirectX'] -and @(Get-DxMissing (Get-SysDirs)).Count -gt 0) { [void]$r.Installed.Remove('Microsoft.DirectX') }
@@ -6974,6 +6977,7 @@ $script:Xaml = @'
     <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
     <!-- how many cards fit next to each other: set when the window changes its size -->
     <sys:Int32 x:Key="nCols">2</sys:Int32>
+    <sys:Int32 x:Key="nApps">2</sys:Int32>
     <sys:Int32 x:Key="nJobs">3</sys:Int32>
 
     <Style x:Key="Focus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
@@ -7008,7 +7012,7 @@ $script:Xaml = @'
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Border x:Name="b" CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
           <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border>
-        <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers>
+        <ControlTemplate.Triggers><Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.75"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="Button" BasedOn="{StaticResource BtnBase}"><Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cHover}"/></Trigger></Style.Triggers></Style>
@@ -7016,7 +7020,7 @@ $script:Xaml = @'
     <ControlTemplate x:Key="WithIcon" TargetType="Button">
       <Border x:Name="b" CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
         <DockPanel HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"><TextBlock x:Name="i" Style="{StaticResource Icon}" Text="{TemplateBinding Uid}" Foreground="{TemplateBinding Foreground}" Margin="0,1,9,0"/><ContentPresenter VerticalAlignment="Center"/></DockPanel></Border>
-      <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers></ControlTemplate>
+      <ControlTemplate.Triggers><Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.75"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers></ControlTemplate>
     <Style x:Key="IconBtn" TargetType="Button" BasedOn="{StaticResource BtnBase}"><Setter Property="Template" Value="{StaticResource WithIcon}"/>
       <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cHover}"/></Trigger></Style.Triggers></Style>
     <Style x:Key="PrimaryPlain" TargetType="Button" BasedOn="{StaticResource BtnBase}">
@@ -7075,10 +7079,10 @@ $script:Xaml = @'
 
     <!-- tick box -->
     <Style TargetType="CheckBox">
-      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource cText}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="BorderBrush" Value="{DynamicResource cMuted}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><DockPanel Background="Transparent">
-        <Border x:Name="b" Width="22" Height="22" CornerRadius="6" BorderThickness="1.5" BorderBrush="{DynamicResource cMuted}" Background="{DynamicResource cPanel}" VerticalAlignment="Center">
-          <TextBlock x:Name="k" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="14" Foreground="{DynamicResource cOnCyan}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden"/></Border>
+        <Border x:Name="b" Width="22" Height="22" CornerRadius="6" BorderThickness="1.5" BorderBrush="{TemplateBinding BorderBrush}" Background="{DynamicResource cPanel}" VerticalAlignment="Center">
+          <TextBlock x:Name="k" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="14" Foreground="{DynamicResource cOnCyan}" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" Visibility="Hidden"/></Border>
         <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/></DockPanel>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource cCyan}"/></Trigger>
@@ -7127,6 +7131,11 @@ $script:Xaml = @'
         <Track.Thumb><Thumb Style="{StaticResource Thumb}"/></Track.Thumb></Track></Grid></ControlTemplate></Setter.Value></Setter></Style>
 
     <Style x:Key="Page" TargetType="ScrollViewer"><Setter Property="VerticalScrollBarVisibility" Value="Auto"/><Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/><Setter Property="Focusable" Value="False"/><Setter Property="PanningMode" Value="VerticalOnly"/></Style>
+    <!-- a long list that scrolls by itself: only the lines on the screen (and a few more) are drawn -->
+    <Style x:Key="Long" TargetType="ItemsControl"><Setter Property="Focusable" Value="False"/><Setter Property="Tag" Value="long"/>
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/><Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/><Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
+      <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></Setter.Value></Setter>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ItemsControl"><ScrollViewer x:Name="Scroll" Style="{StaticResource Page}" CanContentScroll="True"><ItemsPresenter/></ScrollViewer></ControlTemplate></Setter.Value></Setter></Style>
     <!-- a white card. The line under it is a little thicker, so it lies on the page. -->
     <Style x:Key="Panel" TargetType="Border"><Setter Property="Background" Value="{DynamicResource cPanel}"/><Setter Property="CornerRadius" Value="13"/><Setter Property="BorderThickness" Value="1,1,1,2"/><Setter Property="BorderBrush" Value="{DynamicResource cLine}"/></Style>
     <Style x:Key="Row" TargetType="Border"><Setter Property="Padding" Value="18,13"/><Setter Property="BorderBrush" Value="{DynamicResource cLine}"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="Background" Value="Transparent"/>
@@ -7198,20 +7207,23 @@ $script:Xaml = @'
       <ProgressBar Value="{Binding [Pct], Mode=OneWay}" Maximum="100" Margin="0,8,0,0" x:Name="p"/></StackPanel></DockPanel></Border>
       <DataTemplate.Triggers><DataTrigger Binding="{Binding [Kind]}" Value="warn"><Setter TargetName="p" Property="Foreground" Value="{DynamicResource cAmber}"/></DataTrigger></DataTemplate.Triggers></DataTemplate>
 
-    <!-- apps: one card each. A ticked one gets the color of the page. -->
-    <Style x:Key="AppCard" TargetType="Border" BasedOn="{StaticResource Panel}"><Style.Triggers><DataTrigger Binding="{Binding [Sel]}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource cCyan}"/></DataTrigger></Style.Triggers></Style>
-    <DataTemplate x:Key="AppRow"><Border Style="{StaticResource AppCard}" Margin="0,0,12,12" Padding="16,14,14,12"><Grid>
-      <Grid.ColumnDefinitions><ColumnDefinition Width="58"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <Grid Grid.RowSpan="3" Width="44" Height="44" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,2,0,0"><Border CornerRadius="12" Background="{DynamicResource cTint}" Visibility="{Binding [LetterVis]}"><TextBlock Text="{Binding [Letter]}" FontFamily="{StaticResource Head}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource cCyan}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+    <!-- apps: one card each. A click anywhere on it ticks it (Tag "card"). A ticked one gets the color of the page. -->
+    <Style x:Key="AppCard" TargetType="Border" BasedOn="{StaticResource Panel}"><Setter Property="Tag" Value="card"/><Setter Property="Cursor" Value="Hand"/>
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource cEdge}"/></Trigger>
+        <DataTrigger Binding="{Binding [Sel]}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource cCyan}"/></DataTrigger></Style.Triggers></Style>
+    <DataTemplate x:Key="AppRow"><Border x:Name="card" Style="{StaticResource AppCard}" Margin="0,0,10,10" Padding="13,12,12,10"><Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid Grid.RowSpan="3" Width="38" Height="38" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,2,0,0"><Border CornerRadius="11" Background="{DynamicResource cTint}" Visibility="{Binding [LetterVis]}"><TextBlock Text="{Binding [Letter]}" FontFamily="{StaticResource Head}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource cCyan}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
         <Image Source="{Binding [Icon]}" RenderOptions.BitmapScalingMode="HighQuality"/></Grid>
-      <WrapPanel Grid.Column="1"><TextBlock Text="{Binding [Name]}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,9,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
-      <CheckBox Grid.Column="2" IsChecked="{Binding [Sel], Mode=TwoWay}" Tag="app:pick" Margin="8,1,-10,0" VerticalAlignment="Top" AutomationProperties.Name="{Binding [Name]}"/>
-      <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Muted}" FontSize="13.5" Text="{Binding [Text]}" Margin="0,1,-4,0"/>
-      <WrapPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,10,0,0">
-        <Button Style="{StaticResource Soft}" Tag="{Binding [Cmd]}" Content="{Binding [CmdText]}" Visibility="{Binding [CmdVis]}" Margin="0,0,5,0" MinWidth="76" Padding="13,6" AutomationProperties.HelpText="{Binding [Name]}"/>
-        <Button x:Name="web" Style="{StaticResource Quiet}" Tag="app:web" Content="Website" Visibility="{Binding [WebVis]}" Padding="8,6" ToolTip="{Binding [Url]}" AutomationProperties.HelpText="{Binding [Name]}"/>
-        <Button Style="{StaticResource Quiet}" Tag="app:remove" Content="Uninstall" Visibility="{Binding [RemoveVis]}" Padding="8,6" AutomationProperties.HelpText="{Binding [Name]}"/></WrapPanel></Grid></Border>
-      <DataTemplate.Triggers><DataTrigger Binding="{Binding [CmdVis]}" Value="Collapsed"><Setter TargetName="web" Property="Margin" Value="-8,0,0,0"/></DataTrigger></DataTemplate.Triggers></DataTemplate>
+      <WrapPanel Grid.Column="1"><TextBlock Text="{Binding [Name]}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,8,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" FontSize="12.5" Text="{Binding [Badge]}"/></Border></WrapPanel>
+      <CheckBox x:Name="box" Grid.Column="2" IsChecked="{Binding [Sel], Mode=TwoWay}" Tag="app:pick" Margin="8,0,-10,0" VerticalAlignment="Top" AutomationProperties.Name="{Binding [Name]}"/>
+      <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Muted}" FontSize="13" Text="{Binding [Text]}" Margin="0,1,-4,0"/>
+      <WrapPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0">
+        <Button Style="{StaticResource Soft}" Tag="{Binding [Cmd]}" Content="{Binding [CmdText]}" Visibility="{Binding [CmdVis]}" Margin="0,0,4,0" MinWidth="70" FontSize="13.5" Padding="11,4,11,5" AutomationProperties.HelpText="{Binding [Name]}"/>
+        <Button x:Name="web" Style="{StaticResource Quiet}" Tag="app:web" Content="Website" Visibility="{Binding [WebVis]}" FontSize="13.5" Padding="8,4,8,5" ToolTip="{Binding [Url]}" AutomationProperties.HelpText="{Binding [Name]}"/>
+        <Button Style="{StaticResource Quiet}" Tag="app:remove" Content="Uninstall" Visibility="{Binding [RemoveVis]}" FontSize="13.5" Padding="8,4,8,5" AutomationProperties.HelpText="{Binding [Name]}"/></WrapPanel></Grid></Border>
+      <DataTemplate.Triggers><DataTrigger Binding="{Binding [CmdVis]}" Value="Collapsed"><Setter TargetName="web" Property="Margin" Value="-8,0,0,0"/></DataTrigger>
+        <Trigger SourceName="card" Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource cCyan}"/></Trigger></DataTemplate.Triggers></DataTemplate>
 
     <!-- a row with a switch and details -->
     <DataTemplate x:Key="SwitchRow"><Border Style="{StaticResource Row}"><StackPanel><DockPanel>
@@ -7220,7 +7232,7 @@ $script:Xaml = @'
       <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="row:more" Content="{Binding [MoreText]}" Visibility="{Binding [MoreBtn]}" Margin="10,-3,0,-3" AutomationProperties.HelpText="{Binding [Name]}"/>
       <StackPanel VerticalAlignment="Center"><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
         <TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/></StackPanel></DockPanel>
-      <Border Visibility="{Binding [MoreVis]}" Margin="0,12,0,4" Padding="16,13" CornerRadius="10" Background="{DynamicResource cBg}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="112"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Border x:Name="more" Visibility="{Binding [MoreVis]}" Margin="0,12,0,4" Padding="16,13" CornerRadius="10" Background="{DynamicResource cBg}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="112"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <TextBlock Style="{StaticResource Muted}" Text="What it does"/><TextBlock Grid.Column="1" Text="{Binding [Does]}" FontSize="14" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
         <TextBlock Grid.Row="1" Style="{StaticResource Muted}" Text="You notice" Margin="0,8,0,0"/><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding [Notice]}" FontSize="14" Margin="0,8,0,0" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
@@ -7228,14 +7240,16 @@ $script:Xaml = @'
         <TextBlock Grid.Row="3" Style="{StaticResource Muted}" Text="It changes" Margin="0,8,0,0"/><TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding [Where]}" Margin="0,9,0,0" FontSize="13" Foreground="{DynamicResource cMuted}" TextWrapping="Wrap"/></Grid></Border>
       </StackPanel></Border></DataTemplate>
 
-    <!-- a row with a tick box and a size -->
-    <DataTemplate x:Key="PickRow"><Border Style="{StaticResource Row}" Padding="18,10"><DockPanel>
-      <CheckBox IsChecked="{Binding [Sel], Mode=TwoWay}" IsEnabled="{Binding [Can]}" Tag="{Binding [Cmd]}" Margin="0,0,6,0" AutomationProperties.Name="{Binding [Name]}"/>
+    <!-- a row with a tick box and a size. A click anywhere on it ticks it (Tag "card"). -->
+    <DataTemplate x:Key="PickRow"><Border x:Name="card" Style="{StaticResource Row}" Tag="card" Cursor="Hand" Padding="18,10"><DockPanel>
+      <CheckBox x:Name="box" IsChecked="{Binding [Sel], Mode=TwoWay}" IsEnabled="{Binding [Can]}" Tag="{Binding [Cmd]}" Margin="0,0,6,0" AutomationProperties.Name="{Binding [Name]}"/>
       <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Pic}" Visibility="{Binding [PicVis]}" Margin="0,0,14,0" VerticalAlignment="Center"/>
       <Button DockPanel.Dock="Right" Style="{StaticResource Soft}" Tag="{Binding [Cmd2]}" Content="{Binding [Cmd2Text]}" Visibility="{Binding [Cmd2Vis]}" Margin="14,0,0,0" AutomationProperties.HelpText="{Binding [Name]}"/>
       <TextBlock DockPanel.Dock="Right" Text="{Binding [Size]}" FontFamily="{StaticResource Head}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="NoWrap"/>
       <StackPanel VerticalAlignment="Center"><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
-        <TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/></StackPanel></DockPanel></Border></DataTemplate>
+        <TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/></StackPanel></DockPanel></Border>
+      <DataTemplate.Triggers><Trigger SourceName="card" Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource cCyan}"/></Trigger>
+        <DataTrigger Binding="{Binding [Can]}" Value="False"><Setter TargetName="card" Property="Cursor" Value="Arrow"/></DataTrigger></DataTemplate.Triggers></DataTemplate>
 
     <!-- a row with a button -->
     <DataTemplate x:Key="ActRow"><Border Style="{StaticResource Row}"><DockPanel>
@@ -7262,18 +7276,20 @@ $script:Xaml = @'
         <DataTrigger Binding="{Binding [Kind]}" Value="line"><Setter TargetName="line" Property="Visibility" Value="Visible"/></DataTrigger>
         <DataTrigger Binding="{Binding [Kind]}" Value="note"><Setter TargetName="note" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers></DataTemplate>
 
-    <!-- groups: an icon and a heading, then its rows in one card -->
-    <Style x:Key="Rows" TargetType="ItemsControl"><Setter Property="Focusable" Value="False"/></Style>
+    <!-- groups: an icon and a heading, then its rows in one card. A long group comes in pieces: Corner,
+         Edge and Gap make them look like one card. -->
     <DataTemplate x:Key="GroupHead"><DockPanel Margin="0,0,0,10"><TextBlock Style="{StaticResource GroupIcon}" Text="{Binding [Glyph]}" Visibility="{Binding [PicVis]}"/>
+      <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="pick:all" Content="{Binding [AllText]}" Visibility="{Binding [AllVis]}" VerticalAlignment="Bottom" Padding="9,3" Margin="14,-6,0,-6" AutomationProperties.HelpText="{Binding [Name]}"/>
       <StackPanel><TextBlock Style="{StaticResource H2}" Text="{Binding [Name]}"/><TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/></StackPanel></DockPanel></DataTemplate>
-    <DataTemplate x:Key="GroupSwitch"><StackPanel Margin="0,0,0,26"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}"/>
-      <Border Style="{StaticResource Panel}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource SwitchRow}"/></Border></StackPanel></DataTemplate>
-    <DataTemplate x:Key="GroupPick"><StackPanel Margin="0,0,0,26"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}"/>
-      <Border Style="{StaticResource Panel}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource PickRow}"/></Border></StackPanel></DataTemplate>
-    <DataTemplate x:Key="GroupAct"><StackPanel Margin="0,0,0,26"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}"/>
-      <Border Style="{StaticResource Panel}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource ActRow}"/></Border></StackPanel></DataTemplate>
-    <DataTemplate x:Key="GroupApp"><StackPanel Margin="0,0,0,14"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}"/>
-      <ItemsControl Focusable="False" Margin="0,0,-12,0" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource AppRow}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{DynamicResource nCols}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></StackPanel></DataTemplate>
+    <DataTemplate x:Key="GroupSwitch"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}"/>
+      <Border Style="{StaticResource Panel}" CornerRadius="{Binding [Corner]}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource SwitchRow}"/></Border></StackPanel></DataTemplate>
+    <DataTemplate x:Key="GroupPick"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}"/>
+      <Border Style="{StaticResource Panel}" CornerRadius="{Binding [Corner]}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource PickRow}"/></Border></StackPanel></DataTemplate>
+    <DataTemplate x:Key="GroupAct"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}"/>
+      <Border Style="{StaticResource Panel}" CornerRadius="{Binding [Corner]}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource ActRow}"/></Border></StackPanel></DataTemplate>
+    <!-- one line of app cards, the first one of a group with its heading -->
+    <DataTemplate x:Key="GroupApp"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}" Margin="0,0,12,0"/>
+      <ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource AppRow}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" Columns="{DynamicResource nApps}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></StackPanel></DataTemplate>
   </Window.Resources>
 
   <Grid x:Name="Root"><Grid.ColumnDefinitions><ColumnDefinition Width="224"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -7330,13 +7346,15 @@ $script:Xaml = @'
         <DockPanel x:Name="P_apps" Visibility="Collapsed">
           <StackPanel DockPanel.Dock="Top" Margin="0,0,12,10"><DockPanel><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE71D;"/></Border>
               <StackPanel DockPanel.Dock="Right" Width="224" Margin="18,2,0,0"><TextBox x:Name="AppSearch" Uid="Search apps" AutomationProperties.Name="Search apps"/><WrapPanel x:Name="AppLists" HorizontalAlignment="Right" Margin="0,4,0,-4"/></StackPanel>
-              <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Apps"/><TextBlock Style="{StaticResource Lead}" Text="Tick what you want and install it all in one go. Every app comes from its own maker through winget, which checks the file before it runs."/></StackPanel></DockPanel>
+              <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Apps"/><TextBlock Style="{StaticResource Lead}" Text="Click what you want and install it all in one go. Every app comes from its own maker through winget, which checks the file before it runs."/></StackPanel></DockPanel>
             <WrapPanel x:Name="AppCats" Margin="0,16,-6,0"/></StackPanel>
           <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="0,12" Margin="0,0,12,0"><DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0"><Button Style="{StaticResource Quiet}" Tag="apps:none" Content="Clear" x:Name="AppsClear"/>
               <Button x:Name="AppsGo" Style="{StaticResource Primary}" Uid="&#xE896;" Tag="apps:install" Content="Install" IsEnabled="False" Margin="8,0,0,0"/></StackPanel>
             <WrapPanel x:Name="AppSets" VerticalAlignment="Center"><TextBlock Style="{StaticResource Muted}" Text="Start from a set:" VerticalAlignment="Center" Margin="0,0,4,0"/></WrapPanel></DockPanel></Border>
-          <ScrollViewer x:Name="AppScroll" Style="{StaticResource Page}"><StackPanel Margin="0,4,12,12"><TextBlock x:Name="AppNote" Style="{StaticResource Muted}" Margin="0,0,0,14" Visibility="Collapsed"/><ItemsControl x:Name="AppGroups" Focusable="False" ItemTemplate="{StaticResource GroupApp}"/></StackPanel></ScrollViewer></DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,2,12,0"><Button x:Name="AppAll" DockPanel.Dock="Right" Uid="&#xE73E;" Style="{StaticResource IconBtn}" Tag="apps:all" VerticalAlignment="Top" Margin="14,0,0,12" Padding="13,6" Visibility="Collapsed"/>
+            <TextBlock x:Name="AppNote" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,0,12" Visibility="Collapsed"/></DockPanel>
+          <ItemsControl x:Name="AppGroups" Style="{StaticResource Long}" ItemTemplate="{StaticResource GroupApp}"/></DockPanel>
 
         <!-- tweaks -->
         <DockPanel x:Name="P_tweaks" Visibility="Collapsed">
@@ -7345,7 +7363,7 @@ $script:Xaml = @'
               <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Tweaks"/><TextBlock Style="{StaticResource Lead}" Text="Each switch shows how this PC is set right now. Your old setting is saved before anything changes, so switching off puts it back."/></StackPanel></DockPanel>
             <DockPanel Margin="0,16,0,0"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="TweakUndo" Style="{StaticResource Quiet}" Tag="tweak:undoall" Content="Put everything back"/>
                 <Button x:Name="TweakRec" Style="{StaticResource Primary}" Uid="&#xE73E;" Tag="tweak:rec" Content="Switch on the recommended ones" Margin="8,0,0,0"/></StackPanel><WrapPanel x:Name="TweakCats" VerticalAlignment="Center" Margin="0,6,0,0"/></DockPanel></StackPanel>
-          <ScrollViewer x:Name="TweakScroll" Style="{StaticResource Page}"><StackPanel Margin="0,4,12,16"><TextBlock x:Name="TweakNote" Style="{StaticResource Muted}" Text="Reading this PC's settings" Margin="0,0,0,14"/><ItemsControl x:Name="TweakGroups" Focusable="False" ItemTemplate="{StaticResource GroupSwitch}"/></StackPanel></ScrollViewer></DockPanel>
+          <TextBlock x:Name="TweakNote" DockPanel.Dock="Top" Style="{StaticResource Muted}" Text="Reading this PC's settings" Margin="0,4,12,14"/><ItemsControl x:Name="TweakGroups" Style="{StaticResource Long}" ItemTemplate="{StaticResource GroupSwitch}"/></DockPanel>
 
         <!-- clean -->
         <DockPanel x:Name="P_clean" Visibility="Collapsed">
@@ -7354,14 +7372,14 @@ $script:Xaml = @'
             <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Clean up"/><TextBlock Style="{StaticResource Lead}" Text="Temp files, caches and leftovers. Your own files, passwords, logins, history and game saves are never on this list."/></StackPanel></DockPanel>
           <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="0,12" Margin="0,0,12,0"><DockPanel><Button x:Name="CleanGo" DockPanel.Dock="Right" Style="{StaticResource Primary}" Uid="&#xEA99;" Tag="clean:go" Content="Clean" IsEnabled="False"/><Button x:Name="CleanLast" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="clean:last" Content="What the last cleanup deleted" Visibility="Collapsed" Margin="0,0,8,0"/>
             <TextBlock x:Name="CleanSum" Style="{StaticResource Muted}" VerticalAlignment="Center"/></DockPanel></Border>
-          <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16"><TextBlock x:Name="CleanNote" Style="{StaticResource Muted}" Margin="0,0,0,14"/><ItemsControl x:Name="CleanGroups" Focusable="False" ItemTemplate="{StaticResource GroupPick}"/></StackPanel></ScrollViewer></DockPanel>
+          <TextBlock x:Name="CleanNote" DockPanel.Dock="Top" Style="{StaticResource Muted}" Margin="0,0,12,14"/><ItemsControl x:Name="CleanGroups" Style="{StaticResource Long}" ItemTemplate="{StaticResource GroupPick}"/></DockPanel>
 
         <!-- startup -->
         <DockPanel x:Name="P_startup" Visibility="Collapsed">
           <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE7E8;"/></Border>
             <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="open:ms-settings:startupapps" Content="Open in Windows Settings" VerticalAlignment="Center" Margin="18,10,0,0"/>
             <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Startup apps"/><TextBlock Style="{StaticResource Lead}" Text="Fewer apps here means a faster start and more free RAM. An app you switch off stays installed and opens when you click it."/></StackPanel></DockPanel>
-          <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16"><TextBlock x:Name="StartNote" Style="{StaticResource Muted}" Text="Reading the list" Margin="0,0,0,14"/><ItemsControl x:Name="StartGroups" Focusable="False" ItemTemplate="{StaticResource GroupSwitch}"/></StackPanel></ScrollViewer></DockPanel>
+          <TextBlock x:Name="StartNote" DockPanel.Dock="Top" Style="{StaticResource Muted}" Text="Reading the list" Margin="0,0,12,14"/><ItemsControl x:Name="StartGroups" Style="{StaticResource Long}" ItemTemplate="{StaticResource GroupSwitch}"/></DockPanel>
 
         <!-- bloatware -->
         <DockPanel x:Name="P_bloat" Visibility="Collapsed">
@@ -7603,7 +7621,7 @@ function Show-CleanList {
     $UI.JobList.Visibility = Get-Vis $script:CleanList
     # Something else is running already: its own details stay
     if ($script:Lanes.main -and $script:Lanes.main.Work) { return }
-    $UI.JobText.Text = 'What the last cleanup deleted'; $UI.JobPct.Text = ''; $UI.JobProg.Value = 100; $UI.JobProg.Visibility = 'Collapsed'
+    $UI.JobText.Text = 'What the last cleanup deleted'; $UI.JobPct.Text = ''; Set-Bar $UI.JobProg 100; $UI.JobProg.Visibility = 'Collapsed'
     $UI.JobStop.Content = 'Close'; $UI.JobStop.IsEnabled = $true
     $UI.JobLog.Height = [math]::Max(150, [math]::Min(340, [int]($UI.Root.ActualHeight * 0.4)))
     Set-JobLog $script:CleanLog -Top
@@ -7622,7 +7640,7 @@ function Update-JobBar {
         if ($UI.JobBar.Visibility -ne 'Collapsed' -and $UI.JobLog.Visibility -ne 'Visible') { $UI.JobBar.Visibility = 'Collapsed' }
         if ($script:BarFor) {
             $script:BarFor = $null
-            $UI.JobText.Text = 'Done'; $UI.JobPct.Text = ''; $UI.JobProg.Value = 100; $UI.JobStop.Content = 'Close'; $UI.JobStop.IsEnabled = $true
+            $UI.JobText.Text = 'Done'; $UI.JobPct.Text = ''; Set-Bar $UI.JobProg 100; $UI.JobStop.Content = 'Close'; $UI.JobStop.IsEnabled = $true
             Set-JobLog $script:LastLog
         }
         return
@@ -7633,15 +7651,16 @@ function Update-JobBar {
         $UI.JobList.Visibility = 'Collapsed'; $UI.JobLog.Height = 150
     }
     # Very short jobs (one switch) do not flash the bar
-    if (((Get-Date) - $script:BarSince).TotalMilliseconds -gt 350) { $UI.JobBar.Visibility = 'Visible' }
+    if ($UI.JobBar.Visibility -ne 'Visible' -and ((Get-Date) - $script:BarSince).TotalMilliseconds -gt 350) { $UI.JobBar.Visibility = 'Visible'; Start-Move $UI.JobBar 180 -Y 16 -Fade 0 }
     $more = @($script:Waiting | Where-Object { $_.Lane -eq 'main' }).Count
     $t = [string]$main.Job.Label
     if ($main.Job.Stop -eq 1) { $t = 'Stopping after this step: ' + $t } elseif ($main.Job.Stop -ge 2) { $t = 'Stopping' }
     if ($more -gt 0) { $t += '   (' + $more + ' waiting)' }
     if ($UI.JobText.Text -ne $t) { $UI.JobText.Text = $t }
     $p = [int]$main.Job.Pct
-    $UI.JobPct.Text = if ($p -ge 0) { "$p%" } else { '' }
-    $UI.JobProg.Value = [math]::Max(0, $p)
+    $t = if ($p -ge 0) { "$p%" } else { '' }
+    if ($UI.JobPct.Text -ne $t) { $UI.JobPct.Text = $t }
+    Set-Bar $UI.JobProg ([math]::Max(0, $p))
     if ($UI.JobLog.Visibility -eq 'Visible' -and $main.Lines.Count -ne $script:BarLen) {
         $script:BarLen = $main.Lines.Count
         Set-JobLog $main.Lines
@@ -7655,11 +7674,16 @@ function Update-JobBar {
 $script:RowClass = @'
 class RigRow : System.Collections.Hashtable, System.ComponentModel.INotifyPropertyChanged {
     hidden [System.ComponentModel.PropertyChangedEventHandler] $Seen
-    RigRow() : base([StringComparer]::OrdinalIgnoreCase) { }
+    RigRow([System.Collections.IDictionary]$All) : base($All, [System.Collections.IEqualityComparer][StringComparer]::OrdinalIgnoreCase) { }
     [void] add_PropertyChanged([System.ComponentModel.PropertyChangedEventHandler]$h) { $this.Seen = [Delegate]::Combine($this.Seen, $h) }
     [void] remove_PropertyChanged([System.ComponentModel.PropertyChangedEventHandler]$h) { $this.Seen = [Delegate]::Remove($this.Seen, $h) }
     [void] set_Item([object]$k, [object]$v) {
         ([System.Collections.Hashtable]$this).set_Item($k, $v)
+        if ($this.Seen) { $this.Seen.Invoke($this, [System.ComponentModel.PropertyChangedEventArgs]::new('Item[]')) }
+    }
+    # Several values in one go: the screen is told only once
+    [void] Put([System.Collections.IDictionary]$All) {
+        foreach ($k in $All.Keys) { ([System.Collections.Hashtable]$this).set_Item($k, $All[$k]) }
         if ($this.Seen) { $this.Seen.Invoke($this, [System.ComponentModel.PropertyChangedEventArgs]::new('Item[]')) }
     }
 }
@@ -7667,19 +7691,19 @@ class RigRow : System.Collections.Hashtable, System.ComponentModel.INotifyProper
 '@
 $script:RowType = $null
 
+# What every line has. Its picture is a logo (Icon), or an icon (Glyph), or a letter.
+$script:RowStart = @{ Name = ''; Text = ''; Badge = ''; BadgeKind = ''; Cmd = ''; CmdText = ''; Cmd2 = ''; Cmd2Text = ''; Kind = ''; Size = ''
+                      Can = $true; Last = $false; On = $false; Sel = $false; Glyph = ''; Letter = ''; Icon = $null; LetterVis = 'Visible' }
+
 function New-UiRow([hashtable]$Values) {
     if (-not $script:RowType) { $script:RowType = & ([ScriptBlock]::Create($script:RowClass)) }
-    $r = $script:RowType::new()
-    foreach ($k in 'Name', 'Text', 'Badge', 'BadgeKind', 'Cmd', 'CmdText', 'Cmd2', 'Cmd2Text', 'Kind', 'Size') { $r[$k] = '' }
-    $r['Can'] = $true; $r['Last'] = $false; $r['On'] = $false; $r['Sel'] = $false
-    # Its picture: a logo (Icon), or an icon (Glyph), or a letter
-    $r['Glyph'] = ''; $r['Letter'] = ''; $r['Icon'] = $null; $r['LetterVis'] = 'Visible'
+    # Everything goes into a plain table first: that is many times faster than one value after the other
+    $r = $script:RowStart.Clone()
     foreach ($k in $Values.Keys) { $r[$k] = $Values[$k] }
-    $r['PicVis'] = Get-Vis ($r['Glyph'] -or $r['Letter'] -or $r['Icon'])
-    $r['CmdVis'] = Get-Vis $r['CmdText']
-    $r['Cmd2Vis'] = Get-Vis $r['Cmd2Text']
-    $r['TextVis'] = Get-Vis $r['Text']
-    return $r
+    $r['PicVis'] = if ($r['Glyph'] -or $r['Letter'] -or $r['Icon']) { 'Visible' } else { 'Collapsed' }
+    foreach ($k in 'Cmd', 'Cmd2') { $r[$k + 'Vis'] = if ($r[$k + 'Text']) { 'Visible' } else { 'Collapsed' } }
+    $r['TextVis'] = if ($r['Text']) { 'Visible' } else { 'Collapsed' }
+    return $script:RowType::new($r)
 }
 
 # The list a window control shows: the plain rows, and the last one knows it is the last
@@ -7712,13 +7736,14 @@ function Test-Match([string[]]$Texts, [string]$Words) {
 function Get-Vis($Show) { if ($Show) { return 'Visible' } else { return 'Collapsed' } }
 
 function New-UiGroup([string]$Name, $Rows, [string]$Text = '') {
-    return (New-UiRow @{ Name = $Name; Text = $Text; NameVis = (Get-Vis $Name); Rows = (Get-RowArray $Rows); Glyph = (Get-Glyph 'group' $Name) })
+    $l = Get-RowArray $Rows
+    return (New-UiRow @{ Name = $Name; Text = $Text; NameVis = (Get-Vis $Name); Rows = $l; All = $l; Glyph = (Get-Glyph 'group' $Name); AllText = ''; AllVis = 'Collapsed'; Corner = '13'; Edge = '1,1,1,2'; Gap = '0,0,0,26' })
 }
 
 # The icons of the lists: the first line that fits the name decides. All of them are in
 # the icon font of Windows 11 and in the one of Windows 10.
 $script:Glyphs = @{
-    group = @(@('^Games and speed|^Game launchers', 0xE7FC), @('^Ads', 0xE789), @('^Privacy', 0xE72E), @('^Search', 0xE721), @('^AI$', 0xE99A), @('^Taskbar', 0xE90E), @('^File Explorer', 0xEC50), @('^Look and feel|^Creative|^Colors', 0xE790), @('^Windows and power', 0xE945),
+    group = @(@('^Games and speed|^Game launchers', 0xE7FC), @('^Ads', 0xE789), @('^Privacy', 0xE72E), @('^Search', 0xE721), @('^AI$', 0xE99A), @('^Taskbar', 0xE90E), @('^File Explorer', 0xEC50), @('^Look and feel|^Creative|^Colors', 0xE790), @('^Animations', 0xE714), @('^Windows and power', 0xE945),
               @('^Browsers$', 0xE774), @('^Browsers, ', 0xE71D), @('^Gaming tools', 0xEC4A), @('^Chat', 0xE8F2), @('^Music', 0xE8D6), @('^Office', 0xE8A5), @('^Utilities', 0xEC7A), @('^PC check', 0xE9D9), @('^Security|safe$|^Better left', 0xEA18), @('^Coding', 0xE943), @('^Files games', 0xE7B8),
               @('^Desktop and Windows|^Windows$', 0xE7F4), @('^Internet', 0xE774), @('^Check the hardware', 0xE950), @('^Windows updates', 0xE895), @('^Extra Windows', 0xEA86), @('^Your choice', 0xE9D5), @('^Most people', 0xE74D), @('^Removed', 0xE7A7), @('^This app', 0xE946), @('^Tips', 0xE82F))
     clean = @(@('^Temp files', 0xE8B7), @('^Installer temp|update files|installer files|^Roblox', 0xE896), @('^Windows Update|^Delivery|^Old update|^Deep', 0xE895), @('^Crash', 0xEBE8), @('shader', 0xF211), @('^Recycle', 0xE74D), @('replays', 0xE714), @('Discord', 0xE8F2), @('Steam|Epic|Minecraft|Medal|Overwolf', 0xE7FC), @('VS Code', 0xE943), @('cache', 0xE774), @('.', 0xE8B7))
@@ -7735,12 +7760,186 @@ function Get-Glyph([string]$Kind, [string]$Name) {
     return ''
 }
 
-function Set-Rows($Control, $Rows) {
-    $Control.ItemsSource = Get-RowArray $Rows
+function Set-Rows($Control, $Rows, [switch]$Top) {
+    $l = Get-RowArray $Rows
+    if ($Control.Tag -eq 'long') { $l = Get-Pieces $l }
+    if ($Top) { Reset-Long $Control }
+    # Not from an "if" in one go: a list with one line would come out as that line
+    $Control.ItemsSource = $l
+}
+
+# To the top first and only then other lines: a long list that gets them while it stands
+# further down can stay somewhere in the middle
+function Reset-Long($Control) {
+    [void]$Control.ApplyTemplate()
+    $s = $Control.Template.FindName('Scroll', $Control)
+    if ($s -and $s.VerticalOffset -ne 0) { $s.ScrollToTop(); $Control.UpdateLayout() }
+}
+
+# The same lines in the same order as on the screen?
+function Test-SameRows($A, $B) {
+    if ($null -eq $A -or $null -eq $B -or $A.Count -ne $B.Count) { return $false }
+    for ($i = 0; $i -lt $A.Count; $i++) { if (-not [object]::ReferenceEquals($A[$i], $B[$i])) { return $false } }
+    return $true
+}
+
+# A long list is drawn piece by piece, only what is on the screen. So its groups are cut into
+# pieces of four lines, which together look like one card.
+function Get-Pieces($Groups) {
+    $out = New-Object System.Collections.Generic.List[object]
+    foreach ($g in $Groups) {
+        $all = $g['All']; $n = $all.Count
+        for ($i = 0; $i -lt $n; $i += 4) {
+            $end = [math]::Min($i + 4, $n); $first = ($i -eq 0); $last = ($end -eq $n)
+            $x = if ($first) { $g } else { @{ NameVis = 'Collapsed' } }
+            $x['Rows'] = [object[]]$all[$i..($end - 1)]
+            $x['Corner'] = '{0},{0},{1},{1}' -f $(if ($first) { 13 } else { 0 }), $(if ($last) { 13 } else { 0 })
+            $x['Edge'] = '1,{0},1,{1}' -f [int]$first, $(if ($last) { 2 } else { 0 })
+            $x['Gap'] = '0,0,12,{0}' -f $(if ($last) { 26 } else { 0 })
+            $out.Add($x.PSObject.BaseObject)
+        }
+    }
+    return , $out.ToArray()
+}
+
+# ------------------------------------------------------------- select all --
+
+# The lines that can be ticked right now: not an app that is open, being installed, or up to date
+function Get-CanPick($Rows) {
+    foreach ($r in $Rows) { if ($r['Can'] -and -not $r['Busy'] -and (-not $r['Have'] -or $r['New'])) { $r } }
+}
+
+# What the button says: tick them all, or untick them all when they all are
+function Get-AllText($Rows) {
+    $can = @(Get-CanPick $Rows)
+    if ($can.Count -lt 2) { return '' }
+    foreach ($r in $can) { if (-not $r['Sel']) { return 'Select all' } }
+    return 'Unselect all'
+}
+
+function Set-AllPicks($Rows) {
+    $can = @(Get-CanPick $Rows); $on = $false
+    foreach ($r in $can) { if (-not $r['Sel']) { $on = $true; break } }
+    foreach ($r in $can) { if ([bool]$r['Sel'] -ne $on) { $r['Sel'] = $on } }
+}
+
+# The buttons in the headings of the groups
+function Update-AllText($Heads) {
+    foreach ($h in $Heads) {
+        $t = Get-AllText $h['All']
+        if ($h['AllText'] -ne $t) { $h.Put(@{ AllText = $t; AllVis = (Get-Vis $t) }) }
+    }
+}
+
+# ------------------------------------------------------- a click on a card --
+
+# The card or line something is on, but not when it is a button of its own
+function Get-Card($Source) {
+    for ($e = $Source; $e -and $e -ne $UI.Pages; ) {
+        if ($e -is [Windows.Controls.Primitives.ButtonBase]) { return $null }
+        if ($e -is [Windows.Controls.Border] -and $e.Tag -eq 'card') { return $e }
+        $e = if ($e -is [Windows.Media.Visual]) { [Windows.Media.VisualTreeHelper]::GetParent($e) } else { [Windows.LogicalTreeHelper]::GetParent($e) }
+    }
+    return $null
+}
+
+# The page or long list that something is on, when it is longer than what fits on the screen
+function Get-Scroller($Source) {
+    for ($e = $Source; $e; ) {
+        if ($e -is [Windows.Controls.ScrollViewer]) { if ($e.PanningMode -eq 'VerticalOnly' -and $e.ScrollableHeight -gt 0) { return $e }; return $null }
+        $e = if ($e -is [Windows.Media.Visual]) { [Windows.Media.VisualTreeHelper]::GetParent($e) } else { [Windows.LogicalTreeHelper]::GetParent($e) }
+    }
+    return $null
+}
+
+# A named part of the card or line that something is on
+function Get-RowPart($On, [string]$Name) {
+    $p = $On.TemplatedParent
+    if ($p -is [Windows.Controls.ContentPresenter] -and $p.ContentTemplate) { return $p.ContentTemplate.FindName($Name, $p) }
+    return $null
+}
+
+# The same as a click on its tick box
+function Invoke-Card($Card) {
+    $row = $Card.DataContext; $box = Get-RowPart $Card 'box'
+    if (-not $row -or -not $box -or -not $box.IsEnabled -or $row['Busy']) { return }
+    $row['Sel'] = -not $row['Sel']
+    Invoke-Command2 ([string]$box.Tag) $row
+    Show-Tick $box
+}
+
+# --------------------------------------------------------- small movements --
+
+# They only show what changed: a page that opens, a box that was ticked. 2: all of them.
+# 1: only soft fades, because Windows has its animations off. 0: none.
+$script:Motion = ''
+$script:Ease = $null
+
+function Get-Motion {
+    # Without the help of a graphics card (a virtual machine, a remote desktop) they would only be slow
+    if ($script:Motion -eq 'off' -or ([Windows.Media.RenderCapability]::Tier -shr 16) -lt 1) { return 0 }
+    if ($script:Motion -eq 'on' -or [Windows.SystemParameters]::ClientAreaAnimation) { return 2 }
+    return 1
+}
+
+# Something comes from a little further away (X, Y, Size) or out of nothing (Fade) to where it is already
+function Start-Move($On, [int]$Ms, [double]$X = 0, [double]$Y = 0, [double]$Size = 1, [double]$Fade = 1) {
+    try {
+        $m = Get-Motion
+        if (-not $On -or $m -eq 0) { return }
+        $go = {
+            param($What, $Prop, [double]$From, [double]$To)
+            $a = New-Object Windows.Media.Animation.DoubleAnimation $From, $To, ([Windows.Duration][TimeSpan]::FromMilliseconds($Ms))
+            # Nothing of it stays when it is over
+            $a.FillBehavior = 'Stop'; $a.EasingFunction = $script:Ease
+            $What.BeginAnimation($Prop, $a)
+        }
+        if ($Fade -ne 1) { & $go $On ([Windows.UIElement]::OpacityProperty) $Fade 1 }
+        if ($m -lt 2) { return }
+        if ($X -or $Y) {
+            $t = New-Object Windows.Media.TranslateTransform; $On.RenderTransform = $t
+            if ($X) { & $go $t ([Windows.Media.TranslateTransform]::XProperty) $X 0 }
+            if ($Y) { & $go $t ([Windows.Media.TranslateTransform]::YProperty) $Y 0 }
+        } elseif ($Size -ne 1) {
+            $t = New-Object Windows.Media.ScaleTransform; $On.RenderTransform = $t
+            & $go $t ([Windows.Media.ScaleTransform]::ScaleXProperty) $Size 1
+            & $go $t ([Windows.Media.ScaleTransform]::ScaleYProperty) $Size 1
+        }
+    } catch {}
+}
+
+# A switch slides, a tick pops in
+function Show-Tick($Box) {
+    $k = $Box.Template.FindName('k', $Box)
+    if ($k -is [Windows.Shapes.Ellipse]) { Start-Move $k 170 -X $(if ($Box.IsChecked) { -19 } else { 19 }) }
+    elseif ($k -and $Box.IsChecked) { Start-Move $k 170 -Size 0.4 -Fade 0.2 }
+}
+
+# The bar moves to its new place instead of jumping there. Backwards (a new job) it jumps.
+function Set-Bar($Bar, [double]$To) {
+    $from = [double]$Bar.Value
+    if ($script:BarTo -eq $To) { return }
+    $script:BarTo = $To
+    $Bar.BeginAnimation([Windows.Controls.Primitives.RangeBase]::ValueProperty, $null)
+    $Bar.Value = $To
+    if ($To -le $from -or (Get-Motion) -lt 2) { return }
+    $a = New-Object Windows.Media.Animation.DoubleAnimation $from, $To, ([Windows.Duration][TimeSpan]::FromMilliseconds(250))
+    $a.FillBehavior = 'Stop'; $a.EasingFunction = $script:Ease
+    $Bar.BeginAnimation([Windows.Controls.Primitives.RangeBase]::ValueProperty, $a)
+}
+
+# The choice on the page "About and settings"
+function Set-MotionChoice([string]$Name) {
+    $script:Motion = $Name
+    if (-not $script:Shared.U) { return }
+    $s = Get-State; $s.Motion = $Name; Save-State $s
+    if ([string](Get-State).Motion -ne $Name) { Show-Toast 'Windows did not let RigCare save that. It counts until you close the window.' }
+    if ($script:PageNow -eq 'about') { Update-About }
 }
 
 function Show-Toast([string]$Text, [int]$Seconds = 6) {
     $UI.ToastText.Text = $Text
+    if ($UI.Toast.Visibility -ne 'Visible') { Start-Move $UI.Toast 180 -Y 14 -Fade 0 }
     $UI.Toast.Visibility = 'Visible'
     $script:ToastUntil = (Get-Date).AddSeconds($Seconds)
     # A screen reader says it too. Only here, because an old .NET does not know it.
@@ -7791,6 +7990,7 @@ function Open-Ask($A) {
     $UI.AskAlt.Content = $A.Alt; $UI.AskAlt.Visibility = Get-Vis $A.Alt
     $UI.AskOpt.Content = $A.Option; $UI.AskOpt.IsChecked = $A.OptionOn; $UI.AskOpt.Visibility = Get-Vis $A.Option
     $UI.AskScroll.ScrollToTop()
+    if ($UI.Ask.Visibility -ne 'Visible') { Start-Move $UI.Ask 140 -Fade 0; Start-Move $UI.AskBox 180 -Y 14 }
     $UI.Ask.Visibility = 'Visible'
     # Someone who is typing does not press a button by accident: then no button is chosen yet
     if ($UI.AppSearch.IsKeyboardFocused -or $UI.TweakSearch.IsKeyboardFocused) { [void]$UI.AskBox.Focus() }
@@ -7904,10 +8104,18 @@ function Set-FrameColor {
 
 # How many cards fit next to each other
 function Update-Columns([double]$Width) {
-    $n = if ($Width -ge 1300) { 3 } elseif ($Width -ge 620) { 2 } else { 1 }
-    $j = if ($Width -ge 800) { 3 } else { 2 }
-    if ($script:Win.Resources['nCols'] -ne $n) { $script:Win.Resources['nCols'] = [int]$n }
-    if ($script:Win.Resources['nJobs'] -ne $j) { $script:Win.Resources['nJobs'] = [int]$j }
+    $n = @{ nCols = $(if ($Width -ge 1500) { 4 } elseif ($Width -ge 1200) { 3 } elseif ($Width -ge 620) { 2 } else { 1 })
+            nJobs = $(if ($Width -ge 800) { 3 } else { 2 })
+            nApps = [math]::Max(1, [math]::Min(8, [int][math]::Floor(($Width + 60) / 360))) }
+    $was = $script:Win.Resources['nApps']
+    foreach ($k in $n.Keys) { if ($script:Win.Resources[$k] -ne $n[$k]) { $script:Win.Resources[$k] = [int]$n[$k] } }
+    # The apps are drawn line by line, so another number of cards makes other lines
+    if ($script:AppPage -and $was -ne $n.nApps) {
+        $keys = $UI.AppGroups.IsKeyboardFocusWithin -and [Windows.Input.InputManager]::Current.MostRecentInputDevice -is [Windows.Input.KeyboardDevice]
+        Show-AppList
+        # Somebody who is in the list with the keyboard goes on at the first card on the screen
+        if ($keys) { [void]$script:Win.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Loaded, [action]{ [void]$UI.AppGroups.MoveFocus((New-Object Windows.Input.TraversalRequest ([Windows.Input.FocusNavigationDirection]::First))) }) }
+    }
 }
 
 # The RIG CARE logo, from the same letters as in the text version. The second half has the color of the page.
@@ -8055,7 +8263,7 @@ function Start-AppLoad {
 
 function Complete-AppLoad($State) {
     $script:AppState = $State
-    foreach ($id in @($script:AppRowById.Keys)) { Update-AppRow $script:AppRowById[$id] }
+    foreach ($r in @($script:AppRowById.Values)) { Update-AppRow $r }
     if ($script:AppPage) { Show-AppList }
     Update-Home
     if ($script:AppAgain) { Start-AppLoad }
@@ -8064,21 +8272,34 @@ function Complete-AppLoad($State) {
 function New-AppRow($A) {
     $m = [regex]::Match([string]$A.Name, '[A-Za-z0-9]')
     $r = New-UiRow @{ Id = $A.Id; Name = $A.Name; Text = $A.Desc; Url = $A.Url; Cat = $A.Cat; Letter = $(if ($m.Success) { $m.Value.ToUpper() } else { '?' })
-                      Top = [bool]$A.Top; NoAdmin = [bool]$A.NoAdmin; Paid = [string]$A.Paid; Cell = $(if ($null -ne $A.Cell) { [int]$A.Cell } else { -1 }); Icon = $null; LetterVis = 'Visible'; Busy = $false; Have = $false; New = ''; RemoveVis = 'Collapsed' }
-    $r.WebVis = Get-Vis $A.Url
+                      Top = [bool]$A.Top; NoAdmin = [bool]$A.NoAdmin; Paid = [string]$A.Paid; Cell = $(if ($null -ne $A.Cell) { [int]$A.Cell } else { -1 }); Busy = $false; Have = $false; New = ''; RemoveVis = 'Collapsed'; WebVis = (Get-Vis $A.Url) }
+    # What the search looks in
+    $r['Find'] = $A.Name, $A.Desc, $A.Id, $A.Cat -join "`n"
     return $r
+}
+
+# The update of an app, or nothing. The list is put in a table once, not searched for every app.
+$script:UpdList = $null
+$script:UpdById = @{}
+function Get-AppUpdate([string]$Id) {
+    if (-not [object]::ReferenceEquals($script:UpdList, $script:AppState.Updates)) {
+        $script:UpdList = $script:AppState.Updates; $script:UpdById = @{}
+        foreach ($u in $script:UpdList) { if ($u -and -not $script:UpdById.ContainsKey([string]$u.Id)) { $script:UpdById[[string]$u.Id] = $u } }
+    }
+    return $script:UpdById[$Id]
 }
 
 function Update-AppRow($R) {
     # An app that is waiting or being installed keeps saying so until it is finished
-    if (-not $script:AppState -or $R.Busy) { return }
-    $R.Have = $script:AppState.Installed.ContainsKey($R.Id)
-    $u = @($script:AppState.Updates | Where-Object { $_.Id -eq $R.Id })[0]
-    # Not for the files other programs need, parts of Windows, and apps RigCare does not know
-    $R.RemoveVis = Get-Vis ($R.Have -and $R.Cat -and $R.Cat -ne 'Files games need' -and $R.Id -ne 'Microsoft.Edge')
-    if ($u) { $R.New = $u.New; $R.Badge = 'Update: ' + $u.Now + ' to ' + $u.New; $R.BadgeKind = 'warn'; $R.Cmd = 'app:one'; $R.CmdText = 'Update'; $R.CmdVis = 'Visible' }
-    elseif ($R.Have) { $R.New = ''; $R.Badge = 'Installed'; $R.BadgeKind = 'good'; $R.CmdText = ''; $R.CmdVis = 'Collapsed'; $R.Sel = $false }
-    else { $R.New = ''; $R.Badge = $R.Paid; $R.BadgeKind = ''; $R.Cmd = 'app:one'; $R.CmdText = 'Install'; $R.CmdVis = 'Visible' }
+    if (-not $script:AppState -or $R['Busy']) { return }
+    $id = [string]$R['Id']; $u = Get-AppUpdate $id
+    $have = $script:AppState.Installed.ContainsKey($id)
+    # Uninstall: not for the files other programs need, parts of Windows, and apps RigCare does not know
+    $v = @{ Have = $have; New = ''; RemoveVis = (Get-Vis ($have -and $R['Cat'] -and $R['Cat'] -ne 'Files games need' -and $id -ne 'Microsoft.Edge')) }
+    if ($u) { $v.New = $u.New; $v.Badge = 'Update: ' + $u.Now + ' to ' + $u.New; $v.BadgeKind = 'warn'; $v.Cmd = 'app:one'; $v.CmdText = 'Update'; $v.CmdVis = 'Visible' }
+    elseif ($have) { $v.Badge = 'Installed'; $v.BadgeKind = 'good'; $v.CmdText = ''; $v.CmdVis = 'Collapsed'; $v.Sel = $false }
+    else { $v.Badge = $R['Paid']; $v.BadgeKind = ''; $v.Cmd = 'app:one'; $v.CmdText = 'Install'; $v.CmdVis = 'Visible' }
+    $R.Put($v)
 }
 
 # The logos are all in one picture. The Apps page cuts them out of it, and so does every
@@ -8122,8 +8343,8 @@ function Set-RowLogo($Row) {
     if (-not $i -or $null -eq $Row.Cell -or $Row.Cell -lt 0) { return }
     $x = ($Row.Cell % 14) * 64; $y = [math]::Floor($Row.Cell / 14) * 64
     if ($x + 64 -gt $i.PixelWidth -or $y + 64 -gt $i.PixelHeight) { return }
-    $c = New-Object Windows.Media.Imaging.CroppedBitmap $i, (New-Object Windows.Int32Rect $x, $y, 64, 64)
-    $c.Freeze(); $Row.Icon = $c; $Row.LetterVis = 'Collapsed'
+    $c = [Windows.Media.Imaging.CroppedBitmap]::new($i, [Windows.Int32Rect]::new($x, $y, 64, 64))
+    $c.Freeze(); $Row.Put(@{ Icon = $c; LetterVis = 'Collapsed'; PicVis = 'Visible' })
 }
 
 function Show-AppIcons($Bytes) {
@@ -8154,7 +8375,8 @@ function Start-LogoLoad {
 function Open-AppsPage {
     if ($script:AppPage) { return }
     $script:AppPage = $true
-    $script:AppRows = @(Get-Catalog | ForEach-Object { New-AppRow $_ })
+    $script:AppRows = @(foreach ($a in Get-Catalog) { New-AppRow $a })
+    $script:AppByName = @($script:AppRows | Sort-Object { $_.Name })
     if ($script:LogoSheet) { foreach ($r in $script:AppRows) { Set-RowLogo $r } }
     foreach ($r in $script:AppRows) { $script:AppRowById[$r.Id] = $r; Update-AppRow $r }
     foreach ($c in @('Popular') + @($script:AppCats) + @('On this PC', 'Updates')) { [void]$UI.AppCats.Children.Add((New-Chip $c ('apps:cat:' + $c) 'appcat' ($c -eq $script:AppCat))) }
@@ -8169,38 +8391,72 @@ function Open-AppsPage {
         [void]$UI.AppLists.Children.Add($b)
     }
     Show-AppList
-    Start-LogoLoad
+}
+
+$script:AppShown = @()    # every app on the page now, a heading's name in front of its apps
+$script:AppHeads = @()    # the headings on the page now
+$script:AppPer = 0        # so many cards in a line
+
+# Puts groups of apps (name, apps) on the page, line by line: only the lines on the screen are drawn
+function Show-AppGroups($Groups, [bool]$Top) {
+    $n = [int]$script:Win.Resources['nApps']; $want = New-Object System.Collections.Generic.List[object]
+    foreach ($g in $Groups) { if ($g[0]) { $want.Add([string]::Intern($g[0])) }; foreach ($r in $g[1]) { $want.Add($r.PSObject.BaseObject) } }
+    # The same as before: the lines and the place in the list stay as they are
+    if ($script:AppPer -eq $n -and (Test-SameRows $script:AppShown $want)) { if ($Top) { $UI.AppScroll.ScrollToTop() }; return }
+    $script:AppPer = $n; $script:AppShown = $want.ToArray()
+    $lines = New-Object System.Collections.Generic.List[object]
+    $script:AppHeads = @(foreach ($g in $Groups) {
+        $all = [object[]]@(foreach ($r in $g[1]) { $r.PSObject.BaseObject }); $head = $null
+        if ($g[0]) { $head = New-UiRow @{ Name = $g[0]; NameVis = 'Visible'; Glyph = (Get-Glyph 'group' $g[0]); All = $all; AllText = ''; AllVis = 'Collapsed' }; $head }
+        for ($i = 0; $i -lt $all.Count; $i += $n) {
+            $end = [math]::Min($i + $n, $all.Count)
+            $x = if ($i -eq 0 -and $head) { $head } else { @{ NameVis = 'Collapsed' } }
+            $x['Rows'] = [object[]]$all[$i..($end - 1)]
+            $x['Gap'] = if ($end -eq $all.Count) { '0,0,0,14' } else { '0' }
+            $lines.Add($x.PSObject.BaseObject)
+        }
+    })
+    if ($Top) { Reset-Long $UI.AppGroups }
+    $UI.AppGroups.ItemsSource = $lines.ToArray()
 }
 
 function Show-AppList([switch]$Top) {
-    $q = $UI.AppSearch.Text.Trim()
-    $note = ''; $groups = @()
-    $byName = { param($l) @($l | Sort-Object { $_.Name }) }
-    if ($q) {
-        $hit = @($script:AppRows | Where-Object { Test-Match @($_.Name, $_.Text, $_.Id, $_.Cat) $q })
-        # Name matches first
-        $hit = @($hit | Where-Object { Test-Match @($_.Name) $q }) + @($hit | Where-Object { -not (Test-Match @($_.Name) $q) })
-        if ($hit.Count -gt 0) { $groups += New-UiGroup '' $hit } else { $note = 'No app on the list matches "' + $q + '". Try a shorter word.' }
+    # Cut at every kind of space: text from a document can have one that only looks like a normal one
+    $words = $UI.AppSearch.Text.Split([char[]]$null, [StringSplitOptions]::RemoveEmptyEntries)
+    $note = ''; $groups = New-Object System.Collections.Generic.List[object]
+    $add = { param([string]$Name, $Rows) if (@($Rows).Count) { $groups.Add(@($Name, @($Rows))) } }
+    if ($words.Count) {
+        # Every word is somewhere in the app's texts. The ones with all words in the name come first.
+        $first = New-Object System.Collections.Generic.List[object]; $rest = New-Object System.Collections.Generic.List[object]
+        foreach ($r in $script:AppRows) {
+            $find = [string]$r['Find']; $name = [string]$r['Name']; $hit = $true; $inName = $true
+            foreach ($w in $words) {
+                if ($find.IndexOf($w, [StringComparison]::OrdinalIgnoreCase) -lt 0) { $hit = $false; break }
+                if ($name.IndexOf($w, [StringComparison]::OrdinalIgnoreCase) -lt 0) { $inName = $false }
+            }
+            if ($hit) { if ($inName) { $first.Add($r) } else { $rest.Add($r) } }
+        }
+        $first.AddRange($rest)
+        if ($first.Count) { & $add '' $first.ToArray() } else { $note = 'No app on the list matches "' + $UI.AppSearch.Text.Trim() + '". Try a shorter word.' }
     } elseif ($script:AppCat -eq 'Popular') {
-        foreach ($c in $script:AppCats) { $l = @($script:AppRows | Where-Object { $_.Top -and $_.Cat -eq $c }); if ($l.Count) { $groups += New-UiGroup $c (& $byName $l) } }
+        foreach ($c in $script:AppCats) { & $add $c @(foreach ($r in $script:AppByName) { if ($r['Top'] -and $r['Cat'] -eq $c) { $r } }) }
     } elseif ($script:AppCat -eq 'Updates' -or $script:AppCat -eq 'On this PC') {
         if (-not $script:AppState) { $note = 'Asking winget what is on this PC. This takes about 10 seconds.' }
         elseif (-not $script:AppState.Winget) { $note = 'winget, the app installer built into Windows, is missing on this PC. Open Repair and choose "Fix winget".' }
         elseif (-not $script:AppState.Ok) { $note = 'winget did not answer, so it is not known what is on this PC. Check your internet and open RigCare again. If it stays like this, open Repair and choose "Fix winget".' }
         elseif ($script:AppCat -eq 'Updates') {
             $l = @(foreach ($u in $script:AppState.Updates) { Get-AnyAppRow $u.Id $u.Name })
-            if ($l.Count) { $groups += New-UiGroup '' $l; $note = 'These apps have a newer version. Tick the ones to update, or press Update on one. Close an app before you update it.' }
+            if ($l.Count) { & $add '' $l; $note = 'These apps have a newer version. Click the ones to update, or select them all. Close an app before you update it.' }
             else { $note = 'Every app winget knows about is up to date.' }
         } else {
-            $l = @($script:AppRows | Where-Object { $_.Have })
-            if ($l.Count) { $groups += New-UiGroup '' (& $byName $l) } else { $note = 'None of the apps on this list are on this PC yet.' }
+            $l = @(foreach ($r in $script:AppByName) { if ($r['Have']) { $r } })
+            if ($l.Count) { & $add '' $l } else { $note = 'None of the apps on this list are on this PC yet.' }
         }
-    } else { $groups += New-UiGroup '' (& $byName @($script:AppRows | Where-Object { $_.Cat -eq $script:AppCat })) }
+    } else { & $add '' @(foreach ($r in $script:AppByName) { if ($r['Cat'] -eq $script:AppCat) { $r } }) }
     if ($script:AppState -and -not $script:AppState.Winget -and -not $note) { $note = 'winget, the app installer built into Windows, is missing on this PC. Open Repair and choose "Fix winget" before you install apps.' }
     if ($script:Shared.U.Other) { $note = ($note + ' ' + $script:OtherNote).Trim() }
     $UI.AppNote.Text = $note; $UI.AppNote.Visibility = Get-Vis $note
-    Set-Rows $UI.AppGroups $groups
-    if ($Top) { $UI.AppScroll.ScrollToTop() }
+    Show-AppGroups $groups ([bool]$Top)
     foreach ($c in $UI.AppCats.Children) { if ($c.Tag -eq 'apps:cat:Updates') { $n = if ($script:AppState) { @($script:AppState.Updates).Count } else { 0 }; $c.Content = if ($n) { "Updates ($n)" } else { 'Updates' } } }
     Update-AppBar
 }
@@ -8215,7 +8471,7 @@ function Get-AnyAppRow([string]$Id, [string]$Name) {
     return $script:AppRowById[$Id]
 }
 
-function Get-PickedApps { return @($script:AppRowById.Values | Where-Object { $_.Sel -and -not $_.Busy } | Sort-Object { $_.Name }) }
+function Get-PickedApps { return @(@(foreach ($r in $script:AppRowById.Values) { if ($r['Sel'] -and -not $r['Busy']) { $r } }) | Sort-Object { $_.Name }) }
 
 function Update-AppBar {
     $p = @(Get-PickedApps)
@@ -8224,6 +8480,12 @@ function Update-AppBar {
     $UI.AppsGo.Content = if ($p.Count -eq 0) { 'Install' } elseif ($p.Count -eq 1) { "$word 1 app" } else { "$word $($p.Count) apps" }
     $UI.AppsGo.IsEnabled = ($p.Count -gt 0)
     $UI.AppsClear.Visibility = Get-Vis ($p.Count -gt 0)
+    # With headings, each one has its own button
+    Update-AllText $script:AppHeads
+    $t = if (@($script:AppHeads).Count) { '' } else { Get-AllText $script:AppShown }
+    $UI.AppAll.Visibility = Get-Vis $t
+    if ($t -eq 'Select all') { $t += ' ' + @(Get-CanPick $script:AppShown).Count }
+    if ($UI.AppAll.Content -ne $t) { $UI.AppAll.Content = $t }
 }
 
 function Start-AppInstall($Rows) {
@@ -8237,7 +8499,7 @@ function Start-AppInstall($Rows) {
     Show-Ask -Title $t -Text 'winget downloads each one from its maker or the maker''s download mirror, checks the file and installs it without extra windows. Going on accepts the license terms of these apps.' -Rows $list -Yes $t.Split(' ')[0] -No 'Cancel' -Data $rows -OnYes {
         param($rows)
         $data = @($rows | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Name = $_.Name; NoAdmin = $_.NoAdmin; What = $(if ($_.New) { 'upgrade' } else { 'install' }) } })
-        foreach ($r in @($rows)) { $r.Busy = $true; $r.Badge = 'Waiting'; $r.BadgeKind = ''; $r.CmdVis = 'Collapsed'; $r.RemoveVis = 'Collapsed'; $r.Sel = $false }
+        foreach ($r in @($rows)) { $r.Put(@{ Busy = $true; Badge = 'Waiting'; BadgeKind = ''; CmdVis = 'Collapsed'; RemoveVis = 'Collapsed'; Sel = $false }) }
         Update-AppBar
         [void](Start-Work 'Installing apps' @'
 param($apps)
@@ -8257,7 +8519,7 @@ function Start-AppRemove($Row) {
     })
     Show-Ask -Safe -Title ('Uninstall {0}?' -f $Row.Name) -Text 'The app is removed with its own uninstaller. Some apps also delete their own data and settings.' -Rows $more -Yes 'Uninstall' -No 'Cancel' -Data $Row -OnYes {
         param($row)
-        $row.Busy = $true; $row.Badge = 'Waiting'; $row.BadgeKind = ''; $row.RemoveVis = 'Collapsed'; $row.CmdVis = 'Collapsed'; $row.Sel = $false; Update-AppBar
+        $row.Put(@{ Busy = $true; Badge = 'Waiting'; BadgeKind = ''; CmdVis = 'Collapsed'; RemoveVis = 'Collapsed'; Sel = $false }); Update-AppBar
         [void](Start-Work ('Removing ' + $row.Name) 'param($a) Invoke-AppJob "uninstall" @($a)' ([pscustomobject]@{ Id = $row.Id; Name = $row.Name; NoAdmin = $false }) { param($r, $tag) Complete-AppJob $r $tag 'removed' } 'main' { param($e, $tag) Stop-AppJob $e $tag } @($row))
     }
 }
@@ -8370,10 +8632,10 @@ function Start-TweakLoad {
             $o = @($script:TweakRows | Where-Object { $_.Id -eq $t.Id })[0]
             # A switch that waits for its turn or is changing right now keeps its row
             if ($o -and $o.Busy) { $o; continue }
-            $x = New-UiRow @{ Id = $t.Id; Name = $t.Name; Text = (Get-Sentence $t.Why); Group = $t.Group; Level = $t.Level; Rec = [bool]$t.Rec; On = [bool]$t.On; Mine = [bool]$t.Mine; Saved = [bool]$t.Saved; Apply = $t.Apply
+            $v = @{ Id = $t.Id; Name = $t.Name; Text = (Get-Sentence $t.Why); Group = $t.Group; Level = $t.Level; Rec = [bool]$t.Rec; On = [bool]$t.On; Mine = [bool]$t.Mine; Saved = [bool]$t.Saved; Apply = $t.Apply
                 Does = (Get-Sentence $t.Does); Notice = (Get-Sentence $t.Notice); Down = (Get-Sentence $t.Down); Where = $t.Where; Lock = [string]$t.Lock; Keep = [bool]$t.Keep; Page = [string]$t.Page; Cmd = 'tweak:flip'; MoreText = 'Details'; MoreVis = 'Collapsed'; MoreBtn = 'Visible'; OneWay = [bool]$t.OneWay }
-            # Details that are open stay open
-            if ($o) { $x.MoreVis = $o.MoreVis; $x.MoreText = $o.MoreText }
+            # A line that is there already only gets the new values: open details stay open, and the list stays where it is
+            if ($o) { foreach ($k in 'MoreVis', 'MoreText') { $v[$k] = $o[$k] }; $o.Put($v); $x = $o } else { $x = New-UiRow $v }
             Update-TweakRow $x
             $x
         })
@@ -8384,17 +8646,17 @@ function Start-TweakLoad {
 }
 
 function Update-TweakRow($R) {
-    $R.Busy = $false
-    $R.Can = -not (($R.OneWay -and $R.On) -or ($R.Lock -and -not ($R.Mine -and $R.On)) -or ($R.Keep -and $R.On -and -not $R.Mine))
-    if ($R.Lock) { $R.Badge = $R.Lock; $R.BadgeKind = '' }
-    elseif ($R.Keep -and $R.On -and -not $R.Mine) { $R.Badge = 'Already set in Windows'; $R.BadgeKind = '' }
-    elseif ($R.Mine -and $R.On) { $R.Badge = 'Set by RigCare'; $R.BadgeKind = 'good' }
-    elseif ($R.Rec -and -not $R.On) { $R.Badge = 'Recommended'; $R.BadgeKind = '' }
-    elseif ($R.Level -eq 'care' -and -not $R.On) { $R.Badge = 'Read the downside first'; $R.BadgeKind = 'warn' }
-    else { $R.Badge = ''; $R.BadgeKind = '' }
+    $can = -not (($R.OneWay -and $R.On) -or ($R.Lock -and -not ($R.Mine -and $R.On)) -or ($R.Keep -and $R.On -and -not $R.Mine))
+    $b = if ($R.Lock) { $R.Lock, '' }
+         elseif ($R.Keep -and $R.On -and -not $R.Mine) { 'Already set in Windows', '' }
+         elseif ($R.Mine -and $R.On) { 'Set by RigCare', 'good' }
+         elseif ($R.Rec -and -not $R.On) { 'Recommended', '' }
+         elseif ($R.Level -eq 'care' -and -not $R.On) { 'Read the downside first', 'warn' }
+         else { '', '' }
+    $R.Put(@{ Busy = $false; Can = $can; Badge = $b[0]; BadgeKind = $b[1] })
 }
 
-function Show-TweakPage {
+function Show-TweakPage([switch]$Top) {
     if (-not $script:TweakRows) { return }
     $q = $UI.TweakSearch.Text.Trim()
     $l = @($script:TweakRows)
@@ -8402,7 +8664,8 @@ function Show-TweakPage {
     elseif ($script:TweakCat -eq 'Recommended') { $l = @($l | Where-Object { $_.Rec }) }
     elseif ($script:TweakCat -eq 'Changed by RigCare') { $l = @($l | Where-Object { $_.Mine -or $_.Saved }) }
     $groups = @(foreach ($g in $script:TweakGroups) { $x = @($l | Where-Object { $_.Group -eq $g }); if ($x.Count) { New-UiGroup $g $x } })
-    Set-Rows $UI.TweakGroups $groups
+    $l = @(foreach ($g in $groups) { $g['All'] })
+    if (-not (Test-SameRows $script:TweakShown $l)) { $script:TweakShown = $l; Set-Rows $UI.TweakGroups $groups -Top:$Top } elseif ($Top) { $UI.TweakScroll.ScrollToTop() }
     $note = ''
     if ($groups.Count -eq 0) { $note = if ($q) { 'No tweak matches "' + $q + '".' } elseif ($script:TweakCat -eq 'Changed by RigCare') { 'RigCare has not changed any setting on this PC.' } else { 'Nothing here.' } }
     $UI.TweakNote.Text = $note; $UI.TweakNote.Visibility = Get-Vis $note
@@ -8559,8 +8822,11 @@ function Show-CleanScan($Scan) {
     $more += & $new 'deep' 'Deep Windows Update cleanup' 0 $false $dt $null ''
     $groups += New-UiGroup 'Your choice' $more
     $all += $more
-    $script:CleanRows = $all
-    Set-Rows $UI.CleanGroups $groups
+    # The same lines as on the page now: they stay and get the new values, so the list does not move
+    $old = @($script:CleanRows); $same = ($old.Count -eq $all.Count)
+    for ($i = 0; $same -and $i -lt $all.Count; $i++) { if ($old[$i].Name -cne $all[$i].Name) { $same = $false } }
+    if ($same) { for ($i = 0; $i -lt $all.Count; $i++) { $old[$i].Put($all[$i]) } }
+    else { $script:CleanRows = $all; $script:CleanHeads = $groups; Set-Rows $UI.CleanGroups $groups }
     $UI.CleanNote.Text = if ($Scan.WindowsOld) { 'A copy of your previous Windows (Windows.old) is on this drive. Remove it in Settings > System > Storage > Temporary files if you do not want to go back.' } else { '' }
     $UI.CleanNote.Visibility = Get-Vis $UI.CleanNote.Text
     Update-CleanBar
@@ -8574,6 +8840,7 @@ function Update-CleanBar {
     $UI.CleanGo.IsEnabled = ($sel.Count -gt 0 -and ($b -gt 0 -or @($sel | Where-Object { $_.Id -eq 'deep' }).Count -gt 0))
     $open = @($script:CleanRows | Where-Object { $_.Cmd2Text } | ForEach-Object { $_.App } | Select-Object -Unique)
     $UI.CleanSum.Text = if ($open.Count -gt 0) { 'Open and skipped: ' + ($open -join ', ') + '. Close them to clean their cache too.' } else { 'Untick anything you want to keep.' }
+    Update-AllText $script:CleanHeads
 }
 
 function Start-Clean {
@@ -8695,9 +8962,16 @@ function Start-StartupLoad {
             if ($note -like 'keep*') { $x.Badge = 'Keep this on: ' + ($note -replace '^keep on: ', ''); $x.BadgeKind = 'warn' } elseif ($note) { $x.Badge = $note }
             $x
         })
+        # The same apps as on the page now: their lines stay and get the new values. One that is changing right now is left alone.
+        $old = @($script:StartRows); $same = ($rows.Count -gt 0 -and $old.Count -eq $rows.Count)
+        for ($i = 0; $same -and $i -lt $rows.Count; $i++) { if ($old[$i].Name -cne $rows[$i].Name -or $old[$i].Badge -cne $rows[$i].Badge) { $same = $false } }
+        if ($same) {
+            for ($i = 0; $i -lt $rows.Count; $i++) { if ($old[$i].Can) { $old[$i].Put(@{ On = $rows[$i].On; Text = $rows[$i].Text; TextVis = $rows[$i].TextVis; App = $rows[$i].App }) } }
+            $rows = $old
+        }
         $free = @($rows | Where-Object { $_.Badge -notlike 'Keep*' }); $keep = @($rows | Where-Object { $_.Badge -like 'Keep*' })
         $g = @(); if ($free.Count) { $g += New-UiGroup 'Your choice' $free }; if ($keep.Count) { $g += New-UiGroup 'Better left on' $keep }
-        Set-Rows $UI.StartGroups $g
+        if (-not $same) { Set-Rows $UI.StartGroups $g }
         $on = @($rows | Where-Object { $_.On }).Count
         $UI.StartNote.Text = if ($rows.Count -eq 0) { 'No apps start with Windows on this PC.' } else { '{0} of {1} apps start with Windows.' -f $on, $rows.Count }
         $script:StartRows = $rows
@@ -8729,7 +9003,7 @@ function Start-BloatLoad {
         if ($junk.Count) { $g += New-UiGroup 'Most people never use these' $junk }
         if ($own.Count) { $g += New-UiGroup 'Your choice' $own 'Some people use these, so none are ticked.' }
         Set-Rows $UI.BloatGroups $g
-        $script:BloatRows = @($junk) + @($own)
+        $script:BloatRows = @($junk) + @($own); $script:BloatHeads = $g
         $UI.BloatNote.Text = if ($script:BloatRows.Count -eq 0) { 'No preinstalled extras found. This PC is clean.' } else { '' }
         $UI.BloatNote.Visibility = Get-Vis $UI.BloatNote.Text
         $back = @(foreach ($p in @($r.Removed)) { New-UiRow @{ Name = $p.Name; Text = ''; Cmd = 'bloat:back'; CmdText = 'Put back'; App = $p; Glyph = (Get-Glyph 'bloat' $p.Name) } })
@@ -8742,6 +9016,7 @@ function Update-BloatBar {
     $n = @($script:BloatRows | Where-Object { $_.Sel }).Count
     $UI.BloatGo.Content = if ($n -eq 0) { 'Remove' } elseif ($n -eq 1) { 'Remove 1 app' } else { "Remove $n apps" }
     $UI.BloatGo.IsEnabled = ($n -gt 0)
+    Update-AllText $script:BloatHeads
 }
 
 function Start-BloatRemove {
@@ -9079,6 +9354,15 @@ function Update-About {
         $x
     })
     $g += New-UiGroup 'Colors' $look
+    $mo = if ($script:Motion) { $script:Motion } else { 'windows' }
+    $g += New-UiGroup 'Animations' @(foreach ($t in @(
+            @('on', 'On', 'Pages, switches and cards move a little when you use them.', 0xE768),
+            @('windows', 'Same as Windows', $(if ([Windows.SystemParameters]::ClientAreaAnimation) { 'Windows has its animations on, so RigCare does too.' } else { 'Windows has its animations off, so RigCare only fades softly.' }), 0xE770),
+            @('off', 'Off', 'Nothing moves or fades.', 0xE769))) {
+        $x = New-UiRow @{ Id = $t[0]; Name = $t[1]; Text = $t[2]; Cmd = 'about:motion'; CmdText = $(if ($mo -eq $t[0]) { '' } else { 'Use this' }); Glyph = [string][char]$t[3] }
+        if ($mo -eq $t[0]) { $x.Badge = 'In use'; $x.BadgeKind = 'good' }
+        $x
+    })
     $g += New-UiGroup 'How it keeps your PC safe' @(
         (New-UiRow @{ Glyph = [string][char]0xE8B7; Name = 'Your files are never touched'; Text = 'Desktop, Documents, Downloads, Pictures, Videos, game saves, passwords, logins, history and bookmarks are not on any list in RigCare.' }),
         (New-UiRow @{ Glyph = [string][char]0xE7A7; Name = 'Every setting can go back'; Text = 'The old value of a setting is saved before it is changed. Tweaks > Put everything back uses that. Deleted files cannot come back, so the Clean up page shows them first.'; Cmd = 'about:data'; CmdText = 'Open the saved data' }),
@@ -9154,8 +9438,22 @@ function Get-IconPng([int]$Size) {
 $script:Pages = @('home', 'apps', 'tweaks', 'clean', 'startup', 'bloat', 'games', 'net', 'repair', 'windows', 'about')
 $script:Seen = @{}
 
+$script:AllDrawn = $false    # the long lists are drawn completely, not only what is on the screen
+
+# Only the lines on the screen are drawn, and a screen reader does not find the others. Many programs
+# listen to a window, so it has to be one of these: for everybody else the lists stay fast.
+function Test-Reader {
+    return [Windows.Automation.Peers.AutomationPeer]::ListenerExists('AutomationFocusChanged') -and
+           [bool](Get-Process -Name 'Narrator', 'nvda', 'jfw' -ErrorAction SilentlyContinue)
+}
+
 function Show-Page([string]$Name) {
+    if (-not $script:AllDrawn -and (Test-Reader)) {
+        $script:AllDrawn = $true
+        foreach ($n in 'AppGroups', 'TweakGroups', 'CleanGroups', 'StartGroups') { [Windows.Controls.VirtualizingPanel]::SetIsVirtualizing($UI[$n], $false) }
+    }
     foreach ($p in $script:Pages) { $UI["P_$p"].Visibility = if ($p -eq $Name) { 'Visible' } else { 'Collapsed' } }
+    if ($script:PageNow -and $script:PageNow -ne $Name) { Start-Move $UI["P_$Name"] 180 -Y 10 -Fade 0 }
     $script:PageNow = $Name
     Set-FrameColor
     foreach ($n in $script:NavButtons) { if ($n.Tag -eq "go:$Name" -and -not $n.IsChecked) { $n.IsChecked = $true } }
@@ -9163,7 +9461,7 @@ function Show-Page([string]$Name) {
     $script:Seen[$Name] = $true
     switch ($Name) {
         'home' { Update-Home }
-        'apps' { Open-AppsPage }
+        'apps' { Open-AppsPage; Start-LogoLoad }
         # Settings can have been changed somewhere else since
         'tweaks' { if ($script:Shared.U -and -not (Test-Working 'look') -and (-not $script:TweakRows -or (-not $first -and -not (Test-Working)))) { Start-TweakLoad } }
         'clean' { if ($first) { Start-CleanScan; Start-LogoLoad } }
@@ -9177,6 +9475,21 @@ function Show-Page([string]$Name) {
     }
 }
 
+# While nothing else happens, the biggest pages are made ready, so the first click opens them at once
+$script:Early = @('apps', 'tweaks', 'repair')
+
+function Step-Early {
+    if ($script:Early.Count -eq 0 -or -not $script:TweakRows -or -not $script:AppState -or $script:AskNow -or $script:Waiting.Count -gt 0) { return }
+    foreach ($l in $script:Lanes.Values) { if ($l -and $l.Work) { return } }
+    if ([Windows.Input.Mouse]::LeftButton -eq 'Pressed') { return }
+    $p = $script:Early[0]; $script:Early = @($script:Early | Where-Object { $_ -ne $p })
+    if ($script:PageNow -eq $p -or $script:Seen[$p]) { return }
+    if ($p -eq 'apps') { Open-AppsPage } elseif ($p -eq 'repair') { Open-RepairPage }
+    # Hidden: it gets its place and its lines, but nothing of it is on the screen
+    $UI["P_$p"].Visibility = 'Hidden'
+    try { $UI["P_$p"].UpdateLayout() } finally { $UI["P_$p"].Visibility = 'Collapsed' }
+}
+
 # Every button has a command in its Tag. $Row is the line the button is on.
 function Invoke-Command2([string]$Cmd, $Row) {
     $p = $Cmd.Split([char[]]':', 2)
@@ -9187,8 +9500,8 @@ function Invoke-Command2([string]$Cmd, $Row) {
         'panel' { $x = @($script:PanelList | Where-Object { $_[0] -eq $arg })[0]; if ($x) { Open-Panel $x[1] }; return }
         'guide' { if ($arg -eq 'open') { if ($script:GuideApp) { Open-ForUser $script:GuideApp.Path } } else { Show-Guide $arg }; return }
     }
-    if ($Cmd -like 'apps:cat:*') { $script:AppCat = $Cmd.Substring(9); $UI.AppSearch.Text = ''; Show-AppList -Top; return }
-    if ($Cmd -like 'tweak:cat:*') { $script:TweakCat = $Cmd.Substring(10); $UI.TweakSearch.Text = ''; Show-TweakPage; return }
+    if ($Cmd -like 'apps:cat:*') { $script:AppCat = $Cmd.Substring(9); $UI.AppSearch.Text = ''; Show-AppList -Top; Start-Move $UI.AppGroups 140 -Y 6 -Fade 0; return }
+    if ($Cmd -like 'tweak:cat:*') { $script:TweakCat = $Cmd.Substring(10); $UI.TweakSearch.Text = ''; Show-TweakPage -Top; Start-Move $UI.TweakGroups 140 -Y 6 -Fade 0; return }
     if ($Cmd -like 'apps:set:*') {
         $s = @($script:AppSets | Where-Object { $_.Name -eq $Cmd.Substring(9) })[0]
         $n = @(foreach ($id in $s.Ids) { $r = $script:AppRowById[$id]; if ($r -and -not $r.Have -and -not $r.Busy) { $r.Sel = $true; $r.Name } })
@@ -9223,6 +9536,8 @@ function Invoke-Command2([string]$Cmd, $Row) {
         'app:web' { if ($Row.Url -like 'https://*') { Open-Page $Row.Url } }
         'app:one' { Start-AppInstall @($Row) }
         'app:remove' { Start-AppRemove $Row }
+        'apps:all' { Set-AllPicks $script:AppShown; Update-AppBar }
+        'pick:all' { Set-AllPicks $Row['All']; switch ($script:PageNow) { 'apps' { Update-AppBar } 'clean' { Update-CleanBar } 'bloat' { Update-BloatBar } } }
         'apps:none' { foreach ($r in @(Get-PickedApps)) { $r.Sel = $false }; Update-AppBar }
         'apps:install' { Start-AppInstall @(Get-PickedApps) }
         'apps:save' { Save-AppList }
@@ -9255,6 +9570,7 @@ function Invoke-Command2([string]$Cmd, $Row) {
         'about:keep' { Start-Keep }
         'about:unkeep' { Start-Unkeep }
         'about:theme' { Set-ThemeChoice $Row.Id }
+        'about:motion' { Set-MotionChoice $Row.Id }
         'theme:light' { if ($script:ThemePicked -ne 'light') { Set-ThemeChoice 'light' } }
         'theme:dark' { if ($script:ThemePicked -ne 'dark') { Set-ThemeChoice 'dark' } }
         'about:data' { Open-ForUser (Split-Path -Parent $script:StateFile) }
@@ -9309,6 +9625,10 @@ function New-RigWindow {
     $script:Win.Width = [math]::Min(1180, $wa.Width); $script:Win.Height = [math]::Min(780, $wa.Height)
     $global:UI = @{}
     foreach ($m in [regex]::Matches($script:Xaml, 'x:Name="(\w+)"')) { $n = $m.Groups[1].Value; $c = $script:Win.FindName($n); if ($c) { $UI[$n] = $c } }
+    # The part of a long list that scrolls
+    foreach ($n in 'App', 'Tweak') { $l = $UI[$n + 'Groups']; [void]$l.ApplyTemplate(); $UI[$n + 'Scroll'] = $l.Template.FindName('Scroll', $l) }
+    $script:Ease = New-Object Windows.Media.Animation.CubicEase; $script:Ease.EasingMode = 'EaseOut'; $script:Ease.Freeze()
+    $script:Motion = [string](Get-State).Motion
     $script:NavButtons = @(Get-NavButtons $UI.Root)
     Set-Theme ([string](Get-State).Theme)
     Add-Logo
@@ -9319,8 +9639,34 @@ function New-RigWindow {
         param($s, $e)
         try {
             $b = $e.OriginalSource
-            if ($b.Tag -is [string] -and $b.Tag) { Invoke-Command2 $b.Tag $b.DataContext }
+            if ($b.Tag -isnot [string] -or -not $b.Tag) { return }
+            $on = $b.IsChecked
+            Invoke-Command2 $b.Tag $b.DataContext
+            # Only when it is still where the click put it
+            if ($b -is [Windows.Controls.CheckBox] -and $b.IsChecked -eq $on) { Show-Tick $b }
+            elseif ($b.Tag -eq 'row:more' -and $b.DataContext.MoreVis -eq 'Visible') { Start-Move (Get-RowPart $b 'more') 160 -Y -6 -Fade 0 }
         } catch { Show-Toast ('Something went wrong: ' + $_.Exception.Message) }
+    })
+    # A card or a line with a tick box: a click anywhere on it, pressed and let go on the same one
+    $UI.Pages.Add_MouseLeftButtonDown({ param($s, $e) try { $script:CardDown = Get-Card $e.OriginalSource; $script:CardRow = if ($script:CardDown) { $script:CardDown.DataContext } } catch { $script:CardDown = $null } })
+    $UI.Pages.Add_MouseLeftButtonUp({
+        param($s, $e)
+        $c = $script:CardDown; $script:CardDown = $null
+        if (-not $c) { return }
+        try { if ([object]::ReferenceEquals((Get-Card $e.OriginalSource), $c) -and [object]::ReferenceEquals($c.DataContext, $script:CardRow)) { Invoke-Card $c } }
+        catch { Show-Toast ('Something went wrong: ' + $_.Exception.Message) }
+    })
+    # The mouse wheel goes as far as in other programs: one row of cards. By itself a window
+    # like this goes less than half of that, but just as far for every tiny step of a touchpad.
+    $UI.Root.Add_PreviewMouseWheel({
+        param($s, $e)
+        try {
+            $v = Get-Scroller $e.OriginalSource
+            if (-not $v) { return }
+            $lines = [Windows.SystemParameters]::WheelScrollLines
+            $v.ScrollToVerticalOffset($v.VerticalOffset - $e.Delta / 120 * $(if ($lines -lt 0) { $v.ViewportHeight } else { $lines * 40 }))
+            $e.Handled = $true
+        } catch {}
     })
     # A screen reader can pick a side of the switch without a click
     $UI.ThemeLight.Add_Checked({ try { if ($script:ThemeNow -ne 'light') { Set-ThemeChoice 'light' } } catch {} })
@@ -9331,7 +9677,7 @@ function New-RigWindow {
     $UI.Toast.Add_MouseLeftButtonUp({ $script:ToastUntil = $null; $UI.Toast.Visibility = 'Collapsed' })
     # Back from the Settings app, where Windows made you change something by hand
     $script:Win.Add_Activated({ try { if ($script:ReadAgain) { $script:ReadAgain = $false; Start-TweakLoad } } catch {} })
-    $UI.TweakSearch.Add_TextChanged({ try { Show-TweakPage } catch {} })
+    $UI.TweakSearch.Add_TextChanged({ try { Show-TweakPage -Top } catch {} })
     $script:Win.Add_PreviewKeyDown({
         param($s, $e)
         try {
@@ -9356,6 +9702,7 @@ function New-RigWindow {
     $script:Clock.Add_Tick({
         try {
             Step-Work
+            Step-Early
             if ($script:ToastUntil -and (Get-Date) -gt $script:ToastUntil) { $UI.Toast.Visibility = 'Collapsed'; $script:ToastUntil = $null }
             if ($script:UpdJob) { Receive-UpdateCheck; if (-not $script:UpdJob) { Update-NewBox } }
         } catch {}
@@ -9384,6 +9731,7 @@ function Start-First {
         $script:Shared.U = $r.U
         $script:U = $r.U; $script:StateFile = $r.StateFile
         if ($script:ThemePicked) { Set-ThemeChoice $script:ThemePicked } else { Set-Theme ([string](Get-State).Theme) }
+        $script:Motion = [string](Get-State).Motion
         Update-Home
         if ($script:PageNow -eq 'about') { Update-About }
         Start-HomeLoad

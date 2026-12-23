@@ -31,7 +31,7 @@ Want to keep it? **About and settings > Keep RigCare on this PC** adds it to the
 | Page | What you can do there |
 |---|---|
 | **Home** | What is due on your PC, and when each job was last done. Below it a check of the RAM speed (is XMP or EXPO on?), the monitor's refresh rate, the graphics driver, the drives and more. **Quick Boost** does the safe basics in one go, after it shows you the list. |
-| **Apps** | 194 apps in one list: browsers, game launchers, chat, music, creative apps, office, tools, security, coding. Tick what you want and install it all at once, update everything, or uninstall. Ready-made sets (Everyday, Gaming, Creator, Office and school, Coding, Check this PC), and you can save your own list for the next PC. |
+| **Apps** | 194 apps in one list: browsers, game launchers, chat, music, creative apps, office, tools, security, coding. Click what you want and install it all in one go, update everything at once (**Select all**), or uninstall. Ready-made sets (Everyday, Gaming, Creator, Office and school, Coding, Check this PC), and you can save your own list for the next PC. |
 | **Tweaks** | Over 60 switches that show how your PC is set right now. Each one says what it does, what you will notice, the downside, and exactly what it changes. Switching one off puts your old setting back. |
 | **Clean up** | Temp files, browser, Discord, Steam and launcher caches, crash dumps, Windows Update leftovers and old shader files. Afterwards you can see every deleted file with its full path and size, and open the list as a text file. |
 | **Startup apps** | Choose what starts with Windows. The same switch as in Task Manager. |
@@ -45,7 +45,7 @@ Want to keep it? **About and settings > Keep RigCare on this PC** adds it to the
 
 ![The Tweaks page](images/tweaks.png)
 
-Prefer dark? The **Light / Dark** switch sits above **About and settings**. RigCare opens in light the first time and then remembers what you pick.
+Prefer dark? The **Light / Dark** switch sits above **About and settings**. RigCare opens in light the first time and then remembers what you pick. Its short animations follow the setting of Windows; you can switch them on or off yourself in **About and settings**.
 
 ![The home page in dark](images/dark.png)
 
@@ -59,7 +59,7 @@ Prefer dark? The **Light / Dark** switch sits above **About and settings**. RigC
 - **It does not break Windows.** It never switches Windows updates off for good, never removes Edge, the Microsoft Store, the Xbox apps or Windows Security, and never turns off security features.
 - **Open apps are only closed if you say so,** and Windows itself and game anti-cheat never are.
 - **It never restarts the PC by itself.** A restart you choose counts down 30 seconds, and you can cancel it.
-- **It is one plain text file.** Open `RigCare.bat` in Notepad and read every line it runs.
+- **It is one plain text file.** Open `RigCare.bat` in Notepad and read every line it runs, or read it here in smaller PowerShell files: [src](src).
 
 **"Windows protected your PC", or an antivirus warning?** SmartScreen warns about any new file from the internet that few people have run yet. Some antivirus programs also flag any script that asks for admin rights. Click **More info > Run anyway**, or read the file first: every line is in this repository.
 
@@ -102,11 +102,11 @@ Windows 10 or 11. RigCare uses the PowerShell that comes with Windows, so there 
 
 ## Making a release
 
-1. Raise `$script:Version` in `RigCare.bat` and add a `## vX.Y` section to `CHANGELOG.md`: it becomes the release notes.
-2. Keep Windows line endings (CRLF) in `RigCare.bat` and `READ ME.txt`. `.gitattributes` takes care of the `.bat`; `git ls-files --eol` should show `w/crlf` for both.
-3. Keep `RigCare.bat` ASCII only, and keep its last line: the one-line command uses it to notice a download that was cut off.
-4. When the list of apps changes, `images/app-icons.png` and `$script:IconHash` in `RigCare.bat` have to change with it: the logos are in the order of the list, and RigCare shows them only when the picture matches.
-5. Push to `main`: the workflow publishes the release with three files, the zip, the bare `RigCare.bat` and `app-icons.png`. The one-line command and the Update button download the bare file, so the names must stay the same.
+1. Change the files in [src](src), never `RigCare.bat` itself. Raise `$script:Version` in `src/10-settings-and-screen.ps1` and add a `## vX.Y` section to `CHANGELOG.md`: it becomes the release notes. Then run `powershell -ExecutionPolicy Bypass -File src\build.ps1`: it joins the files into a new `RigCare.bat`.
+2. Keep Windows line endings (CRLF) in `RigCare.bat` and `READ ME.txt`. `.gitattributes` and `build.ps1` take care of the `.bat`; `git ls-files --eol` should show `w/crlf` for both.
+3. Keep the files in `src` ASCII only, and keep the last line of the last one: the one-line command uses it to notice a download that was cut off.
+4. When the list of apps changes, `images/app-icons.png` and `$script:IconHash` in `src/31-list-of-apps.ps1` have to change with it: the logos are in the order of the list, and RigCare shows them only when the picture matches.
+5. Push to `main`: the workflow checks that `RigCare.bat` fits the files in `src`, then publishes the release with three files, the zip, the bare `RigCare.bat` and `app-icons.png`. The one-line command and the Update button download the bare file, so the names must stay the same.
 
 ## License
 
