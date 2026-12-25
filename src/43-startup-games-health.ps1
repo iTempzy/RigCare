@@ -107,24 +107,6 @@ function Get-GpuGuideRows([string]$Tier, [bool]$Mine) {
     return $out.ToArray()
 }
 
-function Invoke-NetTest {
-    $link = Get-NetLink
-    $rx0 = $null
-    try { $rx0 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes } catch {}
-    $t0 = Get-Date
-    $gw = $null
-    if ($link.Gateway) { $gw = Get-PingStats $link.Gateway 20 'Testing your router' }
-    $hosts = if ($link.V6) { @('2606:4700:4700::1111', '2001:4860:4860::8888') } else { @('1.1.1.1', '8.8.8.8') }
-    $net = Get-PingStats $hosts[0] 20 'Testing the internet'
-    if (-not $net.Ok) { $net = Get-PingStats $hosts[1] 10 'Testing the internet' }
-    $rate = 0.0
-    try {
-        $rx1 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes
-        if ($null -ne $rx0) { $rate = [math]::Max(0.0, ($rx1 - $rx0) / [math]::Max(1.0, ((Get-Date) - $t0).TotalSeconds)) }
-    } catch {}
-    return [pscustomobject]@{ Link = $link; Gw = $gw; Net = $net; Verdicts = (Get-NetVerdicts $link $gw $net $rate) }
-}
-
 # The DNS page: what is used now, how fast each one answers, and your old one if saved
 function Get-DnsState([bool]$Measure) {
     $link = Get-NetLink
@@ -146,43 +128,88 @@ function Get-DnsState([bool]$Measure) {
     return [pscustomobject]@{ Link = $link; Info = $info; Old = $old; Speed = $speed; CanSet = [bool]($script:IsAdmin -and $info.IfIndex -and $link.Kind -ne 'other') }
 }
 
-# Switches the DNS ('auto', 'cloudflare', 'google', 'quad9' or 'old'). Returns ok, reverted or an error.
+# The name Windows gives the network this adapter is in (for Wi-Fi: its name)
+function Get-NetworkName([int]$IfIndex) {
+    try { return [string]@(Get-NetConnectionProfile -InterfaceIndex $IfIndex -ErrorAction Stop)[0].Name } catch { return '' }
+}
+
+# Is this PC now in the network the saved DNS belongs to?
+function Test-OldNetwork($St) {
+    $old = $St.Old; $now = $St.Info
+    # Saved by RigCare 2.2 or older, without a name: then it is this one when Windows still has that DNS here
+    if (-not $old.PSObject.Properties['Net']) { return (@($now.Net4).Count -gt 0 -and (@($now.Net4) -join ',') -eq (@($old.V4) -join ',')) }
+    $was = [string]$old.Net; $is = Get-NetworkName $now.IfIndex
+    # (no name could be read when it was saved: names are tested after the switch anyway)
+    if (-not $was -or $was -eq $is) { return $true }
+    # Windows can give a network a new number ("Home 2"): with the same router it is the same one
+    if (-not $old.Gw -or [string]$old.Gw -ne [string]$St.Link.Gateway) { return $false }
+    return (-not $is -or ($was -replace ' \d+$', '') -eq ($is -replace ' \d+$', ''))
+}
+
+# Keeps a DNS you set yourself (not one of the list), so it can go back: the one of the adapter, and
+# the one of this network. What another program sets is not yours, and that program puts it back by
+# itself. Returns $false when it could not be saved.
+function Save-OwnDns($St) {
+    $now = $St.Info
+    $list = @($script:DnsList | ForEach-Object { @($_.V4) + @($_.V6) })
+    $net = @(@($now.Net4) + @($now.Net6) | Where-Object { $_ -and $list -notcontains $_ }).Count -gt 0
+    # (your router, typed in for a Wi-Fi with a fixed IP address, counts as Automatic but does not come back by itself)
+    $own = -not $now.Other -and -not $now.OneNet -and ($now.Id -eq 'hand' -or ($now.Fixed -and $St.Link.Kind -eq 'wifi' -and $now.Id -eq 'auto' -and @($now.Own4).Count -gt 0))
+    if (-not $own -and -not $net) { return $true }
+    $b = [ordered]@{ Alias = $now.Alias; V4 = @(); V6 = @(); OneNet = $false; Net = ''; Gw = [string]$St.Link.Gateway; N4 = @(); N6 = @() }
+    if ($own) { $b.V4 = @($now.Own4); $b.V6 = @($now.Own6) }
+    elseif ($St.Old -and -not $St.Old.OneNet) { $b.V4 = @($St.Old.V4 | Where-Object { $_ }); $b.V6 = @($St.Old.V6 | Where-Object { $_ }) }
+    else { $b.V4 = @($now.Net4); $b.V6 = @($now.Net6); $b.OneNet = $true }
+    if ($net) { $b.Net = Get-NetworkName $now.IfIndex; if (-not $b.OneNet) { $b.N4 = @($now.Net4); $b.N6 = @($now.Net6) } }
+    $s = Get-State
+    $s.DnsBackup = ConvertTo-Json -Compress -InputObject ([pscustomobject]$b)
+    $mine = [string]$s.DnsBackup
+    Save-State $s
+    return ([string](Get-State).DnsBackup -ceq $mine)
+}
+
+# Switches the DNS ('auto', 'cloudflare', 'google', 'quad9' or 'old'). Get-DnsAnswer says what the answers mean.
 function Set-DnsChoice([string]$Id) {
     $st = Get-DnsState $false
     if (-not $st.CanSet) { return 'error: this connection cannot be changed here' }
+    $now = $st.Info; $forNet = $false; $router = $false; $wifi = $st.Link.Kind -eq 'wifi'; $n4 = @(); $n6 = @()
     if ($Id -eq 'old') {
         if (-not $st.Old) { return 'error: no old DNS is saved' }
-        $v4 = @(if (-not $st.Old.OneNet) { $st.Old.V4 }); $v6 = @($st.Old.V6)
-        foreach ($a in @($v4) + @($v6)) { $ip = $null; if (-not [Net.IPAddress]::TryParse([string]$a, [ref]$ip)) { return 'error: the saved DNS is damaged' } }
+        $v4 = @($st.Old.V4 | Where-Object { $_ }); $v6 = @($st.Old.V6 | Where-Object { $_ })
+        $n4 = @($st.Old.N4 | Where-Object { $_ }); $n6 = @($st.Old.N6 | Where-Object { $_ })
+        foreach ($a in $v4 + $v6 + $n4 + $n6) { $ip = $null; if (-not [Net.IPAddress]::TryParse([string]$a, [ref]$ip)) { return 'error: the saved DNS is damaged' } }
+        # It was set for one network only, so it goes back to that one and to no other
+        $here = Test-OldNetwork $st
+        if ($st.Old.OneNet) { $forNet = $true; if (-not $here) { return 'away' } }
+        if (-not $here) { $n4 = @(); $n6 = @() }
     } else {
         $p = @($script:DnsList | Where-Object { $_.Id -eq $Id })[0]
         if (-not $p) { return 'error: unknown DNS' }
         $v4 = @($p.V4); $v6 = @($p.V6)
+        # With a fixed IP address nothing comes from the router by itself: then the router is the DNS.
+        # Not on Wi-Fi: there the fixed address is for one network, and the DNS of the adapter for all.
+        if ($Id -eq 'auto' -and $now.Fixed) {
+            if ($wifi) { return 'fixed' }
+            if ($st.Link.Gateway) { $v4 = @($st.Link.Gateway); $router = $true }
+        }
+        if (-not (Save-OwnDns $st)) { return 'error: your old DNS could not be saved, so nothing was changed' }
     }
-    # A DNS you set by hand yourself (not one of the list) is kept, so it can go back
-    # (Automatic leaves the DNS of one Wi-Fi network as it is: nothing to save then)
-    if ($st.Info.Id -eq 'hand' -and $Id -ne 'old' -and -not ($Id -eq 'auto' -and $st.Info.OneNet -and @($st.Info.Hand6).Count -eq 0)) {
-        $s = Get-State
-        $s.DnsBackup = ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ Alias = $st.Info.Alias; V4 = @($st.Info.Hand4); V6 = @($st.Info.Hand6); OneNet = [bool]$st.Info.OneNet })
-        $mine = [string]$s.DnsBackup
-        Save-State $s
-        if ([string](Get-State).DnsBackup -cne $mine) { return 'error: your old DNS could not be saved, so nothing was changed' }
+    $r = Switch-Dns $now $v4 $v6 ([bool]$st.Link.V6) $forNet ($Id -eq 'auto')
+    if ($r -ne 'ok') { return $r }
+    if ($Id -eq 'old') {
+        if ($n4.Count + $n6.Count -gt 0) { try { Set-NetworkDns $now.Guid $n4 $n6 } catch {} }
+        $s = Get-State; $s.DnsBackup = ''; Save-State $s; return 'ok'
     }
-    $r = Switch-Dns $st.Info $v4 $v6 ([bool]$st.Link.V6)
-    # An adapter without a DNS is also how it was before, for a DNS of one Wi-Fi network: nothing is left to put back
-    if ($r -eq 'ok' -and $Id -eq 'auto' -and $st.Old -and $st.Old.OneNet -and @($st.Old.V6).Count -eq 0) { $s = Get-State; $s.DnsBackup = ''; Save-State $s }
-    # Automatic, but this Wi-Fi network has a DNS of its own in Windows Settings. The second look
-    # is there in case Windows still reports the old one for a moment.
-    if ($r -eq 'ok' -and $Id -eq 'auto' -and (Get-DnsInfo $st.Link).OneNet) {
-        Start-Sleep -Milliseconds 800
-        if ((Get-DnsInfo $st.Link).OneNet) { return 'own' }
+    if ($Id -ne 'auto') { return 'ok' }
+    if ($router) { return 'router' }
+    # Is it really Automatic now? Windows can still tell the old one for a moment.
+    for ($i = 0; $i -lt 6; $i++) {
+        $is = Get-DnsInfo $st.Link
+        if ($is.Id -eq 'auto') { return $(if ($wifi -and (@($now.Net4).Count + @($now.Net6).Count) -gt 0) { 'wifi' } else { 'ok' }) }
+        Start-Sleep -Milliseconds 500
     }
-    if ($r -eq 'ok' -and $Id -eq 'old') {
-        $s = Get-State; $s.DnsBackup = ''; Save-State $s
-        # It was set for one Wi-Fi network, and the one in use now does not have it
-        if ($st.Old.OneNet) { Start-Sleep -Milliseconds 800; if (-not (Get-DnsInfo $st.Link).OneNet) { return 'away' } }
-    }
-    return $r
+    if ($is.Other) { return 'app' }
+    return 'stays'
 }
 
 # --------------------------------------------------------------- Windows health --

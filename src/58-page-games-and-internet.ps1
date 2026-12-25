@@ -65,26 +65,17 @@ function Show-Guide([string]$Tier) {
 # -------------------------------------------------------------- internet page --
 
 function Start-NetTest {
-    $UI.NetBtn.IsEnabled = $false; $UI.NetNote.Text = 'Testing. This takes about 10 seconds.'
+    $UI.NetBtn.IsEnabled = $false; $UI.NetNote.Text = 'Testing. This takes about 7 seconds.'
     [void](Start-Work 'Testing the connection' 'Invoke-NetTest' $null {
         param($r)
         $UI.NetBtn.IsEnabled = $true; $UI.NetBtn.Content = 'Test again'
         $how = switch ($r.Link.Kind) { 'wifi' { 'Wi-Fi' + $(if ($r.Link.Band) { ' ' + $r.Link.Band + ' GHz' } else { '' }) + $(if ($null -ne $r.Link.Signal) { ', signal ' + $r.Link.Signal + '%' } else { '' }) } 'cable' { 'Cable' } 'other' { 'VPN or virtual adapter' } default { 'Not connected' } }
         $UI.NetNote.Text = $how + $(if ($r.Link.Mbps -gt 0) { ', link speed {0:N0} Mbps' -f $r.Link.Mbps } else { '' })
-        $UI.NetNums.Children.Clear()
-        $num = {
-            param([string]$Big, [string]$Small)
-            $p = New-Object Windows.Controls.StackPanel; $p.Margin = '18,14,10,14'
-            $a = New-Object Windows.Controls.TextBlock; $a.Text = $Big; $a.FontSize = 24; $a.FontFamily = $script:Win.FindResource('Head'); $a.FontWeight = 'SemiBold'
-            $b = New-Object Windows.Controls.TextBlock; $b.Text = $Small; $b.Style = $script:Win.FindResource('Muted')
-            [void]$p.Children.Add($a); [void]$p.Children.Add($b); [void]$UI.NetNums.Children.Add($p)
-        }
-        if ($r.Gw -and $r.Gw.Ok) { & $num ('{0:N0} ms' -f $r.Gw.Avg) 'to your router' }
-        if ($r.Net.Ok) {
-            & $num ('{0:N0} ms' -f $r.Net.Avg) 'ping to the internet'
-            & $num ('{0:N1} ms' -f $r.Net.Jitter) 'how much ping jumps'
-            & $num ('{0:N0}%' -f $r.Net.Loss) 'packets lost'
-        } else { & $num 'No answer' 'from the internet' }
+        # One table: your router, then the cities, the closest first. The verdict is about the marked one.
+        $far = [math]::Max(80.0, [double](@($r.Places | ForEach-Object { $_.Avg }) | Measure-Object -Maximum).Maximum)
+        $line = { param($What, $S, $Main) New-UiRow @{ Name = $What; Size = $(if ($S.Avg -lt 1) { 'under 1 ms' } else { '{0:N0} ms' -f $S.Avg }); Pct = [math]::Max(1.0, $S.Avg / $far * 100); Main = $Main } }
+        Set-Rows $UI.NetPlaces @(if ($r.Gw -and $r.Gw.Ok) { & $line 'Your router' $r.Gw $false }; foreach ($p in $r.Places) { & $line $p.City $p ($p.City -eq $r.Net.City) })
+        $UI.NetFacts.Text = if ($r.Net.Ok) { 'On the way to {0}, ping jumps by {1:N1} ms and {2:N0}% of the packets get lost.' -f $r.Net.City, $r.Net.Jitter, $r.Net.Loss } else { 'No answer from Europe.' }
         $rows = @(); $last = $null
         foreach ($v in @($r.Verdicts)) {
             if ($v[0] -eq 'hint' -and $last) { $last.Text = ($last.Text + ' ' + $v[1]).Trim(); $last.TextVis = 'Visible' }
@@ -102,7 +93,7 @@ function Start-DnsLoad([bool]$Measure = $false) {
 
 function Show-DnsState($R) {
     $script:DnsNow = $R
-    $UI.DnsNote.Text = if ($R.Info.IfIndex) { 'Now: ' + $R.Info.Label } else { 'No internet connection found.' }
+    $UI.DnsNote.Text = if ($R.Info.IfIndex) { 'Now: ' + $R.Info.Label + $(if ($script:IsAdmin -and $R.Link.Kind -eq 'other') { '. This is a VPN or a mobile connection: change the DNS in its own app.' } else { '' }) } else { 'No internet connection found.' }
     $best = $null
     foreach ($k in $R.Speed.Keys) { if ($null -ne $R.Speed[$k] -and ($null -eq $best -or $R.Speed[$k] -lt $R.Speed[$best])) { $best = $k } }
     $rows = @(foreach ($p in $script:DnsList) {
@@ -120,15 +111,17 @@ function Show-DnsState($R) {
 function Start-DnsSet($Row) {
     if (-not (Test-CanChange)) { return }
     $ask = if ($Row.Id -eq 'quad9') { 'Quad9 also refuses addresses of known malware and scam sites.' } else { '' }
-    Show-Ask -Title ('Switch the DNS to {0}?' -f $Row.Name) -Text (('It changes the DNS of "{0}" only, and checks that names still work. If they do not, your old DNS goes back by itself. {1}' -f $script:DnsNow.Info.Alias, $ask).Trim() + ' On a work or school PC, leave it on Automatic.') -Yes 'Switch' -No 'Cancel' -Data $Row.Id -OnYes {
-        param($id)
-        [void](Start-Work 'Switching the DNS' 'param($id) Set-DnsChoice $id' $id {
-            param($r)
-            if ($r -eq 'ok') { Show-Toast 'DNS switched, and names work.' } elseif ($r -eq 'reverted') { Show-Toast 'Names did not work with that DNS, so your old one was put back.' 10 }
-            elseif ($r -eq 'own') { Show-Toast 'This network has its own DNS, set in Windows Settings, and that one is in use now. To change it: Settings > Network & internet > Wi-Fi > the properties of your network.' 15 }
-            elseif ($r -eq 'away') { Show-Toast 'Your old DNS was set for one Wi-Fi network only, and not for this one. Here it is Automatic now. In that network, Windows uses your old DNS again by itself.' 15 }
-            else { Show-Toast ('The DNS was not changed. ' + ($r -replace '^error: ', '')) 10 }
+    $net = $Row.Id -eq 'auto' -and (@($script:DnsNow.Info.Net4).Count + @($script:DnsNow.Info.Net6).Count) -gt 0
+    $d = [pscustomobject]@{ Id = $Row.Id; Name = $(if ($Row.Id -eq 'old') { 'your own DNS' } else { $Row.Name }); Net = $(if ($script:DnsNow.Old) { [string]$script:DnsNow.Old.Net } else { '' }); Page = $(if ($script:DnsNow.Link.Kind -eq 'wifi') { 'ms-settings:network-wifi' } else { 'ms-settings:network-ethernet' }) }
+    Show-Ask -Title ('Switch the DNS to {0}?' -f $d.Name) -Text (('It changes the DNS of "{0}"{1}, and checks that names still work. If they do not, your old DNS goes back by itself. {2}' -f $script:DnsNow.Info.Alias, $(if ($net) { ', also the one Windows Settings keeps for this network' } else { '' }), $ask).Trim() + ' On a work or school PC, leave it on Automatic.') -Yes 'Switch' -No 'Cancel' -Data $d -OnYes {
+        param($d)
+        [void](Start-Work 'Switching the DNS' 'param($id) Set-DnsChoice $id' $d.Id {
+            param($r, $d)
+            $a = Get-DnsAnswer ([string]$r) $d.Name $d.Net
+            if ($a.Good -and $r -eq 'ok') { Show-Toast ($a.Title + '. ' + $a.Text) }
+            elseif ($a.Settings) { Show-Ask -Title $a.Title -Text $a.Text -Yes 'Open Windows Settings' -No 'Close' -Data $d.Page -OnYes { param($page) Invoke-Command2 ('open:' + $page) } }
+            else { Show-Ask -Title $a.Title -Text $a.Text }
             Start-DnsLoad
-        })
+        } 'main' $null $d)
     }
 }

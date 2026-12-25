@@ -1,7 +1,7 @@
 name: Release
 
 # Builds the download zip and publishes it on the Releases page, together with
-# the bare RigCare.bat and the app logos, whenever RigCare changes. The command and the
+# the bare RigCare.bat, the app logos and the font, whenever RigCare changes. The command and the
 # Update button download the bare file, so its name must stay RigCare.bat.
 # A new version number ($script:Version in RigCare.bat)
 # makes a new release; the same number refreshes the zip of the existing one.
@@ -9,7 +9,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: ['RigCare.bat', 'src/*.ps1', 'src/*.txt', 'images/app-icons.png', 'READ ME.txt', 'CHANGELOG.md', 'LICENSE']
+    paths: ['RigCare.bat', 'src/*.ps1', 'src/*.txt', 'images/app-icons.png', 'images/inter*', 'READ ME.txt', 'CHANGELOG.md', 'LICENSE']
   workflow_dispatch:
 
 permissions:
@@ -44,9 +44,10 @@ jobs:
           assert max(b) < 128, "RigCare.bat has characters that are not ASCII"
           assert b.rstrip().endswith(b"# RigCare: end of file"), "RigCare.bat is cut off"
           PY
-          cp RigCare.bat images/app-icons.png out/
-          zip "out/RigCare-by-Temp-v${{ steps.v.outputs.ver }}.zip" images/app-icons.png
+          cp RigCare.bat images/app-icons.png images/inter.ttc out/
+          zip "out/RigCare-by-Temp-v${{ steps.v.outputs.ver }}.zip" images/app-icons.png images/inter.ttc images/inter-license.txt
           test "$(sha256sum images/app-icons.png | cut -c1-64)" = "$(sed -n "s/^\$script:IconHash = '\([0-9a-f]*\)'.*/\1/p" RigCare.bat)" || { echo "images/app-icons.png does not match RigCare.bat" >&2; exit 1; }
+          test "$(sha256sum images/inter.ttc | cut -c1-64)" = "$(sed -n "s/^\$script:FontHash = '\([0-9a-f]*\)'.*/\1/p" RigCare.bat)" || { echo "images/inter.ttc does not match RigCare.bat" >&2; exit 1; }
 
       - name: Release notes from CHANGELOG.md
         run: |

@@ -2,6 +2,16 @@
 
 Each version below becomes a download on the Releases page. The version number is `$script:Version` in `RigCare.bat` (`PC Cleaner.bat` up to v1.2).
 
+## v2.3
+
+A calmer look, an honest ping test, and a way back to Automatic DNS.
+
+- **The connection test measures Europe.** Before, it pinged Cloudflare or Google, and those answer from the city closest to you, so the number always looked good. Now it measures the way to fixed servers in Frankfurt, Amsterdam, Paris, London and Madrid, the same ones for everyone, and shows them next to your router. It takes about 7 seconds.
+- **DNS: back to Automatic works.** If a DNS was set for one network in Windows Settings, RigCare could not switch it off and sent you there to do it by hand. Now it does it itself, checks that names still work, and can put your own DNS back. For Wi-Fi, Windows also keeps a copy with the saved network and can bring it back the next time you connect: RigCare tells you when that is the case, and opens the right page. It also works on PCs with a fixed IP address on a cable, and it tells you when another program, like a VPN, sets the DNS.
+- **Easier to read.** The app now uses the font Inter, softer black and white, and more space between the lines.
+- **Simple line icons** in the sidebar, drawn for RigCare. Only the page you are on shows its color.
+- **Lists instead of boxes.** The home page is one list: each job, how often to do it, and when it was last done. The other pages have shorter texts and less around them.
+
 ## v2.2
 
 Fixes for what people told me, and a lot more apps.

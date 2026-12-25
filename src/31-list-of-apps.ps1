@@ -338,3 +338,6 @@ $script:AppSets = @(
 # It is used only when it is exactly this picture.
 $script:IconHash = 'd623ee14efc01cf6af2834f650378274615dc7c44f3153fa0aa627a9af45e8c5'
 $script:IconUrl = 'https://github.com/iTempzy/RigCare/releases/download/v{0}/app-icons.png'
+# The font of the window: Inter, free for everybody (SIL Open Font License, images/inter-license.txt)
+$script:FontHash = 'dc04d6b65f58e20b4a08e51df0e8c91c1f3decc9aaf7c6c92ff6c128531637ec'
+$script:FontUrl = 'https://github.com/iTempzy/RigCare/releases/download/v{0}/inter.ttc'

@@ -15,7 +15,7 @@ rem ---- a USB stick. The admin part checks that it got exactly this file.
 echo.
 echo   Starting RigCare. Click "Yes" on the Windows prompt.
 echo   (No window? Run it like this for the text version:  RigCare.bat /text)
-"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Host '  Windows does not let scripts run on this PC (Smart App Control or a work policy), so RigCare cannot start.' -ForegroundColor Yellow; exit 3 }; $g={param($z) [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($z)).Replace('-','')}; $f=[string]$env:RIGCARE_SELF; $h=''; try { if (-not $b) { $b=[IO.File]::ReadAllBytes($f) }; $h=& $g $b; $c=[IO.Path]::Combine([IO.Path]::GetTempPath(),'RigCare',$h.Substring(0,16),'RigCare.bat'); $o=$null; try { $o=[IO.File]::ReadAllBytes($c) } catch {}; if (-not $o -or (& $g $o) -ne $h) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($c)); [IO.File]::WriteAllBytes($c,$b) }; $f=$c } catch { if (-not $f) { throw } }; $d=[string][char]34; $x=$env:SystemRoot+'\System32\WindowsPowerShell\v1.0\powershell.exe'; $a='-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -Command '+$d+'$env:PSModulePath=$env:SystemRoot+''\System32\WindowsPowerShell\v1.0\Modules''; $env:RIGCARE_SELF='''+($f -replace '[\x27\u2018-\u201B]','$0$0')+'''; try { $b=[IO.File]::ReadAllBytes($env:RIGCARE_SELF); if ('''+$h+''' -and [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($b)).Replace(''-'','''') -ne '''+$h+''') { throw ''the file was changed while it was starting'' }; $s=[ScriptBlock]::Create([Text.Encoding]::ASCII.GetString($b)) } catch { [void](New-Object -ComObject WScript.Shell).Popup((''RigCare could not start: '' + $_.Exception.Message + ''. Copy RigCare.bat to your desktop and start it from there.''),0,''RigCare'',4144); exit }; . $s'+$d; try { Start-Process -FilePath $x -ArgumentList $a -Verb RunAs -WindowStyle Hidden -ErrorAction Stop } catch { if ($only) { throw }; Start-Process -FilePath $x -ArgumentList $a -WindowStyle Hidden }"
+"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Host '  Windows does not let scripts run on this PC (Smart App Control or a work policy), so RigCare cannot start.' -ForegroundColor Yellow; exit 3 }; $g={param($z) [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($z)).Replace('-','')}; $f=[string]$env:RIGCARE_SELF; $h=''; try { if (-not $b) { $b=[IO.File]::ReadAllBytes($f) }; $h=& $g $b; $c=[IO.Path]::Combine([IO.Path]::GetTempPath(),'RigCare',$h.Substring(0,16),'RigCare.bat'); $o=$null; try { $o=[IO.File]::ReadAllBytes($c) } catch {}; if (-not $o -or (& $g $o) -ne $h) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($c)); [IO.File]::WriteAllBytes($c,$b) }; foreach ($n in 'inter.ttc','app-icons.png') { try { $i=[IO.Path]::Combine([IO.Path]::GetDirectoryName($f),'images',$n); $j=[IO.Path]::Combine([IO.Path]::GetDirectoryName($c),'images'); if ([IO.File]::Exists($i)) { [void][IO.Directory]::CreateDirectory($j); [IO.File]::Copy($i,[IO.Path]::Combine($j,$n),$true) } } catch {} }; $f=$c } catch { if (-not $f) { throw } }; $d=[string][char]34; $x=$env:SystemRoot+'\System32\WindowsPowerShell\v1.0\powershell.exe'; $a='-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -Command '+$d+'$env:PSModulePath=$env:SystemRoot+''\System32\WindowsPowerShell\v1.0\Modules''; $env:RIGCARE_SELF='''+($f -replace '[\x27\u2018-\u201B]','$0$0')+'''; try { $b=[IO.File]::ReadAllBytes($env:RIGCARE_SELF); if ('''+$h+''' -and [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($b)).Replace(''-'','''') -ne '''+$h+''') { throw ''the file was changed while it was starting'' }; $s=[ScriptBlock]::Create([Text.Encoding]::ASCII.GetString($b)) } catch { [void](New-Object -ComObject WScript.Shell).Popup((''RigCare could not start: '' + $_.Exception.Message + ''. Copy RigCare.bat to your desktop and start it from there.''),0,''RigCare'',4144); exit }; . $s'+$d; try { Start-Process -FilePath $x -ArgumentList $a -Verb RunAs -WindowStyle Hidden -ErrorAction Stop } catch { if ($only) { throw }; Start-Process -FilePath $x -ArgumentList $a -WindowStyle Hidden }"
 if errorlevel 3 pause
 exit /b
 
@@ -67,9 +67,10 @@ exit /b
 #    - your files, passwords, logins and game saves are never touched
 #    - apps come from winget, which checks each download before it runs
 #
-#  Internet: once a day it asks GitHub for RigCare's newest version number.
-#  Nothing about you or your PC is sent. winget is asked for app updates when
-#  you open the window.
+#  Internet: once a day it asks GitHub for RigCare's newest version number. Its
+#  font and the picture with the app logos come from there too, once, if they
+#  are not next to this file. winget is asked for app updates when you open the
+#  window. Nothing about you or your PC is sent.
 # =============================================================================
 
 # Started with the one-line command: it runs inside someone's own PowerShell
@@ -125,7 +126,7 @@ $env:PSModulePath = "$env:ProgramFiles\WindowsPowerShell\Modules;$env:SystemRoot
 # On some PCs a part of Windows never answers: ask 15 seconds, then go on without it
 $PSDefaultParameterValues['Get-CimInstance:OperationTimeoutSec'] = 15
 
-$script:Version = '2.2'
+$script:Version = '2.3'
 $script:IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 $script:Files = 0
@@ -3347,11 +3348,11 @@ function Get-NetLink {
     try {
         $up = @{}
         foreach ($a in @(Get-NetAdapter -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' })) { $up[[int]$a.ifIndex] = $a }
-        $route = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction Stop | Where-Object { $up.ContainsKey([int]$_.ifIndex) } |
+        $route = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Where-Object { $up.ContainsKey([int]$_.ifIndex) } |
                    Sort-Object { [int]$_.RouteMetric + [int]$_.InterfaceMetric })[0]
         if (-not $route) {
             # No IPv4 internet route: some networks use only IPv6
-            $route = @(Get-NetRoute -DestinationPrefix '::/0' -ErrorAction Stop | Where-Object { $up.ContainsKey([int]$_.ifIndex) } |
+            $route = @(Get-NetRoute -DestinationPrefix '::/0' -ErrorAction SilentlyContinue | Where-Object { $up.ContainsKey([int]$_.ifIndex) } |
                        Sort-Object { [int]$_.RouteMetric + [int]$_.InterfaceMetric })[0]
             if (-not $route) { return $r }
             $r.V6 = $true
@@ -3383,27 +3384,105 @@ function Read-WifiText([string]$Text) {
     return $r
 }
 
-function Get-PingStats([string]$Target, [int]$Count, [string]$Label) {
-    $ping = New-Object System.Net.NetworkInformation.Ping
-    $times = New-Object System.Collections.Generic.List[double]
-    $lost = 0
-    try {
-        for ($i = 1; $i -le $Count; $i++) {
-            Show-Progress $i $Count $Label
-            try {
-                $res = $ping.Send($Target, 1000)
-                if ($res.Status -eq [System.Net.NetworkInformation.IPStatus]::Success) { $times.Add([double]$res.RoundtripTime) } else { $lost++ }
-            } catch { $lost++ }
-            # No answer at all after 4 tries: stop waiting, the rest count as lost
-            if ($i -ge 4 -and $times.Count -eq 0) { $lost += $Count - $i; break }
-            Start-Sleep -Milliseconds 150
+# Test servers that stand in these cities and nowhere else. 1.1.1.1 and 8.8.8.8 are no good for
+# this: they answer from the city closest to you, so the ping looks great even when the servers
+# of your games are far away. The first city that answers is the one the verdict is about.
+$script:NetPlaces = @(
+    [pscustomobject]@{ City = 'Frankfurt'; Server = 'fra-de-ping.vultr.com'; Spare = $false }
+    [pscustomobject]@{ City = 'Amsterdam'; Server = 'ams-nl-ping.vultr.com'; Spare = $false }
+    [pscustomobject]@{ City = 'Paris'; Server = 'par-fr-ping.vultr.com'; Spare = $false }
+    [pscustomobject]@{ City = 'London'; Server = 'lon-gb-ping.vultr.com'; Spare = $false }
+    [pscustomobject]@{ City = 'Madrid'; Server = 'mad-es-ping.vultr.com'; Spare = $false }
+    # Other companies, for when none of the ones above answers
+    [pscustomobject]@{ City = 'Nuremberg'; Server = 'nbg1-speed.hetzner.com'; Spare = $true }
+    [pscustomobject]@{ City = 'northern France'; Server = 'proof.ovh.net'; Spare = $true }
+)
+
+# The addresses of these servers, all asked at the same time: a table from name to address
+function Get-Addresses([string[]]$Names, [bool]$V6 = $false) {
+    $want = if ($V6) { [Net.Sockets.AddressFamily]::InterNetworkV6 } else { [Net.Sockets.AddressFamily]::InterNetwork }
+    $ask = @{}; $out = @{}
+    foreach ($n in $Names) { try { $ask[$n] = [Net.Dns]::GetHostAddressesAsync($n) } catch {} }
+    try { [void][Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($ask.Values), 5000) } catch {}
+    foreach ($n in $ask.Keys) {
+        if ($ask[$n].Status -ne 'RanToCompletion') { continue }
+        $ip = @($ask[$n].Result | Where-Object { $_.AddressFamily -eq $want })[0]
+        if ($ip) { $out[$n] = [string]$ip }
+    }
+    return $out
+}
+
+# Only the ones that can really be these servers. The sign-in page of a hotel answers every name with
+# its own address, and some VPN apps with a made-up one: a ping to that says nothing about Europe.
+function Select-RealAddresses($Table) {
+    $out = @{}
+    foreach ($n in $Table.Keys) {
+        $a = [string]$Table[$n]
+        if ($a -match '^(0|10|127)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|^198\.1[89]\.|^::1$|^f[cd]|^fe[89ab]') { continue }
+        if (@($Table.Values | Where-Object { $_ -eq $a }).Count -gt 1) { continue }
+        $out[$n] = $a
+    }
+    return $out
+}
+
+# $Count pings to every address, all addresses at the same time: a table from address to its numbers
+function Get-PingRounds([string[]]$Addresses, [int]$Count, [string]$Label) {
+    $all = @(foreach ($a in @($Addresses | Where-Object { $_ } | Select-Object -Unique)) { [pscustomobject]@{ To = $a; Ping = (New-Object Net.NetworkInformation.Ping); Task = $null; Lost = 0; Times = (New-Object System.Collections.Generic.List[double]) } })
+    $out = @{}
+    if ($all.Count -eq 0) { return $out }
+    for ($i = 1; $i -le $Count; $i++) {
+        Show-Progress $i $Count $Label
+        # No answer at all to 4 tries: do not ask that one again, the rest counts as lost
+        $ask = @($all | Where-Object { $i -le 4 -or $_.Times.Count -gt 0 })
+        if ($ask.Count -eq 0) { break }
+        foreach ($p in $ask) { try { $p.Task = $p.Ping.SendPingAsync($p.To, 1000) } catch { $p.Task = $null } }
+        try { [void][Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($ask | ForEach-Object { $_.Task } | Where-Object { $_ }), 2500) } catch {}
+        foreach ($p in $ask) {
+            $r = if ($p.Task -and $p.Task.Status -eq 'RanToCompletion') { $p.Task.Result } else { $null }
+            if ($r -and $r.Status -eq [Net.NetworkInformation.IPStatus]::Success) { $p.Times.Add([double]$r.RoundtripTime) }
+            elseif ($p.Task -and -not $p.Task.IsCompleted) { $p.Ping = New-Object Net.NetworkInformation.Ping }
         }
-    } finally { $ping.Dispose() }
-    return (Measure-Ping @($times) $lost $Count $Target)
+        Start-Sleep -Milliseconds 150
+    }
+    foreach ($p in $all) { $out[$p.To] = Measure-Ping $p.Times.ToArray() ($Count - $p.Times.Count) $Count $p.To; try { $p.Ping.Dispose() } catch {} }
+    return $out
+}
+
+# The whole test: the router, five cities in Europe, and what the numbers mean
+function Invoke-NetTest {
+    $link = Get-NetLink
+    $rx0 = $null
+    try { $rx0 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes } catch {}
+    $t0 = Get-Date
+    Show-Progress 0 20 'Finding the servers'
+    $all = Get-Addresses @($script:NetPlaces | ForEach-Object { $_.Server }) $link.V6
+    $ip = Select-RealAddresses $all
+    $main = @($script:NetPlaces | Where-Object { -not $_.Spare }); $spare = @($script:NetPlaces | Where-Object { $_.Spare })
+    $got = Get-PingRounds (@($link.Gateway) + @($main | ForEach-Object { $ip[$_.Server] })) 20 'Testing your router and Europe'
+    $gw = if ($link.Gateway) { $got[$link.Gateway] } else { $null }
+    $look = { param($List) foreach ($p in $List) { $s = if ($ip[$p.Server]) { $got[$ip[$p.Server]] } else { $null }; if ($s -and $s.Ok) { $s.City = $p.City; $s } } }
+    $places = @(& $look $main)
+    if ($places.Count -eq 0 -and $ip.Count -gt 0) {
+        $got = Get-PingRounds @($spare | ForEach-Object { $ip[$_.Server] }) 15 'Testing other servers in Europe'
+        $places = @(& $look $spare)
+    }
+    $net = if ($places.Count) { $places[0] } else { Measure-Ping @() 20 20 '' }
+    # Nothing in Europe answered: does the internet work at all?
+    $near = $null
+    if (-not $net.Ok) {
+        $hosts = if ($link.V6) { @('2606:4700:4700::1111', '2001:4860:4860::8888') } else { @('1.1.1.1', '8.8.8.8') }
+        $near = @((Get-PingRounds $hosts 6 'Testing the internet').Values | Where-Object { $_.Ok } | Sort-Object Avg)[0]
+    }
+    $rate = 0.0
+    try {
+        $rx1 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes
+        if ($null -ne $rx0) { $rate = [math]::Max(0.0, ($rx1 - $rx0) / [math]::Max(1.0, ((Get-Date) - $t0).TotalSeconds)) }
+    } catch {}
+    return [pscustomobject]@{ Link = $link; Gw = $gw; Net = $net; Places = @($places | Sort-Object Avg); Near = $near; Verdicts = (Get-NetVerdicts $link $gw $net $rate $near ($all.Count -gt 0) ($all.Count -gt 0 -and $ip.Count -eq 0)) }
 }
 
 function Measure-Ping([double[]]$Times, [int]$Lost, [int]$Count, [string]$Target) {
-    $r = [pscustomobject]@{ Target = $Target; Ok = $false; Avg = 0.0; Min = 0.0; Max = 0.0; Jitter = 0.0; Loss = 100.0 }
+    $r = [pscustomobject]@{ Target = $Target; City = ''; Ok = $false; Avg = 0.0; Min = 0.0; Max = 0.0; Jitter = 0.0; Loss = 100.0 }
     $Times = @($Times)
     if ($Times.Count -eq 0) { return $r }
     $r.Ok = $true
@@ -3419,7 +3498,7 @@ function Measure-Ping([double[]]$Times, [int]$Lost, [int]$Count, [string]$Target
 }
 
 # Plain verdicts from the numbers: a list of (kind, text) pairs
-function Get-NetVerdicts($Link, $Gw, $Net, [double]$Rate) {
+function Get-NetVerdicts($Link, $Gw, $Net, [double]$Rate, $Near = $null, [bool]$Names = $true, [bool]$Faked = $false) {
     $v = @()
     $gwBad = $false
     if ($Gw -and $Gw.Ok) {
@@ -3436,20 +3515,32 @@ function Get-NetVerdicts($Link, $Gw, $Net, [double]$Rate) {
         $v += , @('info', 'Your router does not answer ping (some do not). That is fine.')
     }
     if ($Net.Ok) {
-        if ($Net.Avg -le 40) { $v += , @('ok', 'Ping is good for online games.') }
-        elseif ($Net.Avg -le 80) { $v += , @('info', 'Ping is OK. Fast shooters can feel a little delayed.') }
-        else { $v += , @('warn', 'Ping is high: online games will feel delayed.') }
+        if ($Net.Avg -le 50) { $v += , @('ok', 'Ping to Europe is good for online games.') }
+        elseif ($Net.Avg -le 100) { $v += , @('info', 'Ping to Europe is OK. Fast shooters can feel a little delayed.') }
+        else {
+            $v += , @('warn', 'Ping to Europe is high: games on servers there will feel delayed.')
+            $v += , @('hint', 'If you live far from Europe this is normal. Pick a server near you in the game.')
+        }
         if ($Net.Jitter -gt 15) { $v += , @('warn', 'Ping jumps around a lot (jitter): this causes lag spikes and rubber-banding.') }
         if ($Net.Loss -gt 2) { $v += , @('warn', 'Packets are lost: this causes teleporting players and missed shots.') }
         elseif ($Net.Loss -gt 0) { $v += , @('info', 'A few packets were lost. Run the check again to see if it repeats.') }
-        $netBad = $Net.Avg -gt 80 -or $Net.Jitter -gt 15 -or $Net.Loss -gt 2
+        $netBad = $Net.Jitter -gt 15 -or $Net.Loss -gt 2
         if ($netBad -and $Gw -and $Gw.Ok -and -not $gwBad) {
-            $v += , @('hint', 'The delay is after your router: your internet line or provider. Restart the')
+            $v += , @('hint', 'The problem is after your router: your internet line or provider. Restart the')
             $v += , @('hint', 'router, and check if someone else is downloading or streaming.')
         }
+    } elseif ($Faked) {
+        $v += , @('warn', 'This network leads the test servers to another place: a sign-in page or a VPN app.')
+        $v += , @('hint', 'Sign in to the network, or switch the VPN off, then test again.')
+    } elseif ($Near -and -not $Names) {
+        $v += , @('warn', 'The internet works, but names do not. That is a DNS problem.')
+        $v += , @('hint', 'Flush the DNS, or pick another one.')
+    } elseif ($Near) {
+        $v += , @('info', ('The test servers in Europe did not answer. The internet works: the closest server answered in {0:N0} ms.' -f $Near.Avg))
+        $v += , @('hint', 'Try again in a few minutes.')
     } else {
-        $v += , @('warn', 'The internet test servers did not answer. The internet may be down, or your')
-        $v += , @('hint', 'network blocks ping. If games and sites work, it is only the ping that is blocked.')
+        $v += , @('warn', 'No test server answered. The internet may be down, or your network blocks ping.')
+        $v += , @('hint', 'If games and sites work, it is only the ping that is blocked.')
     }
     if ($Rate -ge 1MB) {
         $v += , @('warn', ('This PC was downloading at {0}/s during the test (Steam, Windows Update or a' -f (Format-Size $Rate)))
@@ -3471,24 +3562,12 @@ function Get-NetVerdicts($Link, $Gw, $Net, [double]$Rate) {
 function Show-NetCheck {
     while ($true) {
         Show-Screen 'INTERNET CHECK' $true
-        Say '   Sends small test messages (ping) to your router and to the internet for'
-        Say '   about 10 seconds. Nothing about you or your PC is sent.'
+        Say '   Sends small test messages (ping) to your router and to servers in five'
+        Say '   European cities. Takes about 7 seconds. Nothing about you is sent.'
         Say ''
-        $link = Get-NetLink
+        $r = Invoke-NetTest
+        $link = $r.Link; $gw = $r.Gw; $net = $r.Net
         $kind = switch ($link.Kind) { 'wifi' { 'Wi-Fi' } 'cable' { 'Cable (Ethernet)' } 'other' { 'Other (VPN or mobile)' } default { 'Not connected' } }
-        $rx0 = $null
-        try { $rx0 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes } catch {}
-        $t0 = Get-Date
-        $gw = $null
-        if ($link.Gateway) { $gw = Get-PingStats $link.Gateway 20 'Testing your router' }
-        $hosts = if ($link.V6) { @('2606:4700:4700::1111', '2001:4860:4860::8888') } else { @('1.1.1.1', '8.8.8.8') }
-        $net = Get-PingStats $hosts[0] 20 'Testing the internet'
-        if (-not $net.Ok) { $net = Get-PingStats $hosts[1] 10 'Testing the internet' }
-        $rate = 0.0
-        try {
-            $rx1 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes
-            if ($null -ne $rx0) { $rate = [math]::Max(0.0, ($rx1 - $rx0) / [math]::Max(1.0, ((Get-Date) - $t0).TotalSeconds)) }
-        } catch {}
         Clear-ProgressLine
 
         Show-Screen 'INTERNET CHECK' $true
@@ -3499,16 +3578,15 @@ function Show-NetCheck {
         if ($link.Name) { Show-Set 'Adapter' $link.Name }
         if ($link.Mbps -gt 0) { Show-Set 'Link speed' ('{0} Mbps' -f [math]::Round($link.Mbps)) }
         Say ''
-        foreach ($p in @(@($gw, 'To your router'), @($net, 'To the internet'))) {
+        foreach ($p in @(@($gw, 'To your router'), @($net, ('To ' + $net.City)))) {
             $s = $p[0]
             if (-not $s) { continue }
-            $label = '{0} ({1})' -f $p[1], $s.Target
-            if ($s.Ok) {
-                Show-Set $label ('{0} ms   jitter {1} ms   lost {2} %' -f [math]::Round($s.Avg), [math]::Round($s.Jitter), $s.Loss)
-            } else { Show-Row $label 'no answer' 'Yellow' 'Gray' 32 }
+            if ($s.Ok) { Show-Set $p[1] ('{0} ms   jitter {1} ms   lost {2} %' -f [math]::Round($s.Avg), [math]::Round($s.Jitter), $s.Loss) }
+            else { Show-Row $(if ($p[1] -eq 'To ') { 'To Europe' } else { $p[1] }) 'no answer' 'Yellow' 'Gray' 32 }
         }
+        foreach ($s in @($r.Places | Where-Object { $_.City -ne $net.City })) { Show-Set ('To ' + $s.City) ('{0} ms' -f [math]::Round($s.Avg)) }
         Say ''
-        foreach ($l in (Get-NetVerdicts $link $gw $net $rate)) {
+        foreach ($l in $r.Verdicts) {
             switch ($l[0]) {
                 'ok' { Say-Parts '   OK  ' Green $l[1] Gray }
                 'warn' { Say-Parts '   !   ' Yellow $l[1] White }
@@ -3517,9 +3595,8 @@ function Show-NetCheck {
             }
         }
         Say ''
-        $who = if ($net.Target -eq $hosts[1]) { 'Google' } else { 'Cloudflare' }
-        Say '   Ping in a game also depends on where its server is. This test uses a' DarkGray
-        Say ('   nearby ' + $who + ' server.') DarkGray
+        Say '   Everyone is tested against the same cities, so you can compare. In a game,' DarkGray
+        Say '   your ping depends on the city its server is in.' DarkGray
         Say ''
         Show-Keys 'R' 'Test again' 'D' 'DNS: flush or change' 'N' 'Back'
         $k = Read-Choice @('r', 'd', 'n', 'esc')
@@ -3795,17 +3872,27 @@ function Split-Servers([string]$Text) { return , @(($Text -split '[ ,;]+') | Whe
 # it was set by hand or comes automatically from the router
 function Get-DnsInfo($Link) {
     $r = [pscustomobject]@{ IfIndex = $Link.IfIndex; Alias = $Link.Adapter; V4 = @(); V6 = @(); Hand4 = @(); Hand6 = @()
-                            Dhcp4 = @(); Id = 'auto'; Label = ''; OneNet = $false }
+                            Dhcp4 = @(); Id = 'auto'; Label = ''; OneNet = $false; Other = $false; Fixed = $false
+                            Guid = [string]$Link.Guid; Own4 = @(); Own6 = @(); Net4 = @(); Net6 = @() }
     if (-not $Link.IfIndex) { return $r }
     try { $r.V4 = @((Get-DnsClientServerAddress -InterfaceIndex $Link.IfIndex -AddressFamily IPv4 -ErrorAction Stop).ServerAddresses) } catch {}
     try { $r.V6 = @((Get-DnsClientServerAddress -InterfaceIndex $Link.IfIndex -AddressFamily IPv6 -ErrorAction Stop).ServerAddresses) } catch {}
     if ($Link.Guid) {
         $k4 = Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $Link.Guid) -ErrorAction SilentlyContinue
         $k6 = Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\' + $Link.Guid) -ErrorAction SilentlyContinue
-        if ($k4) { $r.Hand4 = Split-Servers ([string]$k4.NameServer); $r.Dhcp4 = Split-Servers ([string]$k4.DhcpNameServer) }
-        if ($k6) { $r.Hand6 = Split-Servers ([string]$k6.NameServer) }
-        # Set in Windows Settings for one Wi-Fi network only: in use, but not from the router and not in the place above
-        if ($k4 -and @($r.Hand4).Count -eq 0 -and @($r.V4).Count -gt 0 -and @($r.Dhcp4).Count -gt 0 -and (@($r.V4 | Sort-Object) -join ',') -ne (@($r.Dhcp4 | Sort-Object) -join ',')) { $r.Hand4 = @($r.V4); $r.OneNet = $true }
+        # NameServer is the DNS of the adapter, for every network. ProfileNameServer is the one Windows
+        # Settings writes for one network only (this Wi-Fi): it is used when the adapter has none.
+        if ($k4) { $r.Own4 = Split-Servers ([string]$k4.NameServer); $r.Net4 = Split-Servers ([string]$k4.ProfileNameServer); $r.Dhcp4 = Split-Servers ([string]$k4.DhcpNameServer); $r.Fixed = ($k4.EnableDHCP -eq 0) }
+        if ($k6) { $r.Own6 = Split-Servers ([string]$k6.NameServer); $r.Net6 = Split-Servers ([string]$k6.ProfileNameServer) }
+        $r.Hand4 = @($r.Own4); $r.Hand6 = @($r.Own6)
+        $free = @($r.Own4).Count -eq 0 -and @($r.Own6).Count -eq 0
+        # (or when Windows says that it uses this one)
+        $wins = @($r.Net4).Count -gt 0 -and (@($r.V4) -join ',') -eq (@($r.Net4) -join ',') -and (@($r.V4) -join ',') -ne (@($r.Own4) -join ',')
+        if ((@($r.Net4).Count + @($r.Net6).Count) -gt 0 -and ($free -or $wins)) { $r.Hand4 = @($r.Net4); $r.Hand6 = @($r.Net6); $r.OneNet = $true }
+        # Not from the router and in neither place: an app (a VPN, Cloudflare WARP, an antivirus) or a rule sets it
+        elseif ($k4 -and @($r.Own4).Count -eq 0 -and @($r.V4).Count -gt 0 -and @($r.Dhcp4).Count -gt 0 -and (@($r.V4 | Sort-Object) -join ',') -ne (@($r.Dhcp4 | Sort-Object) -join ',')) { $r.Hand4 = @($r.V4); $r.Other = $true }
+        # A fixed IP address comes without a DNS from the router, so there the router itself is the automatic one
+        if ($r.Fixed -and $Link.Gateway -and @($r.Hand4).Count -eq 1 -and @($r.Hand6).Count -eq 0 -and $r.Hand4[0] -eq $Link.Gateway) { $r.Id = 'auto'; $r.Label = 'Automatic (your router)'; return $r }
     }
     $hand = @($r.Hand4 + $r.Hand6)
     if ($hand.Count -eq 0) {
@@ -3896,8 +3983,43 @@ function Set-DnsServers([int]$IfIndex, [string[]]$V4, [string[]]$V6) {
     }
 }
 
-# Switches to $V4 / $V6, checks that names still work, and puts the old
-# setting back by itself if they do not. Returns ok, reverted or an error.
+# Sets the DNS of the network this PC is in now, the one from Windows Settings. Empty lists
+# mean Automatic. Set-DnsClientServerAddress does not reach it: Windows has its own function
+# for it (SetInterfaceDnsSettings, Windows 10 2004 and newer). Older ones do not have such a DNS.
+# This is the one in use. For Wi-Fi, Windows also keeps it with the saved network and can write
+# it here again at the next connection: only Windows Settings changes that copy.
+function Set-NetworkDns([string]$Guid, [string[]]$V4, [string[]]$V6) {
+    if (-not ('RigCare.NetDns' -as [type])) {
+        Add-Type -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace RigCare {
+    public static class NetDns {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct Settings {
+            public uint Version; public ulong Flags;
+            public string Domain; public string NameServer; public string SearchList;
+            public uint RegistrationEnabled; public uint RegisterAdapterName; public uint EnableLLMNR; public uint QueryAdapterName;
+            public string ProfileNameServer;
+        }
+        [DllImport("iphlpapi.dll")]
+        static extern int SetInterfaceDnsSettings(Guid adapter, ref Settings settings);
+        // Returns 0 when Windows took it
+        public static int Set(string adapter, bool v6, string servers) {
+            Settings s = new Settings();
+            s.Version = 1; s.Flags = v6 ? 0x201UL : 0x200UL; s.ProfileNameServer = servers;
+            return SetInterfaceDnsSettings(new Guid(adapter), ref s);
+        }
+    }
+}
+'@
+    }
+    $e = [RigCare.NetDns]::Set($Guid, $false, (@($V4) -join ','))
+    if ($e -ne 0) { throw ('Windows did not change the DNS of this network ({0})' -f $e) }
+    $e = [RigCare.NetDns]::Set($Guid, $true, (@($V6) -join ','))
+    if ($e -ne 0 -and @($V6).Count -gt 0) { throw ('Windows did not change the IPv6 DNS of this network ({0})' -f $e) }
+}
+
 # Is the IPv4 DNS what was just asked for?
 function Test-DnsSet([int]$IfIndex, [string[]]$V4) {
     if (@($V4).Count -eq 0) { return $true }
@@ -3906,24 +4028,55 @@ function Test-DnsSet([int]$IfIndex, [string[]]$V4) {
     return ($now -contains @($V4)[0])
 }
 
-function Switch-Dns($Info, [string[]]$V4, [string[]]$V6, [bool]$V6Only = $false) {
-    # The DNS of one Wi-Fi network is not the DNS of the adapter: Windows uses it again by itself
-    # when the adapter has none. Written to the adapter it would also count in every other network.
-    [string[]]$back = @(); if (-not $Info.OneNet) { $back = @($Info.Hand4) }
+# Switches to $V4 / $V6, checks that names still work, and puts the old setting back by
+# itself if they do not. $ForNet writes it for this network only instead of to the adapter.
+# $DropNet also takes away the DNS that was set for this network only (for Automatic).
+# Returns ok, reverted or an error.
+function Switch-Dns($Info, [string[]]$V4, [string[]]$V6, [bool]$V6Only = $false, [bool]$ForNet = $false, [bool]$DropNet = $false) {
+    $hasNet = (@($Info.Net4).Count + @($Info.Net6).Count) -gt 0
+    $back = {
+        try { Set-DnsServers $Info.IfIndex @($Info.Own4) @($Info.Own6) } catch {}
+        if ($hasNet -or $ForNet) { try { Set-NetworkDns $Info.Guid @($Info.Net4) @($Info.Net6) } catch {} }
+        [void](Clear-DnsCache)
+    }
+    # Windows can need a moment before it tells the new one
+    $wait = { for ($i = 0; $i -lt 5 -and -not (Test-DnsSet $Info.IfIndex $V4); $i++) { Start-Sleep -Milliseconds 300 } }
     try {
-        Set-DnsServers $Info.IfIndex $V4 $V6
-        if (-not (Test-DnsSet $Info.IfIndex $V4)) { Set-DnsServers $Info.IfIndex $V4 @() }
+        if ($ForNet) { Set-DnsServers $Info.IfIndex @() @(); Set-NetworkDns $Info.Guid $V4 $V6 }
+        else {
+            if ($hasNet -and $DropNet) { Set-NetworkDns $Info.Guid @() @() }
+            Set-DnsServers $Info.IfIndex $V4 $V6
+            if (-not (Test-DnsSet $Info.IfIndex $V4)) { Set-DnsServers $Info.IfIndex $V4 @() }
+        }
+        & $wait
+        # Windows still uses the one of this network: then that one has to go
+        if ($hasNet -and -not $DropNet -and -not $ForNet -and -not (Test-DnsSet $Info.IfIndex $V4)) { Set-NetworkDns $Info.Guid @() @(); & $wait }
         if (-not (Test-DnsSet $Info.IfIndex $V4)) { throw 'the new DNS did not stick' }
     }
     catch {
-        try { Set-DnsServers $Info.IfIndex $back $Info.Hand6 } catch {}
-        return ('error: ' + $_.Exception.Message)
+        $why = $_.Exception.GetBaseException().Message
+        & $back
+        return ('error: ' + $why)
     }
     [void](Clear-DnsCache)
     if (Test-DnsWorks $V6Only) { return 'ok' }
-    try { Set-DnsServers $Info.IfIndex $back $Info.Hand6 } catch {}
-    [void](Clear-DnsCache)
+    & $back
     return 'reverted'
+}
+
+# What the answers of Set-DnsChoice mean: a title, a sentence, and whether Windows Settings can help
+function Get-DnsAnswer([string]$Answer, [string]$Name, [string]$Net = '') {
+    switch -Regex ($Answer) {
+        '^ok$' { return [pscustomobject]@{ Good = $true; Title = ('The DNS is now {0}' -f $Name); Text = 'Names work, checked just now.'; Settings = $false } }
+        '^wifi$' { return [pscustomobject]@{ Good = $true; Title = 'The DNS is now Automatic'; Text = 'Names work, checked just now. Windows also keeps your old DNS with this Wi-Fi network, so it can come back the next time you connect. To remove it for good, open the properties of this network in Windows Settings, press Edit next to "DNS server assignment" and pick Automatic.'; Settings = $true } }
+        '^fixed$' { return [pscustomobject]@{ Good = $false; Title = 'This Wi-Fi network has a fixed IP address'; Text = 'Windows gets no DNS by itself then, so Automatic would leave this PC without one. Nothing was changed. In Windows Settings, open the properties of this network, press Edit next to "IP assignment" and pick Automatic. Then try it here again.'; Settings = $true } }
+        '^router$' { return [pscustomobject]@{ Good = $true; Title = 'The DNS is now your router'; Text = 'This PC has a fixed IP address, so Windows gets no DNS by itself. RigCare set your router as the DNS, which is the same thing. Names work, checked just now.'; Settings = $false } }
+        '^reverted$' { return [pscustomobject]@{ Good = $false; Title = 'Your old DNS is back'; Text = ('Names did not work with {0} on this network, so RigCare put the old one back.' -f $Name); Settings = $false } }
+        '^app$' { return [pscustomobject]@{ Good = $false; Title = 'Another program sets the DNS'; Text = 'RigCare switched this PC to Automatic, but something else still puts its own DNS in: a VPN, the Cloudflare WARP app, an antivirus or a rule of a company. Switch the DNS off in that program.'; Settings = $true } }
+        '^stays$' { return [pscustomobject]@{ Good = $false; Title = 'Windows kept the DNS of this network'; Text = 'RigCare removed it, but Windows put it back. In Windows Settings, open the properties of your network, press Edit next to "DNS server assignment" and pick Automatic.'; Settings = $true } }
+        '^away$' { return [pscustomobject]@{ Good = $false; Title = 'Connect to the other network first'; Text = ('Your old DNS belongs to {0}. Connect to it, then press "Put back" again. Nothing was changed.' -f $(if ($Net) { '"' + $Net + '"' } else { 'another Wi-Fi network' })); Settings = $false } }
+        default { return [pscustomobject]@{ Good = $false; Title = 'The DNS was not changed'; Text = ((($Answer -replace '^error: ', '').Trim() + '.') -replace '\.\.$', '.'); Settings = $true } }
+    }
 }
 
 function Show-DnsHelp {
@@ -4039,46 +4192,13 @@ function Show-Dns {
         if ($k -eq 'n' -or $k -eq 'esc') { return }
 
         # Change the DNS
-        if ($k -eq 'o') { $name = 'your old DNS'; $v4 = @(if (-not $old.OneNet) { $old.V4 }); $v6 = @($old.V6) }
-        else {
-            $p = $script:DnsList[[int]$k - 1]
-            $name = $p.Name; $v4 = @($p.V4); $v6 = @($p.V6)
-            if ($p.Id -eq $info.Id) { $msg += , @('Green', ($p.Name + ' is already in use.')); continue }
-        }
+        $id = if ($k -eq 'o') { 'old' } else { $script:DnsList[[int]$k - 1].Id }
+        $name = if ($k -eq 'o') { 'your old DNS' } else { $script:DnsList[[int]$k - 1].Name }
+        if ($id -eq $info.Id) { $msg += , @('Green', ($name + ' is already in use.')); continue }
         if (-not (Ask-YesNo ('Switch the DNS of {0} to {1}?' -f $info.Alias, $name))) { continue }
-        # A DNS you set by hand yourself (not one of these) is kept, so O can put it back
-        # (Automatic leaves the DNS of one Wi-Fi network as it is: nothing to save then)
-        if ($info.Id -eq 'hand' -and $k -ne 'o' -and -not ($k -eq '1' -and $info.OneNet -and @($info.Hand6).Count -eq 0)) {
-            $s = Get-State
-            $s.DnsBackup = ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ Alias = $info.Alias; V4 = @($info.Hand4); V6 = @($info.Hand6); OneNet = [bool]$info.OneNet })
-            $mine = [string]$s.DnsBackup
-            Save-State $s
-            if ([string](Get-State).DnsBackup -cne $mine) { $msg += , @('Yellow', 'Your old DNS could not be saved, so nothing was changed.'); continue }
-        }
-        $res = Switch-Dns $info $v4 $v6 ([bool]$link.V6)
-        if ($res -eq 'ok' -and $k -eq '1' -and $old -and $old.OneNet -and @($old.V6).Count -eq 0) { $s = Get-State; $s.DnsBackup = ''; Save-State $s }
-        if ($res -eq 'ok' -and $k -eq '1' -and (Get-DnsInfo $link).OneNet) {
-            $msg += , @('Yellow', 'This network has its own DNS, set in Windows Settings, and that one is in use now.')
-            $msg += , @('DarkGray', 'Change it in Settings > Network & internet > Wi-Fi > your network.')
-            continue
-        }
-        if ($res -eq 'ok') {
-            if ($k -eq 'o') {
-                $s = Get-State; $s.DnsBackup = ''; Save-State $s
-                if ($old.OneNet) { Start-Sleep -Milliseconds 800 }
-                if ($old.OneNet -and -not (Get-DnsInfo $link).OneNet) {
-                    $msg += , @('Yellow', 'Your old DNS was set for one Wi-Fi network only, and not for this one.')
-                    $msg += , @('DarkGray', 'Here it is Automatic now. In that network, Windows uses your old DNS again by itself.')
-                    continue
-                }
-            }
-            $msg += , @('Green', ('Done: {0} now uses {1}. Names work, checked just now.' -f $info.Alias, $name))
-            $msg += , @('DarkGray', 'Already open apps and games pick it up when they connect again.')
-        } elseif ($res -eq 'reverted') {
-            $msg += , @('Yellow', ('{0} did not work on this network, so the old setting was put back.' -f $name))
-        } else {
-            $msg += , @('Yellow', ('Windows did not accept the change, nothing was changed. ' + $res))
-        }
+        $a = Get-DnsAnswer (Set-DnsChoice $id) $name $(if ($old) { [string]$old.Net } else { '' })
+        $msg += , @($(if ($a.Good) { 'Green' } else { 'Yellow' }), ($a.Title + '.'))
+        foreach ($l in (Format-Wrap $a.Text)) { $msg += , @('DarkGray', $l) }
     }
 }
 
@@ -5324,6 +5444,9 @@ $script:AppSets = @(
 # It is used only when it is exactly this picture.
 $script:IconHash = 'd623ee14efc01cf6af2834f650378274615dc7c44f3153fa0aa627a9af45e8c5'
 $script:IconUrl = 'https://github.com/iTempzy/RigCare/releases/download/v{0}/app-icons.png'
+# The font of the window: Inter, free for everybody (SIL Open Font License, images/inter-license.txt)
+$script:FontHash = 'dc04d6b65f58e20b4a08e51df0e8c91c1f3decc9aaf7c6c92ff6c128531637ec'
+$script:FontUrl = 'https://github.com/iTempzy/RigCare/releases/download/v{0}/inter.ttc'
 
 # ---- repairs. Steps and Side are shown before anything starts.
 $script:RepairGroups = @('Desktop and Windows', 'Internet and updates', 'Check the hardware')
@@ -6024,25 +6147,31 @@ function Get-AppCatalog {
     }
 }
 
-# The picture with the logos of the apps: next to RigCare.bat, from RigCare's own data
-# folder, or once from RigCare's own GitHub page. Without it the list shows letters.
-function Get-AppIcons([string]$Self, [bool]$Online = $true) {
+# The picture with the logos of the apps. Without it the list shows letters.
+function Get-AppIcons([string]$Self, [bool]$Online = $true) { return , (Get-OwnFile 'app-icons.png' $script:IconHash $script:IconUrl $Self $Online) }
+
+# The font of the window. Without it the window uses the one of Windows.
+function Get-OwnFont([string]$Self, [bool]$Online = $true) { return , (Get-OwnFile 'font\inter.ttc' $script:FontHash $script:FontUrl $Self $Online) }
+
+# A file that belongs to RigCare: from its own data folder, next to RigCare.bat, or once from
+# its own GitHub page. Only the exact file is taken, which its checksum proves.
+function Get-OwnFile([string]$Name, [string]$Hash, [string]$Url, [string]$Self, [bool]$Online = $true) {
     $ok = { param($b) if (-not $b -or $b.Length -eq 0) { return $false }
             $h = [Security.Cryptography.SHA256]::Create()
-            try { return (-join ($h.ComputeHash([byte[]]$b) | ForEach-Object { $_.ToString('x2') })) -eq $script:IconHash } finally { $h.Dispose() } }
-    $kept = Join-Path (Split-Path -Parent $script:StateFile) 'app-icons.png'
-    $near = if ($Self -match '^[A-Za-z]:\\') { Join-Path (Split-Path -Parent $Self) 'images\app-icons.png' } else { '' }
+            try { return (-join ($h.ComputeHash([byte[]]$b) | ForEach-Object { $_.ToString('x2') })) -eq $Hash } finally { $h.Dispose() } }
+    $kept = Join-Path (Split-Path -Parent $script:StateFile) $Name
+    $near = if ($Self -match '^[A-Za-z]:\\') { Join-Path (Split-Path -Parent $Self) ('images\' + (Split-Path -Leaf $Name)) } else { '' }
     foreach ($f in @($kept, $near)) {
         try {
             if (-not $f -or -not [IO.File]::Exists($f) -or (New-Object IO.FileInfo $f).Length -gt 5MB) { continue }
             $b = [IO.File]::ReadAllBytes($f)
-            if (& $ok $b) { if ($f -ne $kept) { Save-AppIcons $kept $b }; return , $b }
+            if (& $ok $b) { if ($f -ne $kept) { Save-OwnFile $kept $b }; return , $b }
         } catch {}
     }
     if (-not $Online) { return $null }
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $q = [Net.HttpWebRequest]::Create(($script:IconUrl -f $script:Version))
+        $q = [Net.HttpWebRequest]::Create(($Url -f $script:Version))
         $q.UserAgent = 'RigCare-by-Temp'; $q.Timeout = 15000; $q.ReadWriteTimeout = 15000
         $a = $q.GetResponse()
         try {
@@ -6051,12 +6180,12 @@ function Get-AppIcons([string]$Self, [bool]$Online = $true) {
             while (($n = $s.Read($buf, 0, $buf.Length)) -gt 0) { $m.Write($buf, 0, $n); if ($m.Length -gt 5MB -or (Get-Date) -gt $until) { return $null } }
             $b = $m.ToArray()
         } finally { $a.Close() }
-        if (& $ok $b) { Save-AppIcons $kept $b; return , $b }
+        if (& $ok $b) { Save-OwnFile $kept $b; return , $b }
     } catch {}
     return $null
 }
 
-function Save-AppIcons([string]$File, [byte[]]$Bytes) {
+function Save-OwnFile([string]$File, [byte[]]$Bytes) {
     try { [void][IO.Directory]::CreateDirectory((Split-Path -Parent $File)); [IO.File]::WriteAllBytes($File, $Bytes) } catch {}
 }
 
@@ -6506,24 +6635,6 @@ function Get-GpuGuideRows([string]$Tier, [bool]$Mine) {
     return $out.ToArray()
 }
 
-function Invoke-NetTest {
-    $link = Get-NetLink
-    $rx0 = $null
-    try { $rx0 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes } catch {}
-    $t0 = Get-Date
-    $gw = $null
-    if ($link.Gateway) { $gw = Get-PingStats $link.Gateway 20 'Testing your router' }
-    $hosts = if ($link.V6) { @('2606:4700:4700::1111', '2001:4860:4860::8888') } else { @('1.1.1.1', '8.8.8.8') }
-    $net = Get-PingStats $hosts[0] 20 'Testing the internet'
-    if (-not $net.Ok) { $net = Get-PingStats $hosts[1] 10 'Testing the internet' }
-    $rate = 0.0
-    try {
-        $rx1 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes
-        if ($null -ne $rx0) { $rate = [math]::Max(0.0, ($rx1 - $rx0) / [math]::Max(1.0, ((Get-Date) - $t0).TotalSeconds)) }
-    } catch {}
-    return [pscustomobject]@{ Link = $link; Gw = $gw; Net = $net; Verdicts = (Get-NetVerdicts $link $gw $net $rate) }
-}
-
 # The DNS page: what is used now, how fast each one answers, and your old one if saved
 function Get-DnsState([bool]$Measure) {
     $link = Get-NetLink
@@ -6545,43 +6656,88 @@ function Get-DnsState([bool]$Measure) {
     return [pscustomobject]@{ Link = $link; Info = $info; Old = $old; Speed = $speed; CanSet = [bool]($script:IsAdmin -and $info.IfIndex -and $link.Kind -ne 'other') }
 }
 
-# Switches the DNS ('auto', 'cloudflare', 'google', 'quad9' or 'old'). Returns ok, reverted or an error.
+# The name Windows gives the network this adapter is in (for Wi-Fi: its name)
+function Get-NetworkName([int]$IfIndex) {
+    try { return [string]@(Get-NetConnectionProfile -InterfaceIndex $IfIndex -ErrorAction Stop)[0].Name } catch { return '' }
+}
+
+# Is this PC now in the network the saved DNS belongs to?
+function Test-OldNetwork($St) {
+    $old = $St.Old; $now = $St.Info
+    # Saved by RigCare 2.2 or older, without a name: then it is this one when Windows still has that DNS here
+    if (-not $old.PSObject.Properties['Net']) { return (@($now.Net4).Count -gt 0 -and (@($now.Net4) -join ',') -eq (@($old.V4) -join ',')) }
+    $was = [string]$old.Net; $is = Get-NetworkName $now.IfIndex
+    # (no name could be read when it was saved: names are tested after the switch anyway)
+    if (-not $was -or $was -eq $is) { return $true }
+    # Windows can give a network a new number ("Home 2"): with the same router it is the same one
+    if (-not $old.Gw -or [string]$old.Gw -ne [string]$St.Link.Gateway) { return $false }
+    return (-not $is -or ($was -replace ' \d+$', '') -eq ($is -replace ' \d+$', ''))
+}
+
+# Keeps a DNS you set yourself (not one of the list), so it can go back: the one of the adapter, and
+# the one of this network. What another program sets is not yours, and that program puts it back by
+# itself. Returns $false when it could not be saved.
+function Save-OwnDns($St) {
+    $now = $St.Info
+    $list = @($script:DnsList | ForEach-Object { @($_.V4) + @($_.V6) })
+    $net = @(@($now.Net4) + @($now.Net6) | Where-Object { $_ -and $list -notcontains $_ }).Count -gt 0
+    # (your router, typed in for a Wi-Fi with a fixed IP address, counts as Automatic but does not come back by itself)
+    $own = -not $now.Other -and -not $now.OneNet -and ($now.Id -eq 'hand' -or ($now.Fixed -and $St.Link.Kind -eq 'wifi' -and $now.Id -eq 'auto' -and @($now.Own4).Count -gt 0))
+    if (-not $own -and -not $net) { return $true }
+    $b = [ordered]@{ Alias = $now.Alias; V4 = @(); V6 = @(); OneNet = $false; Net = ''; Gw = [string]$St.Link.Gateway; N4 = @(); N6 = @() }
+    if ($own) { $b.V4 = @($now.Own4); $b.V6 = @($now.Own6) }
+    elseif ($St.Old -and -not $St.Old.OneNet) { $b.V4 = @($St.Old.V4 | Where-Object { $_ }); $b.V6 = @($St.Old.V6 | Where-Object { $_ }) }
+    else { $b.V4 = @($now.Net4); $b.V6 = @($now.Net6); $b.OneNet = $true }
+    if ($net) { $b.Net = Get-NetworkName $now.IfIndex; if (-not $b.OneNet) { $b.N4 = @($now.Net4); $b.N6 = @($now.Net6) } }
+    $s = Get-State
+    $s.DnsBackup = ConvertTo-Json -Compress -InputObject ([pscustomobject]$b)
+    $mine = [string]$s.DnsBackup
+    Save-State $s
+    return ([string](Get-State).DnsBackup -ceq $mine)
+}
+
+# Switches the DNS ('auto', 'cloudflare', 'google', 'quad9' or 'old'). Get-DnsAnswer says what the answers mean.
 function Set-DnsChoice([string]$Id) {
     $st = Get-DnsState $false
     if (-not $st.CanSet) { return 'error: this connection cannot be changed here' }
+    $now = $st.Info; $forNet = $false; $router = $false; $wifi = $st.Link.Kind -eq 'wifi'; $n4 = @(); $n6 = @()
     if ($Id -eq 'old') {
         if (-not $st.Old) { return 'error: no old DNS is saved' }
-        $v4 = @(if (-not $st.Old.OneNet) { $st.Old.V4 }); $v6 = @($st.Old.V6)
-        foreach ($a in @($v4) + @($v6)) { $ip = $null; if (-not [Net.IPAddress]::TryParse([string]$a, [ref]$ip)) { return 'error: the saved DNS is damaged' } }
+        $v4 = @($st.Old.V4 | Where-Object { $_ }); $v6 = @($st.Old.V6 | Where-Object { $_ })
+        $n4 = @($st.Old.N4 | Where-Object { $_ }); $n6 = @($st.Old.N6 | Where-Object { $_ })
+        foreach ($a in $v4 + $v6 + $n4 + $n6) { $ip = $null; if (-not [Net.IPAddress]::TryParse([string]$a, [ref]$ip)) { return 'error: the saved DNS is damaged' } }
+        # It was set for one network only, so it goes back to that one and to no other
+        $here = Test-OldNetwork $st
+        if ($st.Old.OneNet) { $forNet = $true; if (-not $here) { return 'away' } }
+        if (-not $here) { $n4 = @(); $n6 = @() }
     } else {
         $p = @($script:DnsList | Where-Object { $_.Id -eq $Id })[0]
         if (-not $p) { return 'error: unknown DNS' }
         $v4 = @($p.V4); $v6 = @($p.V6)
+        # With a fixed IP address nothing comes from the router by itself: then the router is the DNS.
+        # Not on Wi-Fi: there the fixed address is for one network, and the DNS of the adapter for all.
+        if ($Id -eq 'auto' -and $now.Fixed) {
+            if ($wifi) { return 'fixed' }
+            if ($st.Link.Gateway) { $v4 = @($st.Link.Gateway); $router = $true }
+        }
+        if (-not (Save-OwnDns $st)) { return 'error: your old DNS could not be saved, so nothing was changed' }
     }
-    # A DNS you set by hand yourself (not one of the list) is kept, so it can go back
-    # (Automatic leaves the DNS of one Wi-Fi network as it is: nothing to save then)
-    if ($st.Info.Id -eq 'hand' -and $Id -ne 'old' -and -not ($Id -eq 'auto' -and $st.Info.OneNet -and @($st.Info.Hand6).Count -eq 0)) {
-        $s = Get-State
-        $s.DnsBackup = ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ Alias = $st.Info.Alias; V4 = @($st.Info.Hand4); V6 = @($st.Info.Hand6); OneNet = [bool]$st.Info.OneNet })
-        $mine = [string]$s.DnsBackup
-        Save-State $s
-        if ([string](Get-State).DnsBackup -cne $mine) { return 'error: your old DNS could not be saved, so nothing was changed' }
+    $r = Switch-Dns $now $v4 $v6 ([bool]$st.Link.V6) $forNet ($Id -eq 'auto')
+    if ($r -ne 'ok') { return $r }
+    if ($Id -eq 'old') {
+        if ($n4.Count + $n6.Count -gt 0) { try { Set-NetworkDns $now.Guid $n4 $n6 } catch {} }
+        $s = Get-State; $s.DnsBackup = ''; Save-State $s; return 'ok'
     }
-    $r = Switch-Dns $st.Info $v4 $v6 ([bool]$st.Link.V6)
-    # An adapter without a DNS is also how it was before, for a DNS of one Wi-Fi network: nothing is left to put back
-    if ($r -eq 'ok' -and $Id -eq 'auto' -and $st.Old -and $st.Old.OneNet -and @($st.Old.V6).Count -eq 0) { $s = Get-State; $s.DnsBackup = ''; Save-State $s }
-    # Automatic, but this Wi-Fi network has a DNS of its own in Windows Settings. The second look
-    # is there in case Windows still reports the old one for a moment.
-    if ($r -eq 'ok' -and $Id -eq 'auto' -and (Get-DnsInfo $st.Link).OneNet) {
-        Start-Sleep -Milliseconds 800
-        if ((Get-DnsInfo $st.Link).OneNet) { return 'own' }
+    if ($Id -ne 'auto') { return 'ok' }
+    if ($router) { return 'router' }
+    # Is it really Automatic now? Windows can still tell the old one for a moment.
+    for ($i = 0; $i -lt 6; $i++) {
+        $is = Get-DnsInfo $st.Link
+        if ($is.Id -eq 'auto') { return $(if ($wifi -and (@($now.Net4).Count + @($now.Net6).Count) -gt 0) { 'wifi' } else { 'ok' }) }
+        Start-Sleep -Milliseconds 500
     }
-    if ($r -eq 'ok' -and $Id -eq 'old') {
-        $s = Get-State; $s.DnsBackup = ''; Save-State $s
-        # It was set for one Wi-Fi network, and the one in use now does not have it
-        if ($st.Old.OneNet) { Start-Sleep -Milliseconds 800; if (-not (Get-DnsInfo $st.Link).OneNet) { return 'away' } }
-    }
-    return $r
+    if ($is.Other) { return 'app' }
+    return 'stays'
 }
 
 # --------------------------------------------------------------- Windows health --
@@ -7357,16 +7513,17 @@ if ($global:RigCareJob) { return }
 #  part 4   the window
 # =============================================================================
 
-# The look: calm, light, and one color per page. The page's color is on its button in the
-# sidebar, on the big icon next to its title, and on its buttons and marks.
+# The look: black, white and gray, and lists instead of boxes. The page's color is only on the
+# icon of the open page, on switches and marks, and on its main button. The text is never
+# fully black on white or white on black: that is hard on the eyes.
 $script:Themes = @{
-    light = @{ Bg = '#F1F5FB'; Side = '#E4EBF6'; Panel = '#FFFFFF'; Raised = '#EAF0F8'; Hover = '#DCE5F2'; Line = '#DCE4F0'; Edge = '#C4CFE0'; Text = '#172033'; Muted = '#55617A'
-               OnCyan = '#FFFFFF'; Magenta = '#C9237B'; Green = '#1B7A3D'; GreenSoft = '#E0F4E6'; Amber = '#8A5A00'; AmberSoft = '#FBEFD3'; Red = '#B3261E'; RedSoft = '#FCE6E4'; Shade = '#8C1B2740' }
-    dark  = @{ Bg = '#131822'; Side = '#0E121A'; Panel = '#1D2430'; Raised = '#2A3342'; Hover = '#354053'; Line = '#2C3646'; Edge = '#45526A'; Text = '#EDF1F8'; Muted = '#A6B1C5'
-               OnCyan = '#10151E'; Magenta = '#FE9AC2'; Green = '#6FD08A'; GreenSoft = '#1C3A28'; Amber = '#F2BE5C'; AmberSoft = '#40331A'; Red = '#F69A92'; RedSoft = '#46262A'; Shade = '#B3080B11' }
+    light = @{ Bg = '#FBFBFC'; Side = '#F2F2F4'; Panel = '#FFFFFF'; Raised = '#EDEDF0'; Hover = '#E7E7EB'; Line = '#E3E3E7'; Edge = '#C6C6CD'; Text = '#232327'; Muted = '#5E5E67'
+               OnCyan = '#FFFFFF'; Magenta = '#C9237B'; Green = '#1B7A3D'; GreenSoft = '#E6F3EA'; Amber = '#8A5A00'; AmberSoft = '#F8EFDB'; Red = '#B3261E'; RedSoft = '#F9E7E5'; Shade = '#66101014' }
+    dark  = @{ Bg = '#18181B'; Side = '#121214'; Panel = '#212125'; Raised = '#2A2A2F'; Hover = '#303036'; Line = '#2D2D32'; Edge = '#4C4C55'; Text = '#E2E2E7'; Muted = '#A5A5AF'
+               OnCyan = '#141417'; Magenta = '#FE9AC2'; Green = '#7CCB92'; GreenSoft = '#1D3525'; Amber = '#E5B968'; AmberSoft = '#3A301C'; Red = '#F0A098'; RedSoft = '#40272A'; Shade = '#A6000000' }
 }
 
-# The color of each page: Tile (with a white icon on it) is the same in both themes, then
+# The color of each page: Tile (its icon in the sidebar) is the same in both themes, then
 # for buttons and links: the color, the color under the mouse, and a soft background
 $script:PageColors = @{
     home    = @{ Tile = '#217BF4'; light = @('#0062D5', '#0253B0', '#E3EEFE'); dark = @('#96C0FE', '#B6D3FE', '#1D3559') }
@@ -7386,73 +7543,78 @@ $script:Xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework" xmlns:sys="clr-namespace:System;assembly=mscorlib"
         Title="RigCare" Width="1180" Height="780" MinWidth="940" MinHeight="600" WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource cBg}" Foreground="{DynamicResource cText}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15"
-        UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
+        Background="{DynamicResource cBg}" Foreground="{DynamicResource cText}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal">
   <shell:WindowChrome.WindowChrome>
     <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1" CornerRadius="0" UseAeroCaptionButtons="False"/>
   </shell:WindowChrome.WindowChrome>
   <Window.Resources>
-    <FontFamily x:Key="Head">Segoe UI Variable Display, Segoe UI</FontFamily>
     <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <!-- RigCare's own line icons, on a grid of 24 x 24 -->
+    <Geometry x:Key="iHome">M4,10.8 L10.9,4.6 A1.7,1.7 0 0 1 13.1,4.6 L20,10.8 M6,9.4 V18.2 A2,2 0 0 0 8,20.2 H16 A2,2 0 0 0 18,18.2 V9.4 M12,20 V15.6</Geometry>
+    <Geometry x:Key="iApps">M5.8,4 H8.6 A1.8,1.8 0 0 1 10.4,5.8 V8.6 A1.8,1.8 0 0 1 8.6,10.4 H5.8 A1.8,1.8 0 0 1 4,8.6 V5.8 A1.8,1.8 0 0 1 5.8,4 Z M5.8,13.6 H8.6 A1.8,1.8 0 0 1 10.4,15.4 V18.2 A1.8,1.8 0 0 1 8.6,20.0 H5.8 A1.8,1.8 0 0 1 4,18.2 V15.4 A1.8,1.8 0 0 1 5.8,13.6 Z M15.4,13.6 H18.2 A1.8,1.8 0 0 1 20.0,15.4 V18.2 A1.8,1.8 0 0 1 18.2,20.0 H15.4 A1.8,1.8 0 0 1 13.6,18.2 V15.4 A1.8,1.8 0 0 1 15.4,13.6 Z M16.8,4 V10.4 M13.6,7.2 H20</Geometry>
+    <Geometry x:Key="iTweaks">M4,8 H7.3 M12.7,8 H20 M7.3,8 A2.7,2.7 0 1 1 12.7,8 A2.7,2.7 0 1 1 7.3,8 Z M4,16 H11.3 M16.7,16 H20 M11.3,16 A2.7,2.7 0 1 1 16.7,16 A2.7,2.7 0 1 1 11.3,16 Z</Geometry>
+    <Geometry x:Key="iClean">M19.8,4.2 L13.4,10.6 M9.9,9.2 L14.8,14.1 C14.6,17.2 12,19.7 8.4,20.2 L3.8,15.6 C4.3,12 6.8,9.4 9.9,9.2 Z M6.7,18.3 L9.2,15.6</Geometry>
+    <Geometry x:Key="iStartup">M12,3.6 V11.4 M7.4,6.2 A8.1,8.1 0 1 0 16.6,6.2</Geometry>
+    <Geometry x:Key="iBloat">M4.4,7 H19.6 M9.2,7 V5.6 A1.6,1.6 0 0 1 10.8,4 H13.2 A1.6,1.6 0 0 1 14.8,5.6 V7 M6.4,7 L7.1,18.3 A2,2 0 0 0 9.1,20.2 H14.9 A2,2 0 0 0 16.9,18.3 L17.6,7 M10.2,11 V16 M13.8,11 V16</Geometry>
+    <Geometry x:Key="iGames">M8,6.8 H16 A5.4,5.4 0 0 1 21.3,11.2 L22,15.2 A2.5,2.5 0 0 1 17.6,17.2 L16,15.2 H8 L6.4,17.2 A2.5,2.5 0 0 1 2,15.2 L2.7,11.2 A5.4,5.4 0 0 1 8,6.8 Z M8.2,9.6 V12.4 M6.8,11 H9.6 M15.4,11.8 H15.5 M17.4,10.2 H17.5</Geometry>
+    <Geometry x:Key="iNet">M3.5999999999999996,12 A8.4,8.4 0 1 1 20.4,12 A8.4,8.4 0 1 1 3.5999999999999996,12 Z M3.6,12 H20.4 M12,3.6 C14.4,6 15.5,8.9 15.5,12 C15.5,15.1 14.4,18 12,20.4 C9.6,18 8.5,15.1 8.5,12 C8.5,8.9 9.6,6 12,3.6 Z</Geometry>
+    <Geometry x:Key="iRepair">M20,7 L16.9,10.1 L13.9,7.1 L17,4 A5.2,5.2 0 0 0 10.6,10.7 L4.3,17 A1.9,1.9 0 0 0 7,19.7 L13.3,13.4 A5.2,5.2 0 0 0 20,7 Z</Geometry>
+    <Geometry x:Key="iWindows">M5.4,4.4 H18.599999999999998 A2,2 0 0 1 20.599999999999998,6.4 V14.200000000000003 A2,2 0 0 1 18.599999999999998,16.200000000000003 H5.4 A2,2 0 0 1 3.4,14.200000000000003 V6.4 A2,2 0 0 1 5.4,4.4 Z M12,16.4 V19.8 M8.6,20 H15.4</Geometry>
+    <Geometry x:Key="iAbout">M3.5999999999999996,12 A8.4,8.4 0 1 1 20.4,12 A8.4,8.4 0 1 1 3.5999999999999996,12 Z M12,11.2 V16 M12,8 H12.05</Geometry>
+    <Geometry x:Key="iShader">M12,4 L20,8.4 L12,12.8 L4,8.4 Z M4,12.4 L12,16.8 L20,12.4 M4,16.2 L12,20.6 L20,16.2</Geometry>
+    <Geometry x:Key="iUpdate">M12,4 V14.8 M7.6,10.6 L12,15 L16.4,10.6 M4.6,19.8 H19.4</Geometry>
+    <Geometry x:Key="iHealth">M2.8,12.4 H7.2 L9.8,6 L14,18 L16.4,12.4 H21.2</Geometry>
+    <Geometry x:Key="iRestart">M19.8,12.2 A7.8,7.8 0 1 1 17.2,6.4 M17.6,3 V6.8 H13.8</Geometry>
+    <Geometry x:Key="iDrive">M5.4,7 H18.6 A2.2,2.2 0 0 1 20.8,9.2 V14.8 A2.2,2.2 0 0 1 18.6,17 H5.4 A2.2,2.2 0 0 1 3.2,14.8 V9.2 A2.2,2.2 0 0 1 5.4,7 Z M6.8,12 H11.4 M16.8,12 H16.85</Geometry>
+    <Geometry x:Key="iSun">M8.3,12 A3.7,3.7 0 1 1 15.7,12 A3.7,3.7 0 1 1 8.3,12 Z M12,3.4 V4.8 M12,19.2 V20.6 M3.4,12 H4.8 M19.2,12 H20.6 M5.9,5.9 L6.9,6.9 M17.1,17.1 L18.1,18.1 M18.1,5.9 L17.1,6.9 M6.9,17.1 L5.9,18.1</Geometry>
+    <Geometry x:Key="iMoon">M20,14.4 A8.2,8.2 0 1 1 9.6,4 A6.6,6.6 0 0 0 20,14.4 Z</Geometry>
+    <Style x:Key="Shape" TargetType="Path"><Setter Property="Width" Value="24"/><Setter Property="Height" Value="24"/><Setter Property="Stroke" Value="{DynamicResource cText}"/><Setter Property="StrokeThickness" Value="1.9"/>
+      <Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/><Setter Property="StrokeLineJoin" Value="Round"/></Style>
     <!-- how many cards fit next to each other: set when the window changes its size -->
     <sys:Int32 x:Key="nCols">2</sys:Int32>
     <sys:Int32 x:Key="nApps">2</sys:Int32>
-    <sys:Int32 x:Key="nJobs">3</sys:Int32>
 
     <Style x:Key="Focus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
       <Rectangle Margin="-3" RadiusX="10" RadiusY="10" Stroke="{DynamicResource cText}" StrokeThickness="2"/></ControlTemplate></Setter.Value></Setter></Style>
 
     <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
-    <Style x:Key="H1" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource Head}"/><Setter Property="FontSize" Value="30"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/></Style>
-    <Style x:Key="H2" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource Head}"/><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/>
+    <Style x:Key="H1" TargetType="TextBlock"><Setter Property="FontSize" Value="25"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style x:Key="H2" TargetType="TextBlock"><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="LineHeight" Value="23"/>
       <Setter Property="TextWrapping" Value="Wrap"/></Style>
-    <Style x:Key="Muted" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource cMuted}"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="14"/></Style>
+    <Style x:Key="Muted" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource cMuted}"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="13"/><Setter Property="LineHeight" Value="19"/></Style>
     <Style x:Key="Lead" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource cMuted}"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="MaxWidth" Value="640"/>
-      <Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="0,2,0,0"/><Setter Property="LineHeight" Value="21"/></Style>
+      <Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="0,4,0,0"/><Setter Property="LineHeight" Value="21"/></Style>
     <Style x:Key="Icon" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource Icons}"/><Setter Property="FontSize" Value="16"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
 
-    <!-- the page's icon next to its title -->
-    <Style x:Key="HeadTile" TargetType="Border"><Setter Property="DockPanel.Dock" Value="Left"/><Setter Property="Width" Value="60"/><Setter Property="Height" Value="60"/><Setter Property="CornerRadius" Value="17"/><Setter Property="Background" Value="{DynamicResource cTile}"/>
-      <Setter Property="VerticalAlignment" Value="Top"/><Setter Property="Margin" Value="0,2,18,0"/></Style>
-    <Style x:Key="HeadIcon" TargetType="TextBlock" BasedOn="{StaticResource Icon}"><Setter Property="FontSize" Value="30"/><Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="HorizontalAlignment" Value="Center"/></Style>
-    <!-- the icon of one thing in a list -->
-    <Style x:Key="Tile" TargetType="Border"><Setter Property="Width" Value="40"/><Setter Property="Height" Value="40"/><Setter Property="CornerRadius" Value="11"/><Setter Property="Background" Value="{DynamicResource cTint}"/></Style>
-    <Style x:Key="TileIcon" TargetType="TextBlock" BasedOn="{StaticResource Icon}"><Setter Property="FontSize" Value="20"/><Setter Property="Foreground" Value="{DynamicResource cCyan}"/><Setter Property="HorizontalAlignment" Value="Center"/></Style>
-    <Style x:Key="GroupIcon" TargetType="TextBlock" BasedOn="{StaticResource Icon}"><Setter Property="DockPanel.Dock" Value="Left"/><Setter Property="FontSize" Value="19"/><Setter Property="Foreground" Value="{DynamicResource cCyan}"/><Setter Property="Margin" Value="2,4,11,0"/><Setter Property="VerticalAlignment" Value="Top"/></Style>
-
     <Style TargetType="ToolTip"><Setter Property="Background" Value="{DynamicResource cPanel}"/><Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="BorderBrush" Value="{DynamicResource cEdge}"/>
-      <Setter Property="MaxWidth" Value="360"/><Setter Property="Padding" Value="10,6"/></Style>
+      <Setter Property="MaxWidth" Value="360"/><Setter Property="Padding" Value="10,6"/>
+      <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></Setter.Value></Setter></Style>
 
     <!-- buttons -->
     <Style x:Key="BtnBase" TargetType="Button">
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="15,8"/>
       <Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="Background" Value="{DynamicResource cPanel}"/><Setter Property="BorderBrush" Value="{DynamicResource cEdge}"/>
-      <Setter Property="BorderThickness" Value="1"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="FontSize" Value="14"/>
+      <Setter Property="BorderThickness" Value="1"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="FontSize" Value="13"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="b" CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+        <Border x:Name="b" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
           <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border>
         <ControlTemplate.Triggers><Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.75"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="Button" BasedOn="{StaticResource BtnBase}"><Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cHover}"/></Trigger></Style.Triggers></Style>
-    <!-- a button with an icon in front of its text: the icon is in Uid -->
-    <ControlTemplate x:Key="WithIcon" TargetType="Button">
-      <Border x:Name="b" CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
-        <DockPanel HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"><TextBlock x:Name="i" Style="{StaticResource Icon}" Text="{TemplateBinding Uid}" Foreground="{TemplateBinding Foreground}" Margin="0,1,9,0"/><ContentPresenter VerticalAlignment="Center"/></DockPanel></Border>
-      <ControlTemplate.Triggers><Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.75"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers></ControlTemplate>
-    <Style x:Key="IconBtn" TargetType="Button" BasedOn="{StaticResource BtnBase}"><Setter Property="Template" Value="{StaticResource WithIcon}"/>
-      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cHover}"/></Trigger></Style.Triggers></Style>
     <Style x:Key="PrimaryPlain" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-      <Setter Property="Background" Value="{DynamicResource cCyan}"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Foreground" Value="{DynamicResource cOnCyan}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="19,11"/>
-      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cCyanHot}"/></Trigger></Style.Triggers></Style>
-    <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource PrimaryPlain}"><Setter Property="Template" Value="{StaticResource WithIcon}"/></Style>
-    <!-- the button of one line or card: the page's color, but quiet until the mouse is on it -->
-    <Style x:Key="Soft" TargetType="Button" BasedOn="{StaticResource BtnBase}">
-      <Setter Property="Background" Value="{DynamicResource cTint}"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource cCyan}"/><Setter Property="FontWeight" Value="SemiBold"/>
-      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cCyan}"/><Setter Property="Foreground" Value="{DynamicResource cOnCyan}"/></Trigger></Style.Triggers></Style>
+      <Setter Property="Background" Value="{DynamicResource cCyan}"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Foreground" Value="{DynamicResource cOnCyan}"/><Setter Property="FontWeight" Value="Medium"/><Setter Property="Padding" Value="17,10"/>
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cCyanHot}"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Background" Value="{DynamicResource cEdge}"/><Setter Property="Foreground" Value="{DynamicResource cText}"/></Trigger></Style.Triggers></Style>
+    <!-- the button of one line: quiet until the mouse is on it -->
+    <Style x:Key="Soft" TargetType="Button" BasedOn="{StaticResource BtnBase}"><Setter Property="Padding" Value="13,7"/>
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource cCyan}"/><Setter Property="Foreground" Value="{DynamicResource cCyan}"/></Trigger></Style.Triggers></Style>
     <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource BtnBase}">
       <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource cCyan}"/><Setter Property="Padding" Value="9,7"/>
-      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cTint}"/></Trigger></Style.Triggers></Style>
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cHover}"/></Trigger></Style.Triggers></Style>
+    <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource Quiet}"><Setter Property="Foreground" Value="{DynamicResource cMuted}"/>
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource cCyan}"/></Trigger></Style.Triggers></Style>
     <Style x:Key="Danger" TargetType="Button" BasedOn="{StaticResource BtnBase}">
       <Setter Property="BorderBrush" Value="{DynamicResource cRed}"/><Setter Property="Foreground" Value="{DynamicResource cRed}"/>
       <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cHover}"/></Trigger></Style.Triggers></Style>
@@ -7462,38 +7624,37 @@ $script:Xaml = @'
       <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
       <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cHover}"/></Trigger></Style.Triggers></Style>
 
-    <!-- sidebar: every page has its own colored icon -->
+    <!-- sidebar: simple line icons (in DataContext). Only the open page shows its color. -->
     <Style x:Key="Nav" TargetType="RadioButton">
-      <Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="GroupName" Value="nav"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="12,1"/>
+      <Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="GroupName" Value="nav"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="10,1"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-        <Border x:Name="b" CornerRadius="10" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Padding="7,4"><DockPanel>
-          <Border Width="28" Height="28" CornerRadius="8" Background="{TemplateBinding Background}" Margin="0,0,12,0"><TextBlock Style="{StaticResource Icon}" Text="{TemplateBinding Uid}" Foreground="#FFFFFF" HorizontalAlignment="Center"/></Border>
+        <Border x:Name="b" CornerRadius="6" Background="Transparent" Padding="10,8"><DockPanel>
+          <Viewbox Width="20" Height="20" Margin="0,0,12,0"><Path x:Name="i" Style="{StaticResource Shape}" Data="{TemplateBinding DataContext}"/></Viewbox>
           <ContentPresenter VerticalAlignment="Center"/></DockPanel></Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cHover}"/></Trigger>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cPanel}"/><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource cLine}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cRaised}"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cHover}"/><Setter TargetName="i" Property="Stroke" Value="{Binding Background, RelativeSource={RelativeSource TemplatedParent}}"/><Setter Property="FontWeight" Value="Medium"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
 
     <!-- the two halves of the light and dark switch -->
     <Style x:Key="Half" TargetType="RadioButton">
-      <Setter Property="GroupName" Value="theme"/><Setter Property="Foreground" Value="{DynamicResource cMuted}"/><Setter Property="FontSize" Value="14"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="GroupName" Value="theme"/><Setter Property="Foreground" Value="{DynamicResource cMuted}"/><Setter Property="FontSize" Value="13"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-        <Border x:Name="b" CornerRadius="8" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Padding="0,5"><StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-          <TextBlock x:Name="i" Style="{StaticResource Icon}" Text="{TemplateBinding Uid}" Margin="0,0,7,0"/><ContentPresenter VerticalAlignment="Center"/></StackPanel></Border>
+        <Border x:Name="b" CornerRadius="5" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Padding="0,5"><StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+          <Viewbox Width="16" Height="16" Margin="0,0,7,0"><Path Style="{StaticResource Shape}" Stroke="{TemplateBinding Foreground}" Data="{TemplateBinding DataContext}"/></Viewbox><ContentPresenter VerticalAlignment="Center"/></StackPanel></Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource cText}"/></Trigger>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cPanel}"/><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource cLine}"/><Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cPanel}"/><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource cLine}"/><Setter Property="Foreground" Value="{DynamicResource cText}"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
 
-    <!-- filter tabs -->
+    <!-- filter tabs: words, with a line under the one that is open -->
     <Style x:Key="Chip" TargetType="RadioButton">
-      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,6,6"/><Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="FontSize" Value="14"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,20,6"/><Setter Property="Foreground" Value="{DynamicResource cMuted}"/><Setter Property="FontSize" Value="13"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-        <Border x:Name="b" CornerRadius="15" Background="{DynamicResource cPanel}" BorderThickness="1" BorderBrush="{DynamicResource cLine}" Padding="12,4,12,5"><ContentPresenter/></Border>
+        <Border x:Name="b" Background="Transparent" BorderThickness="0,0,0,2" BorderBrush="Transparent" Padding="0,4,0,5"><ContentPresenter/></Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cHover}"/></Trigger>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource cCyan}"/><Setter TargetName="b" Property="BorderThickness" Value="0"/><Setter TargetName="b" Property="Padding" Value="13,5,13,6"/>
-            <Setter Property="Foreground" Value="{DynamicResource cOnCyan}"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource cText}"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource cCyan}"/><Setter Property="Foreground" Value="{DynamicResource cText}"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
 
     <!-- tick box -->
@@ -7501,7 +7662,7 @@ $script:Xaml = @'
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="BorderBrush" Value="{DynamicResource cMuted}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><DockPanel Background="Transparent">
         <Border x:Name="b" Width="22" Height="22" CornerRadius="6" BorderThickness="1.5" BorderBrush="{TemplateBinding BorderBrush}" Background="{DynamicResource cPanel}" VerticalAlignment="Center">
-          <TextBlock x:Name="k" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="14" Foreground="{DynamicResource cOnCyan}" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" Visibility="Hidden"/></Border>
+          <TextBlock x:Name="k" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="13" Foreground="{DynamicResource cOnCyan}" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" Visibility="Hidden"/></Border>
         <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/></DockPanel>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource cCyan}"/></Trigger>
@@ -7524,10 +7685,10 @@ $script:Xaml = @'
 
     <!-- search box -->
     <Style TargetType="TextBox">
-      <Setter Property="Background" Value="{DynamicResource cPanel}"/><Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="CaretBrush" Value="{DynamicResource cText}"/><Setter Property="FontSize" Value="14"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource cEdge}"/><Setter Property="Padding" Value="34,0,10,0"/><Setter Property="Height" Value="40"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="SelectionBrush" Value="{DynamicResource cCyan}"/>
+      <Setter Property="Background" Value="{DynamicResource cPanel}"/><Setter Property="Foreground" Value="{DynamicResource cText}"/><Setter Property="CaretBrush" Value="{DynamicResource cText}"/><Setter Property="FontSize" Value="13"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource cEdge}"/><Setter Property="Padding" Value="34,0,10,0"/><Setter Property="Height" Value="36"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="SelectionBrush" Value="{DynamicResource cCyan}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
-        <Border x:Name="b" CornerRadius="10" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1.5"><Grid>
+        <Border x:Name="b" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"><Grid>
           <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="15" Foreground="{DynamicResource cMuted}" Margin="12,1,0,0" HorizontalAlignment="Left" IsHitTestVisible="False"/>
           <TextBlock Text="{TemplateBinding Uid}" Foreground="{DynamicResource cMuted}" Margin="37,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" x:Name="h" Visibility="Collapsed" TextWrapping="NoWrap"/>
           <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Grid></Border>
@@ -7535,12 +7696,12 @@ $script:Xaml = @'
           <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource cCyan}"/></Trigger></ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter></Style>
 
-    <Style TargetType="ProgressBar"><Setter Property="Height" Value="8"/><Setter Property="Foreground" Value="{DynamicResource cCyan}"/><Setter Property="Background" Value="{DynamicResource cRaised}"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ProgressBar"><Border CornerRadius="4" Background="{TemplateBinding Background}" ClipToBounds="True"><Grid x:Name="PART_Track">
-        <Border x:Name="PART_Indicator" CornerRadius="4" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}"/></Grid></Border></ControlTemplate></Setter.Value></Setter></Style>
+    <Style TargetType="ProgressBar"><Setter Property="Height" Value="5"/><Setter Property="Foreground" Value="{DynamicResource cCyan}"/><Setter Property="Background" Value="{DynamicResource cRaised}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ProgressBar"><Border CornerRadius="2.5" Background="{TemplateBinding Background}" ClipToBounds="True"><Grid x:Name="PART_Track">
+        <Border x:Name="PART_Indicator" CornerRadius="2.5" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}"/></Grid></Border></ControlTemplate></Setter.Value></Setter></Style>
 
     <!-- slim scroll bar -->
-    <Style x:Key="Thumb" TargetType="Thumb"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb"><Border x:Name="t" CornerRadius="3" Margin="3,0" Background="{DynamicResource cEdge}"/>
+    <Style x:Key="Thumb" TargetType="Thumb"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Border x:Name="t" CornerRadius="2" Margin="4,0" Background="{DynamicResource cEdge}"/></Grid>
       <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="t" Property="Background" Value="{DynamicResource cMuted}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
     <Style x:Key="PageBtn" TargetType="RepeatButton"><Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></Setter.Value></Setter></Style>
     <Style TargetType="ScrollBar"><Setter Property="Width" Value="12"/><Setter Property="Background" Value="Transparent"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
@@ -7555,9 +7716,11 @@ $script:Xaml = @'
       <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/><Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/><Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
       <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></Setter.Value></Setter>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ItemsControl"><ScrollViewer x:Name="Scroll" Style="{StaticResource Page}" CanContentScroll="True"><ItemsPresenter/></ScrollViewer></ControlTemplate></Setter.Value></Setter></Style>
-    <!-- a white card. The line under it is a little thicker, so it lies on the page. -->
-    <Style x:Key="Panel" TargetType="Border"><Setter Property="Background" Value="{DynamicResource cPanel}"/><Setter Property="CornerRadius" Value="13"/><Setter Property="BorderThickness" Value="1,1,1,2"/><Setter Property="BorderBrush" Value="{DynamicResource cLine}"/></Style>
-    <Style x:Key="Row" TargetType="Border"><Setter Property="Padding" Value="18,13"/><Setter Property="BorderBrush" Value="{DynamicResource cLine}"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="Background" Value="Transparent"/>
+    <!-- a box: only for what lies over the page -->
+    <Style x:Key="Panel" TargetType="Border"><Setter Property="Background" Value="{DynamicResource cPanel}"/><Setter Property="CornerRadius" Value="10"/><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource cLine}"/></Style>
+    <!-- a list lies on the page itself: a line above it, and thin lines between its rows -->
+    <Style x:Key="List" TargetType="Border"><Setter Property="BorderThickness" Value="0,1,0,0"/><Setter Property="BorderBrush" Value="{DynamicResource cLine}"/></Style>
+    <Style x:Key="Row" TargetType="Border"><Setter Property="Padding" Value="2,12"/><Setter Property="BorderBrush" Value="{DynamicResource cLine}"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="Background" Value="Transparent"/>
       <Style.Triggers><DataTrigger Binding="{Binding [Last]}" Value="True"><Setter Property="BorderThickness" Value="0"/></DataTrigger></Style.Triggers></Style>
 
     <!-- the small word next to a name: Installed, Recommended, In use -->
@@ -7565,82 +7728,74 @@ $script:Xaml = @'
       <Style.Triggers><DataTrigger Binding="{Binding [BadgeKind]}" Value="good"><Setter Property="Foreground" Value="{DynamicResource cGreen}"/></DataTrigger>
         <DataTrigger Binding="{Binding [BadgeKind]}" Value="warn"><Setter Property="Foreground" Value="{DynamicResource cAmber}"/></DataTrigger>
         <DataTrigger Binding="{Binding [BadgeKind]}" Value="bad"><Setter Property="Foreground" Value="{DynamicResource cRed}"/></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="BadgeBox" TargetType="Border"><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="9,1,9,2"/><Setter Property="Background" Value="{DynamicResource cRaised}"/><Setter Property="VerticalAlignment" Value="Center"/>
-      <Style.Triggers><DataTrigger Binding="{Binding [BadgeKind]}" Value="good"><Setter Property="Background" Value="{DynamicResource cGreenSoft}"/></DataTrigger>
-        <DataTrigger Binding="{Binding [BadgeKind]}" Value="warn"><Setter Property="Background" Value="{DynamicResource cAmberSoft}"/></DataTrigger>
-        <DataTrigger Binding="{Binding [BadgeKind]}" Value="bad"><Setter Property="Background" Value="{DynamicResource cRedSoft}"/></DataTrigger>
+    <Style x:Key="BadgeBox" TargetType="Border"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Padding" Value="0,0,0,3"/>
+      <Style.Triggers>
         <DataTrigger Binding="{Binding [Badge]}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style>
 
     <!-- the picture of a line: a logo, an icon, or a letter -->
-    <DataTemplate x:Key="Pic"><Grid Width="40" Height="40">
-      <Border Style="{StaticResource Tile}" Visibility="{Binding [LetterVis]}"><Grid><TextBlock Style="{StaticResource TileIcon}" Text="{Binding [Glyph]}"/>
-        <TextBlock Text="{Binding [Letter]}" FontFamily="{StaticResource Head}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource cCyan}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid></Border>
-      <Image Source="{Binding [Icon]}" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality"/></Grid></DataTemplate>
+    <DataTemplate x:Key="Pic"><Grid MinWidth="30">
+      <TextBlock x:Name="g" Style="{StaticResource Icon}" FontSize="20" Text="{Binding [Glyph]}" HorizontalAlignment="Center" Margin="0,4"/>
+      <Border x:Name="l" Width="32" Height="32" CornerRadius="7" Background="{DynamicResource cRaised}"><TextBlock Text="{Binding [Letter]}" FontSize="15" FontWeight="Medium" Foreground="{DynamicResource cMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+      <Image x:Name="p" Source="{Binding [Icon]}" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality"/></Grid>
+      <DataTemplate.Triggers><DataTrigger Binding="{Binding [Glyph]}" Value=""><Setter TargetName="g" Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding [Letter]}" Value=""><Setter TargetName="l" Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding [LetterVis]}" Value="Collapsed"><Setter TargetName="l" Property="Visibility" Value="Collapsed"/><Setter TargetName="g" Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Icon]}" Value="{x:Null}"><Setter TargetName="p" Property="Visibility" Value="Collapsed"/></DataTrigger></DataTemplate.Triggers></DataTemplate>
 
     <!-- mark in front of a check: ok, warn, bad, info -->
-    <Style x:Key="MarkBox" TargetType="Border"><Setter Property="Width" Value="26"/><Setter Property="Height" Value="26"/><Setter Property="CornerRadius" Value="13"/><Setter Property="VerticalAlignment" Value="Top"/><Setter Property="Background" Value="{DynamicResource cRaised}"/>
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding [Kind]}" Value="ok"><Setter Property="Background" Value="{DynamicResource cGreenSoft}"/></DataTrigger>
-        <DataTrigger Binding="{Binding [Kind]}" Value="warn"><Setter Property="Background" Value="{DynamicResource cAmberSoft}"/></DataTrigger>
-        <DataTrigger Binding="{Binding [Kind]}" Value="bad"><Setter Property="Background" Value="{DynamicResource cRedSoft}"/></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="Mark" TargetType="TextBlock" BasedOn="{StaticResource Icon}"><Setter Property="Text" Value="&#xE946;"/><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="{DynamicResource cMuted}"/><Setter Property="HorizontalAlignment" Value="Center"/>
+    <Style x:Key="MarkBox" TargetType="Border"><Setter Property="Width" Value="22"/><Setter Property="Height" Value="22"/><Setter Property="VerticalAlignment" Value="Top"/></Style>
+    <Style x:Key="Mark" TargetType="TextBlock" BasedOn="{StaticResource Icon}"><Setter Property="Text" Value="&#xE946;"/><Setter Property="FontSize" Value="16"/><Setter Property="Foreground" Value="{DynamicResource cMuted}"/><Setter Property="HorizontalAlignment" Value="Center"/>
       <Style.Triggers>
         <DataTrigger Binding="{Binding [Kind]}" Value="ok"><Setter Property="Text" Value="&#xE73E;"/><Setter Property="Foreground" Value="{DynamicResource cGreen}"/></DataTrigger>
         <DataTrigger Binding="{Binding [Kind]}" Value="warn"><Setter Property="Text" Value="&#xE7BA;"/><Setter Property="Foreground" Value="{DynamicResource cAmber}"/></DataTrigger>
         <DataTrigger Binding="{Binding [Kind]}" Value="bad"><Setter Property="Text" Value="&#xE711;"/><Setter Property="Foreground" Value="{DynamicResource cRed}"/></DataTrigger></Style.Triggers></Style>
-    <DataTemplate x:Key="CheckRow"><Border Style="{StaticResource Row}" Padding="18,12"><DockPanel>
-      <Border Style="{StaticResource MarkBox}" Margin="0,-3,14,-3"><TextBlock Style="{StaticResource Mark}"/></Border>
+    <DataTemplate x:Key="CheckRow"><Border Style="{StaticResource Row}" Padding="2,12"><DockPanel>
+      <Border Style="{StaticResource MarkBox}" Margin="0,-2,12,-2"><TextBlock Style="{StaticResource Mark}"/></Border>
       <Button DockPanel.Dock="Right" Style="{StaticResource Soft}" Tag="{Binding [Cmd]}" Content="{Binding [CmdText]}" Visibility="{Binding [CmdVis]}" Margin="12,-2,0,-2" AutomationProperties.HelpText="{Binding [Name]}"/>
-      <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding [Name]}" TextWrapping="Wrap"/><TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/></StackPanel></DockPanel></Border></DataTemplate>
+      <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding [Name]}" LineHeight="20" TextWrapping="Wrap"/><TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/></StackPanel></DockPanel></Border></DataTemplate>
 
-    <!-- one of the files games need: its picture, and the same marks -->
-    <DataTemplate x:Key="FileRow"><Border Style="{StaticResource Panel}" Padding="14,12,16,12" Margin="0,0,12,12"><DockPanel>
-      <Border Style="{StaticResource Tile}" Width="46" Height="46" CornerRadius="13" Background="{DynamicResource cTile}" Margin="0,0,14,0" VerticalAlignment="Center"><TextBlock Text="{Binding [Letter]}" Foreground="#FFFFFF" FontFamily="{StaticResource Head}" FontWeight="Bold" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="NoWrap"/></Border>
-      <Border DockPanel.Dock="Right" Style="{StaticResource MarkBox}" Margin="12,0,0,0" VerticalAlignment="Center"><TextBlock Style="{StaticResource Mark}"/></Border>
-      <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding [Name]}" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/>
+    <!-- one of the files games need -->
+    <DataTemplate x:Key="FileRow"><Border Padding="2,10,14,10"><DockPanel>
+      <Border Style="{StaticResource MarkBox}" Margin="0,-1,12,0"><TextBlock Style="{StaticResource Mark}"/></Border>
+      <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding [Name]}" FontWeight="Medium" LineHeight="20" TextWrapping="Wrap"/><TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/>
         <Button Style="{StaticResource Soft}" Tag="{Binding [Cmd]}" Content="{Binding [CmdText]}" Visibility="{Binding [CmdVis]}" HorizontalAlignment="Left" Margin="0,8,0,2" AutomationProperties.HelpText="{Binding [Name]}"/></StackPanel></DockPanel></Border></DataTemplate>
 
-    <!-- home: one card per job, with the color of the page it opens -->
-    <DataTemplate x:Key="ServiceBox"><Border Style="{StaticResource Panel}" Margin="0,0,14,14" Padding="16,16,16,14"><DockPanel>
-      <DockPanel DockPanel.Dock="Top"><Border x:Name="tile" Style="{StaticResource Tile}" Width="46" Height="46" CornerRadius="13" Background="{DynamicResource pHome}" Margin="0,0,14,0" VerticalAlignment="Top"><TextBlock Style="{StaticResource TileIcon}" FontSize="23" Foreground="#FFFFFF" Text="{Binding [Glyph]}"/></Border>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding [Name]}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Style="{StaticResource Muted}" Text="{Binding [When]}" FontSize="13"/></StackPanel></DockPanel>
-      <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0" VerticalAlignment="Bottom">
-        <Button x:Name="go" DockPanel.Dock="Right" VerticalAlignment="Bottom" Tag="{Binding [Cmd]}" Content="{Binding [CmdText]}" Padding="13,7" Margin="10,0,0,0" AutomationProperties.HelpText="{Binding [Name]}"/>
-        <StackPanel VerticalAlignment="Center"><DockPanel><TextBlock x:Name="mark" Style="{StaticResource Icon}" Text="&#xE73E;" FontSize="14" Foreground="{DynamicResource cGreen}" Margin="0,1,7,0"/><TextBlock x:Name="say" Text="{Binding [Say]}" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource cGreen}"/></DockPanel>
-          <TextBlock x:Name="say2" Style="{StaticResource Muted}" Text="{Binding [Say2]}" FontSize="13"/></StackPanel></DockPanel><Grid/></DockPanel></Border>
+    <!-- home: the service list of this PC. One line per job: what, how often, how it stands. -->
+    <DataTemplate x:Key="ServiceBox"><Border Style="{StaticResource Row}" Padding="2,8"><Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="150"/><ColumnDefinition Width="4.4*"/><ColumnDefinition Width="4*"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
+      <Viewbox Width="20" Height="20" HorizontalAlignment="Left"><Path Style="{StaticResource Shape}" Data="{Binding [Shape]}"/></Viewbox>
+      <TextBlock Grid.Column="1" Text="{Binding [Name]}" FontWeight="Medium" LineHeight="20" VerticalAlignment="Center" Margin="0,0,10,0"/>
+      <TextBlock Grid.Column="2" Style="{StaticResource Muted}" Text="{Binding [When]}" VerticalAlignment="Center" Margin="0,1,14,0"/>
+      <DockPanel Grid.Column="3" VerticalAlignment="Center"><TextBlock x:Name="mark" Style="{StaticResource Icon}" Text="&#xE73E;" FontSize="14" Foreground="{DynamicResource cGreen}" Margin="0,2,9,0" VerticalAlignment="Top"/>
+        <WrapPanel><TextBlock x:Name="say" Text="{Binding [Say]}" LineHeight="19" TextWrapping="Wrap" Margin="0,0,8,0"/><TextBlock x:Name="say2" Style="{StaticResource Muted}" Text="{Binding [Say2]}"/></WrapPanel></DockPanel>
+      <Button x:Name="go" Grid.Column="4" Tag="{Binding [Cmd]}" Content="{Binding [CmdText]}" Style="{StaticResource Soft}" Padding="6,7" Margin="6,0,0,0" AutomationProperties.HelpText="{Binding [Name]}"/></Grid></Border>
       <DataTemplate.Triggers>
-        <DataTrigger Binding="{Binding [Page]}" Value="clean"><Setter TargetName="tile" Property="Background" Value="{DynamicResource pClean}"/></DataTrigger>
-        <DataTrigger Binding="{Binding [Page]}" Value="tweaks"><Setter TargetName="tile" Property="Background" Value="{DynamicResource pTweaks}"/></DataTrigger>
-        <DataTrigger Binding="{Binding [Page]}" Value="apps"><Setter TargetName="tile" Property="Background" Value="{DynamicResource pApps}"/></DataTrigger>
-        <DataTrigger Binding="{Binding [Page]}" Value="repair"><Setter TargetName="tile" Property="Background" Value="{DynamicResource pRepair}"/></DataTrigger>
-        <DataTrigger Binding="{Binding [Page]}" Value="windows"><Setter TargetName="tile" Property="Background" Value="{DynamicResource pWindows}"/></DataTrigger>
-        <DataTrigger Binding="{Binding [State]}" Value="due"><Setter TargetName="mark" Property="Text" Value="&#xE823;"/><Setter TargetName="mark" Property="Foreground" Value="{DynamicResource cAmber}"/><Setter TargetName="say" Property="Foreground" Value="{DynamicResource cAmber}"/></DataTrigger>
-        <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding [State]}" Value="due"/><Condition Binding="{Binding [Later]}" Value="False"/></MultiDataTrigger.Conditions><Setter TargetName="go" Property="Style" Value="{StaticResource Soft}"/></MultiDataTrigger>
+        <DataTrigger Binding="{Binding [State]}" Value="due"><Setter TargetName="mark" Property="Text" Value="&#xE823;"/><Setter TargetName="mark" Property="Foreground" Value="{DynamicResource cAmber}"/><Setter TargetName="say" Property="Foreground" Value="{DynamicResource cAmber}"/><Setter TargetName="say" Property="FontWeight" Value="Medium"/></DataTrigger>
+        <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding [State]}" Value="due"/><Condition Binding="{Binding [Later]}" Value="False"/></MultiDataTrigger.Conditions><Setter TargetName="go" Property="BorderBrush" Value="{DynamicResource cCyan}"/><Setter TargetName="go" Property="Foreground" Value="{DynamicResource cCyan}"/></MultiDataTrigger>
         <DataTrigger Binding="{Binding [State]}" Value="wait"><Setter TargetName="mark" Property="Text" Value="&#xE712;"/><Setter TargetName="mark" Property="Foreground" Value="{DynamicResource cMuted}"/><Setter TargetName="say" Property="Foreground" Value="{DynamicResource cMuted}"/></DataTrigger>
-        <DataTrigger Binding="{Binding [Later]}" Value="True"><Setter TargetName="mark" Property="Text" Value="&#xE946;"/><Setter TargetName="mark" Property="Foreground" Value="{DynamicResource cMuted}"/><Setter TargetName="say" Property="Foreground" Value="{DynamicResource cText}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Later]}" Value="True"><Setter TargetName="mark" Property="Text" Value="&#xE946;"/><Setter TargetName="mark" Property="Foreground" Value="{DynamicResource cMuted}"/><Setter TargetName="say" Property="Foreground" Value="{DynamicResource cText}"/><Setter TargetName="say" Property="FontWeight" Value="Normal"/></DataTrigger>
       </DataTemplate.Triggers></DataTemplate>
 
-    <DataTemplate x:Key="DriveRow"><Border Style="{StaticResource Row}" Padding="18,14,18,15"><DockPanel>
-      <Border Style="{StaticResource Tile}" Margin="0,0,14,0"><TextBlock Style="{StaticResource TileIcon}" Text="&#xEDA2;"/></Border>
-      <StackPanel><TextBlock Text="{Binding [Name]}" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}"/>
+    <DataTemplate x:Key="DriveRow"><Border Style="{StaticResource Row}" Padding="2,14,18,15"><DockPanel>
+      <Viewbox Width="20" Height="20" Margin="0,1,14,0" VerticalAlignment="Top"><Path Style="{StaticResource Shape}" Data="{StaticResource iDrive}"/></Viewbox>
+      <StackPanel><TextBlock Text="{Binding [Name]}" FontWeight="Medium" LineHeight="20" TextWrapping="Wrap"/><TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}"/>
       <ProgressBar Value="{Binding [Pct], Mode=OneWay}" Maximum="100" Margin="0,8,0,0" x:Name="p"/></StackPanel></DockPanel></Border>
       <DataTemplate.Triggers><DataTrigger Binding="{Binding [Kind]}" Value="warn"><Setter TargetName="p" Property="Foreground" Value="{DynamicResource cAmber}"/></DataTrigger></DataTemplate.Triggers></DataTemplate>
 
-    <!-- apps: one card each. A click anywhere on it ticks it (Tag "card"). A ticked one gets the color of the page. -->
-    <Style x:Key="AppCard" TargetType="Border" BasedOn="{StaticResource Panel}"><Setter Property="Tag" Value="card"/><Setter Property="Cursor" Value="Hand"/>
-      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource cEdge}"/></Trigger>
-        <DataTrigger Binding="{Binding [Sel]}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource cCyan}"/></DataTrigger></Style.Triggers></Style>
-    <DataTemplate x:Key="AppRow"><Border x:Name="card" Style="{StaticResource AppCard}" Margin="0,0,10,10" Padding="13,12,12,10"><Grid>
+    <!-- apps: a click anywhere on one ticks it (Tag "card"). A ticked one gets the color of the page. -->
+    <Style x:Key="AppCard" TargetType="Border"><Setter Property="Background" Value="Transparent"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Tag" Value="card"/><Setter Property="Cursor" Value="Hand"/>
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource cRaised}"/></Trigger>
+        <DataTrigger Binding="{Binding [Sel]}" Value="True"><Setter Property="Background" Value="{DynamicResource cHover}"/></DataTrigger></Style.Triggers></Style>
+    <DataTemplate x:Key="AppRow"><Border x:Name="card" Style="{StaticResource AppCard}" Margin="0,0,8,4" Padding="10,10,10,6"><Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <Grid Grid.RowSpan="3" Width="38" Height="38" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,2,0,0"><Border CornerRadius="11" Background="{DynamicResource cTint}" Visibility="{Binding [LetterVis]}"><TextBlock Text="{Binding [Letter]}" FontFamily="{StaticResource Head}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource cCyan}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+      <Grid Grid.RowSpan="3" Width="38" Height="38" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,2,0,0"><Border CornerRadius="8" Background="{DynamicResource cRaised}" Visibility="{Binding [LetterVis]}"><TextBlock Text="{Binding [Letter]}" FontSize="16" FontWeight="Medium" Foreground="{DynamicResource cMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
         <Image Source="{Binding [Icon]}" RenderOptions.BitmapScalingMode="HighQuality"/></Grid>
-      <WrapPanel Grid.Column="1"><TextBlock Text="{Binding [Name]}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,8,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" FontSize="12.5" Text="{Binding [Badge]}"/></Border></WrapPanel>
+      <WrapPanel Grid.Column="1"><TextBlock Text="{Binding [Name]}" FontWeight="Medium" LineHeight="20" TextWrapping="Wrap" Margin="0,0,8,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" FontSize="12" Text="{Binding [Badge]}"/></Border></WrapPanel>
       <CheckBox x:Name="box" Grid.Column="2" IsChecked="{Binding [Sel], Mode=TwoWay}" Tag="app:pick" Margin="8,0,-10,0" VerticalAlignment="Top" AutomationProperties.Name="{Binding [Name]}"/>
       <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Muted}" FontSize="13" Text="{Binding [Text]}" Margin="0,1,-4,0"/>
-      <WrapPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0">
-        <Button Style="{StaticResource Soft}" Tag="{Binding [Cmd]}" Content="{Binding [CmdText]}" Visibility="{Binding [CmdVis]}" Margin="0,0,4,0" MinWidth="70" FontSize="13.5" Padding="11,4,11,5" AutomationProperties.HelpText="{Binding [Name]}"/>
-        <Button x:Name="web" Style="{StaticResource Quiet}" Tag="app:web" Content="Website" Visibility="{Binding [WebVis]}" FontSize="13.5" Padding="8,4,8,5" ToolTip="{Binding [Url]}" AutomationProperties.HelpText="{Binding [Name]}"/>
-        <Button Style="{StaticResource Quiet}" Tag="app:remove" Content="Uninstall" Visibility="{Binding [RemoveVis]}" FontSize="13.5" Padding="8,4,8,5" AutomationProperties.HelpText="{Binding [Name]}"/></WrapPanel></Grid></Border>
+      <WrapPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,2,0,0">
+        <Button Style="{StaticResource Link}" Tag="{Binding [Cmd]}" Content="{Binding [CmdText]}" Visibility="{Binding [CmdVis]}" Margin="-8,0,4,0" FontSize="13" Padding="8,4,8,5" AutomationProperties.HelpText="{Binding [Name]}"/>
+        <Button x:Name="web" Style="{StaticResource Link}" Tag="app:web" Content="Website" Visibility="{Binding [WebVis]}" FontSize="13" Padding="8,4,8,5" ToolTip="{Binding [Url]}" AutomationProperties.HelpText="{Binding [Name]}"/>
+        <Button Style="{StaticResource Link}" Tag="app:remove" Content="Uninstall" Visibility="{Binding [RemoveVis]}" FontSize="13" Padding="8,4,8,5" AutomationProperties.HelpText="{Binding [Name]}"/></WrapPanel></Grid></Border>
       <DataTemplate.Triggers><DataTrigger Binding="{Binding [CmdVis]}" Value="Collapsed"><Setter TargetName="web" Property="Margin" Value="-8,0,0,0"/></DataTrigger>
         <Trigger SourceName="card" Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource cCyan}"/></Trigger></DataTemplate.Triggers></DataTemplate>
 
@@ -7648,24 +7803,24 @@ $script:Xaml = @'
     <DataTemplate x:Key="SwitchRow"><Border Style="{StaticResource Row}"><StackPanel><DockPanel>
       <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Pic}" Visibility="{Binding [PicVis]}" Margin="0,0,14,0" VerticalAlignment="Center"/>
       <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding [On], Mode=TwoWay}" IsEnabled="{Binding [Can]}" Tag="{Binding [Cmd]}" Margin="14,0,0,0" AutomationProperties.Name="{Binding [Name]}"/>
-      <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="row:more" Content="{Binding [MoreText]}" Visibility="{Binding [MoreBtn]}" Margin="10,-3,0,-3" AutomationProperties.HelpText="{Binding [Name]}"/>
-      <StackPanel VerticalAlignment="Center"><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
+      <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Tag="row:more" Content="{Binding [MoreText]}" Visibility="{Binding [MoreBtn]}" Margin="10,-3,0,-3" AutomationProperties.HelpText="{Binding [Name]}"/>
+      <StackPanel VerticalAlignment="Center"><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="Medium" LineHeight="20" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
         <TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/></StackPanel></DockPanel>
-      <Border x:Name="more" Visibility="{Binding [MoreVis]}" Margin="0,12,0,4" Padding="16,13" CornerRadius="10" Background="{DynamicResource cBg}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="112"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Border x:Name="more" Visibility="{Binding [MoreVis]}" Margin="0,12,0,4" Padding="16,13" CornerRadius="6" Background="{DynamicResource cSide}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="112"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <TextBlock Style="{StaticResource Muted}" Text="What it does"/><TextBlock Grid.Column="1" Text="{Binding [Does]}" FontSize="14" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
-        <TextBlock Grid.Row="1" Style="{StaticResource Muted}" Text="You notice" Margin="0,8,0,0"/><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding [Notice]}" FontSize="14" Margin="0,8,0,0" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
-        <TextBlock Grid.Row="2" Style="{StaticResource Muted}" Text="Downside" Margin="0,8,0,0"/><TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding [Down]}" FontSize="14" Margin="0,8,0,0" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
+        <TextBlock Style="{StaticResource Muted}" Text="What it does"/><TextBlock Grid.Column="1" Text="{Binding [Does]}" FontSize="13" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
+        <TextBlock Grid.Row="1" Style="{StaticResource Muted}" Text="You notice" Margin="0,8,0,0"/><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding [Notice]}" FontSize="13" Margin="0,8,0,0" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
+        <TextBlock Grid.Row="2" Style="{StaticResource Muted}" Text="Downside" Margin="0,8,0,0"/><TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding [Down]}" FontSize="13" Margin="0,8,0,0" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
         <TextBlock Grid.Row="3" Style="{StaticResource Muted}" Text="It changes" Margin="0,8,0,0"/><TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding [Where]}" Margin="0,9,0,0" FontSize="13" Foreground="{DynamicResource cMuted}" TextWrapping="Wrap"/></Grid></Border>
       </StackPanel></Border></DataTemplate>
 
     <!-- a row with a tick box and a size. A click anywhere on it ticks it (Tag "card"). -->
-    <DataTemplate x:Key="PickRow"><Border x:Name="card" Style="{StaticResource Row}" Tag="card" Cursor="Hand" Padding="18,10"><DockPanel>
+    <DataTemplate x:Key="PickRow"><Border x:Name="card" Style="{StaticResource Row}" Tag="card" Cursor="Hand" Padding="2,10"><DockPanel>
       <CheckBox x:Name="box" IsChecked="{Binding [Sel], Mode=TwoWay}" IsEnabled="{Binding [Can]}" Tag="{Binding [Cmd]}" Margin="0,0,6,0" AutomationProperties.Name="{Binding [Name]}"/>
       <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Pic}" Visibility="{Binding [PicVis]}" Margin="0,0,14,0" VerticalAlignment="Center"/>
-      <Button DockPanel.Dock="Right" Style="{StaticResource Soft}" Tag="{Binding [Cmd2]}" Content="{Binding [Cmd2Text]}" Visibility="{Binding [Cmd2Vis]}" Margin="14,0,0,0" AutomationProperties.HelpText="{Binding [Name]}"/>
-      <TextBlock DockPanel.Dock="Right" Text="{Binding [Size]}" FontFamily="{StaticResource Head}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="NoWrap"/>
-      <StackPanel VerticalAlignment="Center"><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
+      <Button DockPanel.Dock="Right" Style="{StaticResource Soft}" Tag="{Binding [Cmd2]}" Content="{Binding [Cmd2Text]}" Visibility="{Binding [Cmd2Vis]}" Margin="14,-4,0,-4" AutomationProperties.HelpText="{Binding [Name]}"/>
+      <TextBlock DockPanel.Dock="Right" Text="{Binding [Size]}" FontWeight="Medium" VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="NoWrap"/>
+      <StackPanel VerticalAlignment="Center"><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="Medium" LineHeight="20" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
         <TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/></StackPanel></DockPanel></Border>
       <DataTemplate.Triggers><Trigger SourceName="card" Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource cCyan}"/></Trigger>
         <DataTrigger Binding="{Binding [Can]}" Value="False"><Setter TargetName="card" Property="Cursor" Value="Arrow"/></DataTrigger></DataTemplate.Triggers></DataTemplate>
@@ -7674,40 +7829,46 @@ $script:Xaml = @'
     <DataTemplate x:Key="ActRow"><Border Style="{StaticResource Row}"><DockPanel>
       <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Pic}" Visibility="{Binding [PicVis]}" Margin="0,0,14,0" VerticalAlignment="Center"/>
       <Button DockPanel.Dock="Right" Style="{StaticResource Soft}" Tag="{Binding [Cmd]}" Content="{Binding [CmdText]}" IsEnabled="{Binding [Can]}" Visibility="{Binding [CmdVis]}" Margin="16,0,0,0" MinWidth="86" AutomationProperties.HelpText="{Binding [Name]}"/>
-      <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="{Binding [Cmd2]}" Content="{Binding [Cmd2Text]}" Visibility="{Binding [Cmd2Vis]}" Margin="16,0,-8,0" AutomationProperties.HelpText="{Binding [Name]}"/>
-      <StackPanel VerticalAlignment="Center"><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
+      <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Tag="{Binding [Cmd2]}" Content="{Binding [Cmd2Text]}" Visibility="{Binding [Cmd2Vis]}" Margin="16,0,-8,0" AutomationProperties.HelpText="{Binding [Name]}"/>
+      <StackPanel VerticalAlignment="Center"><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="Medium" LineHeight="20" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
         <TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}" MaxWidth="660" HorizontalAlignment="Left"/></StackPanel></DockPanel></Border></DataTemplate>
 
+    <!-- one place on the way to Europe, and how long the trip takes -->
+    <DataTemplate x:Key="PlaceRow"><Grid Margin="2,7"><Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="n" Text="{Binding [Name]}" VerticalAlignment="Center"/><ProgressBar x:Name="p" Grid.Column="1" Value="{Binding [Pct], Mode=OneWay}" Maximum="100" Background="Transparent" VerticalAlignment="Center"/>
+      <TextBlock x:Name="s" Grid.Column="2" Text="{Binding [Size]}" HorizontalAlignment="Right" VerticalAlignment="Center"/></Grid>
+      <DataTemplate.Triggers><DataTrigger Binding="{Binding [Main]}" Value="False"><Setter TargetName="p" Property="Foreground" Value="{DynamicResource cEdge}"/></DataTrigger>
+        <DataTrigger Binding="{Binding [Main]}" Value="True"><Setter TargetName="n" Property="FontWeight" Value="Medium"/><Setter TargetName="s" Property="FontWeight" Value="Medium"/></DataTrigger></DataTemplate.Triggers></DataTemplate>
+
     <!-- what uses the PC right now -->
-    <DataTemplate x:Key="SlowRow"><Border Style="{StaticResource Row}" Padding="18,9"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/><ColumnDefinition Width="100"/><ColumnDefinition Width="110"/><ColumnDefinition Width="96"/></Grid.ColumnDefinitions>
-      <TextBlock Text="{Binding [Name]}" ToolTip="{Binding [Name]}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+    <DataTemplate x:Key="SlowRow"><Border Style="{StaticResource Row}" Padding="2,9"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/><ColumnDefinition Width="100"/><ColumnDefinition Width="110"/><ColumnDefinition Width="96"/></Grid.ColumnDefinitions>
+      <TextBlock Text="{Binding [Name]}" ToolTip="{Binding [Name]}" VerticalAlignment="Center" FontWeight="Medium" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
       <TextBlock Grid.Column="1" Text="{Binding [Cpu]}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
       <TextBlock Grid.Column="2" Text="{Binding [Ram]}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
       <TextBlock Grid.Column="3" Text="{Binding [Gpu]}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
       <Button Grid.Column="4" Style="{StaticResource Soft}" Content="Close" Tag="slow:close" Visibility="{Binding [CmdVis]}" HorizontalAlignment="Right" Padding="13,5" AutomationProperties.HelpText="{Binding [Name]}"/></Grid></Border></DataTemplate>
 
     <DataTemplate x:Key="GuideRow"><StackPanel>
-      <Border x:Name="set" Style="{StaticResource Row}" Padding="18,10" Visibility="Collapsed"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <TextBlock Text="{Binding [Name]}" TextWrapping="Wrap" Margin="0,0,12,0"/><TextBlock Grid.Column="1" Text="{Binding [Text]}" FontWeight="SemiBold" TextWrapping="Wrap"/></Grid></Border>
-      <TextBlock x:Name="line" Text="{Binding [Text]}" TextWrapping="Wrap" Margin="18,16,18,6" FontWeight="SemiBold" Visibility="Collapsed"/>
-      <TextBlock x:Name="note" Style="{StaticResource Muted}" Text="{Binding [Text]}" Margin="18,4,18,10" Visibility="Collapsed" MaxWidth="680" HorizontalAlignment="Left"/></StackPanel>
+      <Border x:Name="set" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="2,9" Margin="0,4,0,0" Visibility="Collapsed"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding [Name]}" TextWrapping="Wrap" Margin="0,0,12,0"/><TextBlock Grid.Column="1" Text="{Binding [Text]}" FontWeight="Medium" TextWrapping="Wrap"/></Grid></Border>
+      <TextBlock x:Name="line" Text="{Binding [Text]}" LineHeight="20" TextWrapping="Wrap" Margin="2,16,18,6" FontWeight="Medium" Visibility="Collapsed"/>
+      <TextBlock x:Name="note" Style="{StaticResource Muted}" Text="{Binding [Text]}" Margin="2,-5,18,9" Visibility="Collapsed" MaxWidth="680" HorizontalAlignment="Left"/></StackPanel>
       <DataTemplate.Triggers><DataTrigger Binding="{Binding [Kind]}" Value="set"><Setter TargetName="set" Property="Visibility" Value="Visible"/></DataTrigger>
         <DataTrigger Binding="{Binding [Kind]}" Value="line"><Setter TargetName="line" Property="Visibility" Value="Visible"/></DataTrigger>
         <DataTrigger Binding="{Binding [Kind]}" Value="note"><Setter TargetName="note" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers></DataTemplate>
 
-    <!-- groups: an icon and a heading, then its rows in one card. A long group comes in pieces: Corner,
-         Edge and Gap make them look like one card. -->
-    <DataTemplate x:Key="GroupHead"><DockPanel Margin="0,0,0,10"><TextBlock Style="{StaticResource GroupIcon}" Text="{Binding [Glyph]}" Visibility="{Binding [PicVis]}"/>
-      <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="pick:all" Content="{Binding [AllText]}" Visibility="{Binding [AllVis]}" VerticalAlignment="Bottom" Padding="9,3" Margin="14,-6,0,-6" AutomationProperties.HelpText="{Binding [Name]}"/>
+    <!-- groups: a heading, then its rows. A long group comes in pieces: only the first has the line
+         above it (Edge), only the last the space after it (Gap). -->
+    <DataTemplate x:Key="GroupHead"><DockPanel Margin="0,0,0,10"><Button DockPanel.Dock="Right" Style="{StaticResource Link}" Tag="pick:all" Content="{Binding [AllText]}" Visibility="{Binding [AllVis]}" VerticalAlignment="Bottom" Padding="9,3" Margin="14,-6,0,-6" AutomationProperties.HelpText="{Binding [Name]}"/>
       <StackPanel><TextBlock Style="{StaticResource H2}" Text="{Binding [Name]}"/><TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}"/></StackPanel></DockPanel></DataTemplate>
     <DataTemplate x:Key="GroupSwitch"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}"/>
-      <Border Style="{StaticResource Panel}" CornerRadius="{Binding [Corner]}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource SwitchRow}"/></Border></StackPanel></DataTemplate>
+      <Border Style="{StaticResource List}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource SwitchRow}"/></Border></StackPanel></DataTemplate>
     <DataTemplate x:Key="GroupPick"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}"/>
-      <Border Style="{StaticResource Panel}" CornerRadius="{Binding [Corner]}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource PickRow}"/></Border></StackPanel></DataTemplate>
+      <Border Style="{StaticResource List}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource PickRow}"/></Border></StackPanel></DataTemplate>
     <DataTemplate x:Key="GroupAct"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}"/>
-      <Border Style="{StaticResource Panel}" CornerRadius="{Binding [Corner]}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource ActRow}"/></Border></StackPanel></DataTemplate>
+      <Border Style="{StaticResource List}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource ActRow}"/></Border></StackPanel></DataTemplate>
     <!-- one line of app cards, the first one of a group with its heading -->
-    <DataTemplate x:Key="GroupApp"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}" Margin="0,0,12,0"/>
+    <DataTemplate x:Key="GroupApp"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}" Margin="10,0,12,0"/>
       <ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource AppRow}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" Columns="{DynamicResource nApps}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></StackPanel></DataTemplate>
   </Window.Resources>
 
@@ -7717,23 +7878,23 @@ $script:Xaml = @'
       <Canvas x:Name="Logo" DockPanel.Dock="Top" Width="164" Height="20" Margin="20,24,0,4" HorizontalAlignment="Left"/>
       <TextBlock DockPanel.Dock="Top" Style="{StaticResource Muted}" Text="made by Temp" Margin="20,4,0,12" FontSize="13"/>
       <StackPanel DockPanel.Dock="Bottom" Margin="0,4,0,12">
-        <Border x:Name="UpdateBox" Visibility="Collapsed" Margin="12,0,12,6" Padding="12,7,8,7" CornerRadius="12" Background="{DynamicResource cPanel}"><DockPanel>
+        <Border x:Name="UpdateBox" Visibility="Collapsed" Margin="12,0,12,6" Padding="12,7,8,7" CornerRadius="6" Background="{DynamicResource cPanel}"><DockPanel>
           <Button x:Name="UpdateBtn" DockPanel.Dock="Right" Style="{StaticResource Soft}" Tag="about:update" Content="Get it" Padding="12,6" Margin="8,0,0,0"/><TextBlock x:Name="UpdateText" FontSize="13" VerticalAlignment="Center"/></DockPanel></Border>
-        <Border Margin="12,0,12,8" Padding="3" CornerRadius="11" Background="{DynamicResource cHover}"><UniformGrid Rows="1">
-          <RadioButton x:Name="ThemeLight" Style="{StaticResource Half}" Uid="&#xE706;" Tag="theme:light" Content="Light" IsChecked="True" AutomationProperties.Name="Light mode"/>
-          <RadioButton x:Name="ThemeDark" Style="{StaticResource Half}" Uid="&#xE708;" Tag="theme:dark" Content="Dark" AutomationProperties.Name="Dark mode"/></UniformGrid></Border>
-        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pAbout}" Uid="&#xE946;" Tag="go:about" Content="About and settings"/></StackPanel>
+        <Border Margin="10,0,10,8" Padding="3" CornerRadius="7" Background="{DynamicResource cHover}"><UniformGrid Rows="1">
+          <RadioButton x:Name="ThemeLight" Style="{StaticResource Half}" DataContext="{StaticResource iSun}" Tag="theme:light" Content="Light" IsChecked="True" AutomationProperties.Name="Light mode"/>
+          <RadioButton x:Name="ThemeDark" Style="{StaticResource Half}" DataContext="{StaticResource iMoon}" Tag="theme:dark" Content="Dark" AutomationProperties.Name="Dark mode"/></UniformGrid></Border>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pAbout}" DataContext="{StaticResource iAbout}" Tag="go:about" Content="About and settings"/></StackPanel>
       <ScrollViewer Style="{StaticResource Page}"><StackPanel>
-        <RadioButton x:Name="NavHome" Style="{StaticResource Nav}" Background="{DynamicResource pHome}" Uid="&#xE80F;" Tag="go:home" Content="Home" IsChecked="True"/>
-        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pApps}" Uid="&#xE71D;" Tag="go:apps" Content="Apps"/>
-        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pTweaks}" Uid="&#xE9F5;" Tag="go:tweaks" Content="Tweaks"/>
-        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pClean}" Uid="&#xEA99;" Tag="go:clean" Content="Clean up"/>
-        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pStartup}" Uid="&#xE7E8;" Tag="go:startup" Content="Startup apps"/>
-        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pBloat}" Uid="&#xE74D;" Tag="go:bloat" Content="Bloatware"/>
-        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pGames}" Uid="&#xE7FC;" Tag="go:games" Content="Games"/>
-        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pNet}" Uid="&#xE774;" Tag="go:net" Content="Internet"/>
-        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pRepair}" Uid="&#xE90F;" Tag="go:repair" Content="Repair"/>
-        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pWindows}" Uid="&#xE7F4;" Tag="go:windows" Content="Windows"/>
+        <RadioButton x:Name="NavHome" Style="{StaticResource Nav}" Background="{DynamicResource pHome}" DataContext="{StaticResource iHome}" Tag="go:home" Content="Home" IsChecked="True"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pApps}" DataContext="{StaticResource iApps}" Tag="go:apps" Content="Apps"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pTweaks}" DataContext="{StaticResource iTweaks}" Tag="go:tweaks" Content="Tweaks"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pClean}" DataContext="{StaticResource iClean}" Tag="go:clean" Content="Clean up"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pStartup}" DataContext="{StaticResource iStartup}" Tag="go:startup" Content="Startup apps"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pBloat}" DataContext="{StaticResource iBloat}" Tag="go:bloat" Content="Bloatware"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pGames}" DataContext="{StaticResource iGames}" Tag="go:games" Content="Games"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pNet}" DataContext="{StaticResource iNet}" Tag="go:net" Content="Internet"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pRepair}" DataContext="{StaticResource iRepair}" Tag="go:repair" Content="Repair"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pWindows}" DataContext="{StaticResource iWindows}" Tag="go:windows" Content="Windows"/>
       </StackPanel></ScrollViewer></DockPanel></Border>
 
     <Grid Grid.Column="1"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -7743,151 +7904,151 @@ $script:Xaml = @'
         <Button Style="{StaticResource Cap}" Tag="win:close" Content="&#xE8BB;" AutomationProperties.Name="Close"/></StackPanel>
       <Border x:Name="LookBar" Visibility="Collapsed" Background="{DynamicResource cAmberSoft}" Padding="34,9,150,9"><DockPanel>
         <Button DockPanel.Dock="Right" Tag="app:elevate" Content="Restart as admin" shell:WindowChrome.IsHitTestVisibleInChrome="True"/>
-        <TextBlock Text="Look-only mode: RigCare was not given admin rights, so it can check things but not change them." VerticalAlignment="Center" FontSize="14" Margin="0,0,14,0"/></DockPanel></Border>
+        <TextBlock Text="Look-only mode: RigCare was not given admin rights, so it can check things but not change them." VerticalAlignment="Center" FontSize="13" Margin="0,0,14,0"/></DockPanel></Border>
 
-      <Grid x:Name="Pages" Grid.Row="1" Margin="34,40,22,0">
+      <Grid x:Name="Pages" Grid.Row="1" Margin="38,42,26,0">
         <!-- home -->
         <DockPanel x:Name="P_home">
-          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,20"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE80F;"/></Border>
-            <Button x:Name="QuickBtn" DockPanel.Dock="Right" Style="{StaticResource Primary}" Uid="&#xE945;" Tag="quick:plan" Content="Quick Boost" FontSize="16" Padding="23,13" Margin="16,8,0,0" VerticalAlignment="Center" ToolTip="Cleans up, clears old shaders and switches on the recommended tweaks. It shows the list first."/>
-            <StackPanel VerticalAlignment="Center"><TextBlock x:Name="HomeTitle" Style="{StaticResource H1}" Text="Checking this PC"/><TextBlock x:Name="HomeSay" Style="{StaticResource Lead}" Foreground="{DynamicResource cText}"/><TextBlock x:Name="HomePc" Style="{StaticResource Lead}" FontSize="14" Text="Looking at this PC"/></StackPanel></DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,20">
+            <Button x:Name="QuickBtn" DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="quick:plan" Content="Quick Boost" Padding="22,12" Margin="16,0,0,0" VerticalAlignment="Center" ToolTip="Cleans up, clears old shaders and switches on the recommended tweaks. It shows the list first."/>
+            <StackPanel VerticalAlignment="Center"><TextBlock x:Name="HomeTitle" Style="{StaticResource H1}" Text="Checking this PC"/><TextBlock x:Name="HomeSay" Style="{StaticResource Lead}" Foreground="{DynamicResource cText}"/><TextBlock x:Name="HomePc" Style="{StaticResource Lead}" FontSize="13" Text="Looking at this PC"/></StackPanel></DockPanel>
           <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,24">
-            <ItemsControl x:Name="HomeBoxes" Focusable="False" Margin="0,0,-14,0" ItemTemplate="{StaticResource ServiceBox}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{DynamicResource nJobs}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
-            <Grid Margin="0,12,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+            <Border Style="{StaticResource List}"><ItemsControl x:Name="HomeBoxes" Focusable="False" ItemTemplate="{StaticResource ServiceBox}"/></Border>
+            <Grid Margin="0,30,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="44"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
               <StackPanel><DockPanel Margin="0,0,0,10"><Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="home:report" Content="Save as a report" Margin="0,-8,0,-6"/><TextBlock Style="{StaticResource H2}" Text="PC check"/></DockPanel>
-                <Border Style="{StaticResource Panel}"><Grid><TextBlock x:Name="CheckWait" Style="{StaticResource Muted}" Text="Checking RAM, screen, drivers and drives" Margin="18,15"/><ItemsControl x:Name="HomeChecks" Focusable="False" ItemTemplate="{StaticResource CheckRow}"/></Grid></Border></StackPanel>
+                <Border Style="{StaticResource List}"><Grid><TextBlock x:Name="CheckWait" Style="{StaticResource Muted}" Text="Checking RAM, screen, drivers and drives" Margin="2,15"/><ItemsControl x:Name="HomeChecks" Focusable="False" ItemTemplate="{StaticResource CheckRow}"/></Grid></Border></StackPanel>
               <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource H2}" Text="Drives" Margin="0,0,0,10"/>
-                <Border Style="{StaticResource Panel}"><ItemsControl x:Name="HomeDrives" Focusable="False" ItemTemplate="{StaticResource DriveRow}"/></Border>
+                <Border Style="{StaticResource List}"><ItemsControl x:Name="HomeDrives" Focusable="False" ItemTemplate="{StaticResource DriveRow}"/></Border>
                 <TextBlock x:Name="HomeFreed" Style="{StaticResource Muted}" Margin="2,12,0,0"/></StackPanel></Grid>
           </StackPanel></ScrollViewer></DockPanel>
 
         <!-- apps -->
         <DockPanel x:Name="P_apps" Visibility="Collapsed">
-          <StackPanel DockPanel.Dock="Top" Margin="0,0,12,10"><DockPanel><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE71D;"/></Border>
+          <StackPanel DockPanel.Dock="Top" Margin="0,0,12,10"><DockPanel>
               <StackPanel DockPanel.Dock="Right" Width="224" Margin="18,2,0,0"><TextBox x:Name="AppSearch" Uid="Search apps" AutomationProperties.Name="Search apps"/><WrapPanel x:Name="AppLists" HorizontalAlignment="Right" Margin="0,4,0,-4"/></StackPanel>
-              <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Apps"/><TextBlock Style="{StaticResource Lead}" Text="Click what you want and install it all in one go. Every app comes from its own maker through winget, which checks the file before it runs."/></StackPanel></DockPanel>
+              <StackPanel VerticalAlignment="Top"><TextBlock Style="{StaticResource H1}" Text="Apps"/><TextBlock Style="{StaticResource Lead}" Text="Tick what you want and install it in one go. Every app comes from its own maker through winget."/></StackPanel></DockPanel>
             <WrapPanel x:Name="AppCats" Margin="0,16,-6,0"/></StackPanel>
           <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="0,12" Margin="0,0,12,0"><DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0"><Button Style="{StaticResource Quiet}" Tag="apps:none" Content="Clear" x:Name="AppsClear"/>
-              <Button x:Name="AppsGo" Style="{StaticResource Primary}" Uid="&#xE896;" Tag="apps:install" Content="Install" IsEnabled="False" Margin="8,0,0,0"/></StackPanel>
+              <Button x:Name="AppsGo" Style="{StaticResource PrimaryPlain}" Tag="apps:install" Content="Install" IsEnabled="False" Margin="8,0,0,0"/></StackPanel>
             <WrapPanel x:Name="AppSets" VerticalAlignment="Center"><TextBlock Style="{StaticResource Muted}" Text="Start from a set:" VerticalAlignment="Center" Margin="0,0,4,0"/></WrapPanel></DockPanel></Border>
-          <DockPanel DockPanel.Dock="Top" Margin="0,2,12,0"><Button x:Name="AppAll" DockPanel.Dock="Right" Uid="&#xE73E;" Style="{StaticResource IconBtn}" Tag="apps:all" VerticalAlignment="Top" Margin="14,0,0,12" Padding="13,6" Visibility="Collapsed"/>
+          <DockPanel DockPanel.Dock="Top" Margin="0,2,12,0"><Button x:Name="AppAll" DockPanel.Dock="Right" Tag="apps:all" VerticalAlignment="Top" Margin="14,0,0,12" Padding="13,6" Visibility="Collapsed"/>
             <TextBlock x:Name="AppNote" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,0,12" Visibility="Collapsed"/></DockPanel>
-          <ItemsControl x:Name="AppGroups" Style="{StaticResource Long}" ItemTemplate="{StaticResource GroupApp}"/></DockPanel>
+          <ItemsControl x:Name="AppGroups" Style="{StaticResource Long}" Margin="-10,0,0,0" ItemTemplate="{StaticResource GroupApp}"/></DockPanel>
 
         <!-- tweaks -->
         <DockPanel x:Name="P_tweaks" Visibility="Collapsed">
-          <StackPanel DockPanel.Dock="Top" Margin="0,0,12,12"><DockPanel><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE9F5;"/></Border>
+          <StackPanel DockPanel.Dock="Top" Margin="0,0,12,12"><DockPanel>
               <TextBox x:Name="TweakSearch" DockPanel.Dock="Right" Width="224" VerticalAlignment="Top" Margin="18,2,0,0" Uid="Search tweaks" AutomationProperties.Name="Search tweaks"/>
-              <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Tweaks"/><TextBlock Style="{StaticResource Lead}" Text="Each switch shows how this PC is set right now. Your old setting is saved before anything changes, so switching off puts it back."/></StackPanel></DockPanel>
+              <StackPanel VerticalAlignment="Top"><TextBlock Style="{StaticResource H1}" Text="Tweaks"/><TextBlock Style="{StaticResource Lead}" Text="The switches show how this PC is set now. Switching off puts your old setting back."/></StackPanel></DockPanel>
             <DockPanel Margin="0,16,0,0"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="TweakUndo" Style="{StaticResource Quiet}" Tag="tweak:undoall" Content="Put everything back"/>
-                <Button x:Name="TweakRec" Style="{StaticResource Primary}" Uid="&#xE73E;" Tag="tweak:rec" Content="Switch on the recommended ones" Margin="8,0,0,0"/></StackPanel><WrapPanel x:Name="TweakCats" VerticalAlignment="Center" Margin="0,6,0,0"/></DockPanel></StackPanel>
+                <Button x:Name="TweakRec" Style="{StaticResource PrimaryPlain}" Tag="tweak:rec" Content="Switch on the recommended ones" Margin="8,0,0,0"/></StackPanel><WrapPanel x:Name="TweakCats" VerticalAlignment="Center" Margin="0,6,0,0"/></DockPanel></StackPanel>
           <TextBlock x:Name="TweakNote" DockPanel.Dock="Top" Style="{StaticResource Muted}" Text="Reading this PC's settings" Margin="0,4,12,14"/><ItemsControl x:Name="TweakGroups" Style="{StaticResource Long}" ItemTemplate="{StaticResource GroupSwitch}"/></DockPanel>
 
         <!-- clean -->
         <DockPanel x:Name="P_clean" Visibility="Collapsed">
-          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xEA99;"/></Border>
-            <Button DockPanel.Dock="Right" Style="{StaticResource IconBtn}" Uid="&#xE72C;" Tag="clean:scan" Content="Scan again" VerticalAlignment="Center" Margin="18,10,0,0"/>
-            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Clean up"/><TextBlock Style="{StaticResource Lead}" Text="Temp files, caches and leftovers. Your own files, passwords, logins, history and game saves are never on this list."/></StackPanel></DockPanel>
-          <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="0,12" Margin="0,0,12,0"><DockPanel><Button x:Name="CleanGo" DockPanel.Dock="Right" Style="{StaticResource Primary}" Uid="&#xEA99;" Tag="clean:go" Content="Clean" IsEnabled="False"/><Button x:Name="CleanLast" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="clean:last" Content="What the last cleanup deleted" Visibility="Collapsed" Margin="0,0,8,0"/>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18">
+            <Button DockPanel.Dock="Right" Tag="clean:scan" Content="Scan again" VerticalAlignment="Center" Margin="18,10,0,0"/>
+            <StackPanel VerticalAlignment="Top"><TextBlock Style="{StaticResource H1}" Text="Clean up"/><TextBlock Style="{StaticResource Lead}" Text="Temp files and caches. Your files, passwords, logins, history and game saves are never listed."/></StackPanel></DockPanel>
+          <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="0,12" Margin="0,0,12,0"><DockPanel><Button x:Name="CleanGo" DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="clean:go" Content="Clean" IsEnabled="False"/><Button x:Name="CleanLast" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="clean:last" Content="What the last cleanup deleted" Visibility="Collapsed" Margin="0,0,8,0"/>
             <TextBlock x:Name="CleanSum" Style="{StaticResource Muted}" VerticalAlignment="Center"/></DockPanel></Border>
           <TextBlock x:Name="CleanNote" DockPanel.Dock="Top" Style="{StaticResource Muted}" Margin="0,0,12,14"/><ItemsControl x:Name="CleanGroups" Style="{StaticResource Long}" ItemTemplate="{StaticResource GroupPick}"/></DockPanel>
 
         <!-- startup -->
         <DockPanel x:Name="P_startup" Visibility="Collapsed">
-          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE7E8;"/></Border>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18">
             <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="open:ms-settings:startupapps" Content="Open in Windows Settings" VerticalAlignment="Center" Margin="18,10,0,0"/>
-            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Startup apps"/><TextBlock Style="{StaticResource Lead}" Text="Fewer apps here means a faster start and more free RAM. An app you switch off stays installed and opens when you click it."/></StackPanel></DockPanel>
+            <StackPanel VerticalAlignment="Top"><TextBlock Style="{StaticResource H1}" Text="Startup apps"/><TextBlock Style="{StaticResource Lead}" Text="Fewer apps here, a faster start. One you switch off stays installed."/></StackPanel></DockPanel>
           <TextBlock x:Name="StartNote" DockPanel.Dock="Top" Style="{StaticResource Muted}" Text="Reading the list" Margin="0,0,12,14"/><ItemsControl x:Name="StartGroups" Style="{StaticResource Long}" ItemTemplate="{StaticResource GroupSwitch}"/></DockPanel>
 
         <!-- bloatware -->
         <DockPanel x:Name="P_bloat" Visibility="Collapsed">
-          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE74D;"/></Border>
-            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Bloatware"/><TextBlock Style="{StaticResource Lead}" Text="Apps that came with Windows or the PC. They are removed for your account only, and most can be put back from the list below."/></StackPanel></DockPanel>
-          <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="0,12" Margin="0,0,12,0"><DockPanel><Button x:Name="BloatGo" DockPanel.Dock="Right" Style="{StaticResource Primary}" Uid="&#xE74D;" Tag="bloat:remove" Content="Remove" IsEnabled="False" Margin="14,0,0,0"/>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18">
+            <StackPanel VerticalAlignment="Top"><TextBlock Style="{StaticResource H1}" Text="Bloatware"/><TextBlock Style="{StaticResource Lead}" Text="Apps that came with the PC. They go for your account only, and most can be put back below."/></StackPanel></DockPanel>
+          <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="0,12" Margin="0,0,12,0"><DockPanel><Button x:Name="BloatGo" DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="bloat:remove" Content="Remove" IsEnabled="False" Margin="14,0,0,0"/>
             <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center" Text="The Store, Xbox apps, Photos, Calculator and other apps Windows or games need are never listed."/></DockPanel></Border>
           <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16"><TextBlock x:Name="BloatNote" Style="{StaticResource Muted}" Text="Looking for preinstalled apps" Margin="0,0,0,14"/><ItemsControl x:Name="BloatGroups" Focusable="False" ItemTemplate="{StaticResource GroupPick}"/><ItemsControl x:Name="BloatBack" Focusable="False" ItemTemplate="{StaticResource GroupAct}"/></StackPanel></ScrollViewer></DockPanel>
 
         <!-- games -->
         <DockPanel x:Name="P_games" Visibility="Collapsed">
-          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE7FC;"/></Border>
-            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Games"/><TextBlock Style="{StaticResource Lead}" Text="For when a game stutters, will not start, or could look and run better."/></StackPanel></DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18">
+            <StackPanel VerticalAlignment="Top"><TextBlock Style="{StaticResource H1}" Text="Games"/><TextBlock Style="{StaticResource Lead}" Text="For when a game stutters, will not start, or could look and run better."/></StackPanel></DockPanel>
           <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16">
-            <Border Style="{StaticResource Panel}"><StackPanel>
-              <DockPanel Margin="18,16"><Border DockPanel.Dock="Left" Style="{StaticResource Tile}" Margin="0,0,14,0"><TextBlock Style="{StaticResource TileIcon}" Text="&#xEC4A;"/></Border>
-                <Button x:Name="SlowBtn" DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="slow:scan" Content="Measure" Margin="18,0,0,0"/><StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H2}" Text="What is slowing this PC down right now"/><TextBlock x:Name="SlowNote" Style="{StaticResource Muted}" Text="Measures every app for two seconds. Do it while the game is running."/></StackPanel></DockPanel>
+            <Border><StackPanel>
+              <DockPanel Margin="0,0,0,14"><Button x:Name="SlowBtn" DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="slow:scan" Content="Measure" Margin="18,0,0,0"/><StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H2}" Text="What is slowing this PC down right now"/><TextBlock x:Name="SlowNote" Style="{StaticResource Muted}" Text="Measures every app for two seconds. Do it while the game is running."/></StackPanel></DockPanel>
               <Border x:Name="SlowPanel" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Visibility="Collapsed"><StackPanel>
-                <Border Style="{StaticResource Row}" Padding="18,8"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/><ColumnDefinition Width="100"/><ColumnDefinition Width="110"/><ColumnDefinition Width="96"/></Grid.ColumnDefinitions>
+                <Border Style="{StaticResource Row}" Padding="2,8"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/><ColumnDefinition Width="100"/><ColumnDefinition Width="110"/><ColumnDefinition Width="96"/></Grid.ColumnDefinitions>
                   <TextBlock Style="{StaticResource Muted}" Text="App"/><TextBlock Grid.Column="1" Style="{StaticResource Muted}" Text="CPU" HorizontalAlignment="Right"/><TextBlock Grid.Column="2" Style="{StaticResource Muted}" Text="RAM" HorizontalAlignment="Right"/><TextBlock Grid.Column="3" Style="{StaticResource Muted}" Text="Graphics card" HorizontalAlignment="Right"/></Grid></Border>
                 <ItemsControl x:Name="SlowRows" Focusable="False" ItemTemplate="{StaticResource SlowRow}"/></StackPanel></Border></StackPanel></Border>
-            <DockPanel Margin="0,26,0,12"><Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="files:scan" Content="Check again" VerticalAlignment="Center"/><Button x:Name="FilesFix" DockPanel.Dock="Right" Style="{StaticResource Primary}" Uid="&#xE896;" Tag="files:fix" Content="Install what is missing" Visibility="Collapsed" Margin="0,0,6,0"/><StackPanel><TextBlock Style="{StaticResource H2}" Text="Files that games need"/><TextBlock x:Name="FilesNote" Style="{StaticResource Muted}" Text="Checking Visual C++ and DirectX"/></StackPanel></DockPanel>
-            <ItemsControl x:Name="FilesRows" Focusable="False" Margin="0,0,-12,0" ItemTemplate="{StaticResource FileRow}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{DynamicResource nCols}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
-            <DockPanel Margin="0,14,0,0"><Button x:Name="GuideOpen" DockPanel.Dock="Right" Tag="guide:open" Content="Open the driver app" Visibility="Collapsed"/><StackPanel><TextBlock Style="{StaticResource H2}" Text="Graphics card guide"/><TextBlock Style="{StaticResource Muted}" Text="What to pick in your card's own app. Nothing is changed from here."/></StackPanel></DockPanel>
+            <DockPanel Margin="0,26,0,12"><Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="files:scan" Content="Check again" VerticalAlignment="Center"/><Button x:Name="FilesFix" DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="files:fix" Content="Install what is missing" Visibility="Collapsed" Margin="0,0,6,0"/><StackPanel><TextBlock Style="{StaticResource H2}" Text="Files that games need"/><TextBlock x:Name="FilesNote" Style="{StaticResource Muted}" Text="Checking Visual C++ and DirectX"/></StackPanel></DockPanel>
+            <Border Style="{StaticResource List}" Padding="0,4,0,0"><ItemsControl x:Name="FilesRows" Focusable="False" ItemTemplate="{StaticResource FileRow}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{DynamicResource nCols}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></Border>
+            <DockPanel Margin="0,26,0,0"><Button x:Name="GuideOpen" DockPanel.Dock="Right" Tag="guide:open" Content="Open the driver app" Visibility="Collapsed"/><StackPanel><TextBlock Style="{StaticResource H2}" Text="Graphics card guide"/><TextBlock Style="{StaticResource Muted}" Text="What to pick in your card's own app. Nothing is changed from here."/></StackPanel></DockPanel>
             <WrapPanel x:Name="GuideTabs" Margin="0,12,0,6"/>
-            <Border Style="{StaticResource Panel}" Padding="0,0,0,6"><ItemsControl x:Name="GuideRows" Focusable="False" ItemTemplate="{StaticResource GuideRow}"/></Border>
+            <Border Style="{StaticResource List}" Padding="0,0,0,6"><ItemsControl x:Name="GuideRows" Focusable="False" ItemTemplate="{StaticResource GuideRow}"/></Border>
           </StackPanel></ScrollViewer></DockPanel>
 
         <!-- internet -->
         <DockPanel x:Name="P_net" Visibility="Collapsed">
-          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE774;"/></Border>
-            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Internet"/><TextBlock Style="{StaticResource Lead}" Text="Find out if lag comes from your Wi-Fi, your router or your provider, and pick a faster DNS."/></StackPanel></DockPanel>
-          <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16">
-            <Border Style="{StaticResource Panel}"><StackPanel>
-              <DockPanel Margin="18,16"><Border DockPanel.Dock="Left" Style="{StaticResource Tile}" Margin="0,0,14,0"><TextBlock Style="{StaticResource TileIcon}" Text="&#xEC4A;"/></Border>
-                <Button x:Name="NetBtn" DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="net:test" Content="Test my connection" Margin="18,0,0,0"/><StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H2}" Text="Connection test"/><TextBlock x:Name="NetNote" Style="{StaticResource Muted}" Text="Takes about 10 seconds. It sends small pings to your router and to the internet."/></StackPanel></DockPanel>
-              <Border x:Name="NetPanel" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Visibility="Collapsed"><StackPanel><UniformGrid x:Name="NetNums" Rows="1"/><Border BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0"><ItemsControl x:Name="NetRows" Focusable="False" ItemTemplate="{StaticResource CheckRow}"/></Border></StackPanel></Border></StackPanel></Border>
-            <DockPanel Margin="0,26,0,12"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Style="{StaticResource Quiet}" Tag="dns:flush" Content="Flush DNS"/><Button Tag="dns:speed" Content="Test the speed of each" Margin="6,0,0,0"/></StackPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,22">
+            <StackPanel VerticalAlignment="Top"><TextBlock Style="{StaticResource H1}" Text="Internet"/><TextBlock Style="{StaticResource Lead}" Text="See where lag comes from, and pick your DNS."/></StackPanel></DockPanel>
+          <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,20">
+            <DockPanel Margin="0,0,0,12"><Button x:Name="NetBtn" DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="net:test" Content="Test my ping" Margin="18,0,0,0"/>
+              <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H2}" Text="Ping to Europe"/><TextBlock x:Name="NetNote" Style="{StaticResource Muted}" Text="Measures the way to servers in five European cities, the same ones for everyone. Takes about 7 seconds."/></StackPanel></DockPanel>
+            <Border x:Name="NetPanel" Style="{StaticResource List}" Visibility="Collapsed"><StackPanel>
+              <ItemsControl x:Name="NetPlaces" Focusable="False" ItemTemplate="{StaticResource PlaceRow}" Margin="0,8,0,6"/>
+              <TextBlock x:Name="NetFacts" Style="{StaticResource Muted}" Margin="2,0,0,12"/>
+              <Border Style="{StaticResource List}"><ItemsControl x:Name="NetRows" Focusable="False" ItemTemplate="{StaticResource CheckRow}"/></Border></StackPanel></Border>
+            <DockPanel Margin="0,30,0,12"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Style="{StaticResource Quiet}" Tag="dns:flush" Content="Flush DNS" ToolTip="Forgets the addresses Windows remembered. Fixes a site that moved and will not load."/><Button Tag="dns:speed" Content="Test the speed of each" Margin="6,0,0,0"/></StackPanel>
               <StackPanel><TextBlock Style="{StaticResource H2}" Text="DNS"/><TextBlock x:Name="DnsNote" Style="{StaticResource Muted}" Text="Reading your DNS"/></StackPanel></DockPanel>
-            <Border Style="{StaticResource Panel}"><ItemsControl x:Name="DnsRows" Focusable="False" ItemTemplate="{StaticResource ActRow}"/></Border>
-            <TextBlock Style="{StaticResource Muted}" Margin="2,12,0,0" MaxWidth="680" HorizontalAlignment="Left" Text="A faster DNS opens websites and game launchers a bit quicker. It does not lower ping inside a game. If names stop working after a switch, RigCare puts your old DNS back by itself."/>
+            <Border Style="{StaticResource List}"><ItemsControl x:Name="DnsRows" Focusable="False" ItemTemplate="{StaticResource ActRow}"/></Border>
+            <TextBlock Style="{StaticResource Muted}" Margin="2,12,0,0" MaxWidth="680" HorizontalAlignment="Left" Text="A faster DNS opens websites and launchers a bit sooner. It does not change your ping in a game."/>
           </StackPanel></ScrollViewer></DockPanel>
 
         <!-- repair -->
         <DockPanel x:Name="P_repair" Visibility="Collapsed">
-          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE90F;"/></Border>
-            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Repair"/><TextBlock Style="{StaticResource Lead}" Text="Fixes for common Windows problems. Each one says what it does and what it resets before it starts."/></StackPanel></DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18">
+            <StackPanel VerticalAlignment="Top"><TextBlock Style="{StaticResource H1}" Text="Repair"/><TextBlock Style="{StaticResource Lead}" Text="Fixes for common Windows problems. Each one says what it does before it starts."/></StackPanel></DockPanel>
           <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16">
-            <Border Style="{StaticResource Panel}" Padding="18,16" Margin="0,0,0,26"><DockPanel><Border DockPanel.Dock="Left" Style="{StaticResource Tile}" VerticalAlignment="Top" Margin="0,2,14,0"><TextBlock Style="{StaticResource TileIcon}" Text="&#xE95E;"/></Border>
-              <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="health:ask" Content="Start the scan" Margin="20,0,0,0"/>
+            <Border Margin="0,0,0,30"><DockPanel><Button DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="health:ask" Content="Start the scan" Margin="20,0,0,0"/>
               <StackPanel><TextBlock Style="{StaticResource H2}" Text="Windows health scan"/><TextBlock Style="{StaticResource Muted}" MaxWidth="600" HorizontalAlignment="Left" Margin="0,2,0,0" Text="Checks every Windows file with Windows' own tool (sfc /scannow) and replaces damaged ones. DISM only runs when it is needed. Takes 5 to 15 minutes, and you can keep using the PC."/>
                 <TextBlock x:Name="HealthLast" Style="{StaticResource Muted}" Margin="0,6,0,0"/></StackPanel></DockPanel></Border>
             <ItemsControl x:Name="RepairGroups" Focusable="False" ItemTemplate="{StaticResource GroupAct}"/></StackPanel></ScrollViewer></DockPanel>
 
         <!-- windows -->
         <DockPanel x:Name="P_windows" Visibility="Collapsed">
-          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE7F4;"/></Border>
-            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="Windows"/><TextBlock Style="{StaticResource Lead}" Text="How updates arrive, extra Windows features, and shortcuts to the classic settings windows."/></StackPanel></DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18">
+            <StackPanel VerticalAlignment="Top"><TextBlock Style="{StaticResource H1}" Text="Windows"/><TextBlock Style="{StaticResource Lead}" Text="Updates, extra features and the classic settings windows."/></StackPanel></DockPanel>
           <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16"><ItemsControl x:Name="UpdGroups" Focusable="False" ItemTemplate="{StaticResource GroupAct}"/><ItemsControl x:Name="FeatGroups" Focusable="False" ItemTemplate="{StaticResource GroupSwitch}"/>
             <TextBlock Style="{StaticResource H2}" Text="Classic settings windows"/><WrapPanel x:Name="PanelBtns" Margin="0,12,-8,0"/></StackPanel></ScrollViewer></DockPanel>
 
         <!-- about -->
         <DockPanel x:Name="P_about" Visibility="Collapsed">
-          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Border Style="{StaticResource HeadTile}"><TextBlock Style="{StaticResource HeadIcon}" Text="&#xE946;"/></Border>
-            <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource H1}" Text="About and settings"/><TextBlock x:Name="AboutVer" Style="{StaticResource Lead}"/></StackPanel></DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18">
+            <StackPanel VerticalAlignment="Top"><TextBlock Style="{StaticResource H1}" Text="About and settings"/><TextBlock x:Name="AboutVer" Style="{StaticResource Lead}"/></StackPanel></DockPanel>
           <ScrollViewer Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16"><ItemsControl x:Name="AboutGroups" Focusable="False" ItemTemplate="{StaticResource GroupAct}"/></StackPanel></ScrollViewer></DockPanel>
       </Grid>
 
       <!-- the job that is running -->
-      <Border x:Name="JobBar" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource cPanel}" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="34,13,34,15"><StackPanel>
+      <Border x:Name="JobBar" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource cPanel}" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="38,13,38,15"><StackPanel>
         <DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="JobList" Style="{StaticResource Quiet}" Tag="job:list" Content="Open as a text file" Visibility="Collapsed"/><Button x:Name="JobMore" Style="{StaticResource Quiet}" Tag="job:more" Content="Show details"/><Button x:Name="JobStop" Tag="job:stop" Content="Stop" Margin="6,0,0,0"/></StackPanel>
-          <StackPanel VerticalAlignment="Center" Margin="0,0,20,0"><DockPanel><TextBlock x:Name="JobPct" DockPanel.Dock="Right" FontFamily="{StaticResource Head}" FontWeight="SemiBold"/><TextBlock x:Name="JobText" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></DockPanel><ProgressBar x:Name="JobProg" Maximum="100" Margin="0,8,0,0"/></StackPanel></DockPanel>
+          <StackPanel VerticalAlignment="Center" Margin="0,0,20,0"><DockPanel><TextBlock x:Name="JobPct" DockPanel.Dock="Right" FontWeight="SemiBold"/><TextBlock x:Name="JobText" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></DockPanel><ProgressBar x:Name="JobProg" Maximum="100" Margin="0,8,0,0"/></StackPanel></DockPanel>
         <ListBox x:Name="JobLog" Visibility="Collapsed" Height="150" Margin="0,12,0,0" SelectionMode="Extended" FontFamily="Cascadia Mono, Consolas" FontSize="13" Foreground="{DynamicResource cText}" Background="{DynamicResource cBg}" BorderBrush="{DynamicResource cLine}" AutomationProperties.Name="Details" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item">
           <ListBox.Template><ControlTemplate TargetType="ListBox"><Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="10"><ScrollViewer x:Name="Scroll" Focusable="False" CanContentScroll="True" Padding="10,8"><ItemsPresenter/></ScrollViewer></Border></ControlTemplate></ListBox.Template>
           <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Mode=OneTime}" TextWrapping="Wrap" LineHeight="19"/></DataTemplate></ListBox.ItemTemplate>
           <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="B" Background="Transparent" Padding="4,0"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource cHover}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle></ListBox></StackPanel></Border>
 
       <!-- short message -->
-      <Border x:Name="Toast" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="36,0,36,100" Cursor="Hand" ToolTip="Click to hide" Padding="18,12" CornerRadius="12" Background="{DynamicResource cText}" MaxWidth="640"><TextBlock x:Name="ToastText" Foreground="{DynamicResource cBg}"/></Border>
+      <Border x:Name="Toast" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="36,0,36,100" Cursor="Hand" ToolTip="Click to hide" Padding="18,12" CornerRadius="8" Background="{DynamicResource cText}" MaxWidth="640"><TextBlock x:Name="ToastText" Foreground="{DynamicResource cBg}"/></Border>
     </Grid>
 
     <!-- question -->
     <Grid x:Name="Ask" Grid.ColumnSpan="2" Visibility="Collapsed" Background="{DynamicResource cShade}" Panel.ZIndex="20" FocusManager.IsFocusScope="True" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained" KeyboardNavigation.ControlTabNavigation="Cycle">
-      <Border x:Name="AskBox" Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}" Style="{StaticResource Panel}" CornerRadius="18" MaxWidth="620" MinWidth="440" MaxHeight="620" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="30,26" Margin="30,50"><DockPanel>
-        <TextBlock x:Name="AskTitle" DockPanel.Dock="Top" Style="{StaticResource H1}" FontSize="24"/>
+      <Border x:Name="AskBox" Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}" Style="{StaticResource Panel}" CornerRadius="12" MaxWidth="620" MinWidth="440" MaxHeight="620" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="30,26" Margin="30,50"><DockPanel>
+        <TextBlock x:Name="AskTitle" DockPanel.Dock="Top" Style="{StaticResource H1}" FontSize="20"/>
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0"><Button x:Name="AskNo" Tag="ask:no" Content="Cancel" Padding="18,10"/><Button x:Name="AskAlt" Tag="ask:alt" Margin="8,0,0,0" Padding="18,10" Visibility="Collapsed"/><Button x:Name="AskYes" Style="{StaticResource PrimaryPlain}" Tag="ask:yes" Margin="8,0,0,0"/></StackPanel>
         <CheckBox x:Name="AskOpt" DockPanel.Dock="Bottom" Margin="0,16,0,0" Visibility="Collapsed"/>
         <ScrollViewer x:Name="AskScroll" Style="{StaticResource Page}" Focusable="True" Margin="0,8,-14,0"><StackPanel Margin="0,0,14,0"><TextBlock x:Name="AskText" LineHeight="22" Foreground="{DynamicResource cMuted}"/>
-          <Border x:Name="AskPanel" Margin="0,16,0,0" Background="{DynamicResource cBg}" CornerRadius="12" Visibility="Collapsed"><ItemsControl x:Name="AskRows" Focusable="False" ItemTemplate="{StaticResource CheckRow}"/></Border></StackPanel></ScrollViewer></DockPanel></Border>
+          <Border x:Name="AskPanel" Margin="0,16,0,0" Style="{StaticResource List}" Visibility="Collapsed"><ItemsControl x:Name="AskRows" Focusable="False" ItemTemplate="{StaticResource CheckRow}"/></Border></StackPanel></ScrollViewer></DockPanel></Border>
       <Button Style="{StaticResource Cap}" Tag="win:close" Content="&#xE8BB;" HorizontalAlignment="Right" VerticalAlignment="Top" AutomationProperties.Name="Close"/></Grid>
   </Grid>
 </Window>
@@ -8158,7 +8319,7 @@ function Get-Vis($Show) { if ($Show) { return 'Visible' } else { return 'Collaps
 
 function New-UiGroup([string]$Name, $Rows, [string]$Text = '') {
     $l = Get-RowArray $Rows
-    return (New-UiRow @{ Name = $Name; Text = $Text; NameVis = (Get-Vis $Name); Rows = $l; All = $l; Glyph = (Get-Glyph 'group' $Name); AllText = ''; AllVis = 'Collapsed'; Corner = '13'; Edge = '1,1,1,2'; Gap = '0,0,0,26' })
+    return (New-UiRow @{ Name = $Name; Text = $Text; NameVis = (Get-Vis $Name); Rows = $l; All = $l; Glyph = (Get-Glyph 'group' $Name); AllText = ''; AllVis = 'Collapsed'; Edge = '0,1,0,0'; Gap = '0,0,0,30' })
 }
 
 # The icons of the lists: the first line that fits the name decides. All of them are in
@@ -8205,7 +8366,7 @@ function Test-SameRows($A, $B) {
 }
 
 # A long list is drawn piece by piece, only what is on the screen. So its groups are cut into
-# pieces of four lines, which together look like one card.
+# pieces of four lines, which together look like one list.
 function Get-Pieces($Groups) {
     $out = New-Object System.Collections.Generic.List[object]
     foreach ($g in $Groups) {
@@ -8214,9 +8375,8 @@ function Get-Pieces($Groups) {
             $end = [math]::Min($i + 4, $n); $first = ($i -eq 0); $last = ($end -eq $n)
             $x = if ($first) { $g } else { @{ NameVis = 'Collapsed' } }
             $x['Rows'] = [object[]]$all[$i..($end - 1)]
-            $x['Corner'] = '{0},{0},{1},{1}' -f $(if ($first) { 13 } else { 0 }), $(if ($last) { 13 } else { 0 })
-            $x['Edge'] = '1,{0},1,{1}' -f [int]$first, $(if ($last) { 2 } else { 0 })
-            $x['Gap'] = '0,0,12,{0}' -f $(if ($last) { 26 } else { 0 })
+            $x['Edge'] = '0,{0},0,0' -f [int]$first
+            $x['Gap'] = '0,0,12,{0}' -f $(if ($last) { 30 } else { 0 })
             $out.Add($x.PSObject.BaseObject)
         }
     }
@@ -8526,8 +8686,7 @@ function Set-FrameColor {
 # How many cards fit next to each other
 function Update-Columns([double]$Width) {
     $n = @{ nCols = $(if ($Width -ge 1500) { 4 } elseif ($Width -ge 1200) { 3 } elseif ($Width -ge 620) { 2 } else { 1 })
-            nJobs = $(if ($Width -ge 800) { 3 } else { 2 })
-            nApps = [math]::Max(1, [math]::Min(8, [int][math]::Floor(($Width + 60) / 360))) }
+            nApps = [math]::Max(1, [math]::Min(8, [int][math]::Floor(($Width + 70) / 360))) }
     $was = $script:Win.Resources['nApps']
     foreach ($k in $n.Keys) { if ($script:Win.Resources[$k] -ne $n[$k]) { $script:Win.Resources[$k] = [int]$n[$k] } }
     # The apps are drawn line by line, so another number of cards makes other lines
@@ -8537,6 +8696,36 @@ function Update-Columns([double]$Width) {
         # Somebody who is in the list with the keyboard goes on at the first card on the screen
         if ($keys) { [void]$script:Win.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Loaded, [action]{ [void]$UI.AppGroups.MoveFocus((New-Object Windows.Input.TraversalRequest ([Windows.Input.FocusNavigationDirection]::First))) }) }
     }
+}
+
+# The font of the window: Inter, from RigCare's data folder. The file stays open while the window
+# is, so it cannot be changed after its checksum was looked at. A folder that only leads to
+# another place is not used.
+$script:FontFile = $null
+
+function Set-Font {
+    if ($script:FontFile) { return $true }
+    $f = Join-Path (Split-Path -Parent $script:StateFile) 'font\inter.ttc'; $s = $null
+    try {
+        if (-not [IO.File]::Exists($f)) { return $false }
+        $s = New-Object IO.FileStream $f, ([IO.FileMode]::Open), ([IO.FileAccess]::Read), ([IO.FileShare]::Read)
+        foreach ($d in (Split-Path -Parent $f), (Split-Path -Parent $script:StateFile)) { if ([IO.File]::GetAttributes($d) -band [IO.FileAttributes]::ReparsePoint) { $s.Dispose(); return $false } }
+        $h = [Security.Cryptography.SHA256]::Create()
+        try { $is = -join ($h.ComputeHash($s) | ForEach-Object { $_.ToString('x2') }) } finally { $h.Dispose() }
+        if ($is -ne $script:FontHash) { $s.Dispose(); return $false }
+        $dir = New-Object Uri ((Split-Path -Parent $f) + '\')
+        if ((New-Object Windows.Media.FontFamily $dir, './inter.ttc#Inter').FamilyNames.Count -eq 0) { $s.Dispose(); return $false }
+        # A letter that is not in it (Arabic, Chinese) comes from the font of Windows
+        $script:Win.FontFamily = New-Object Windows.Media.FontFamily $dir, './inter.ttc#Inter, Segoe UI Variable Text, Segoe UI'
+        $script:FontFile = $s
+        return $true
+    } catch { if ($s) { $s.Dispose() }; return $false }
+}
+
+# The first time: from next to RigCare.bat, or from RigCare's own GitHub page
+function Start-FontLoad {
+    if (Set-Font) { return }
+    [void](Start-Work 'Getting the font' 'param($self) $b = Get-OwnFont $self; [bool]($b -and $b.Length)' $script:SelfPath { param($ok) if ($ok) { [void](Set-Font) } } 'icons' { param($e) })
 }
 
 # The RIG CARE logo, from the same letters as in the text version. The second half has the color of the page.
@@ -8571,11 +8760,11 @@ function New-Chip([string]$Text, [string]$Tag, [string]$Group, [bool]$On) {
 
 function Update-Home {
     $s = Get-State
-    # Say and Say2 are what the card shows. Later: it is on the list, but nothing is waiting for it.
-    $pic = @{ 'Clean up' = @('clean', 0xEA99); 'Old shader files' = @('clean', 0xF211); 'Tweaks' = @('tweaks', 0xE9F5); 'App updates' = @('apps', 0xE896); 'Windows health scan' = @('repair', 0xE95E); 'Restart' = @('windows', 0xE777) }
+    # Say and Say2 are what the line shows. Later: it is on the list, but nothing is waiting for it.
+    $pic = @{ 'Clean up' = 'iClean'; 'Old shader files' = 'iShader'; 'Tweaks' = 'iTweaks'; 'App updates' = 'iUpdate'; 'Windows health scan' = 'iHealth'; 'Restart' = 'iRestart' }
     $box = {
         param([string]$Name, [string]$When, [string]$Cmd, [string]$CmdText, [string]$State, [string]$Stamp, [string]$Stamp2, [string]$Say = $Stamp, [string]$Say2 = $Stamp2, [bool]$Later = $false)
-        New-UiRow @{ Name = $Name; When = $When; Cmd = $Cmd; CmdText = $CmdText; State = $State; Stamp = $Stamp; Stamp2 = $Stamp2; Say = $(if ($State -eq 'wait') { 'Checking' } else { $Say }); Say2 = $Say2; Later = $Later; Page = $pic[$Name][0]; Glyph = [string][char]$pic[$Name][1] }
+        New-UiRow @{ Name = $Name; When = $When; Cmd = $Cmd; CmdText = $CmdText; State = $State; Stamp = $Stamp; Stamp2 = $Stamp2; Say = $(if ($State -eq 'wait') { 'Checking' } else { $Say }); Say2 = $Say2; Later = $Later; Shape = $script:Win.FindResource($pic[$Name]) }
     }
     $done = {
         param([string]$Name, [string]$When, $Last, [int]$Every, [string]$Cmd, [string]$CmdText)
@@ -8607,7 +8796,7 @@ function Update-Home {
     if (-not $boot) { $b += & $box 'Restart' 'Once a week. Shut down does not count' 'home:restart' 'Restart' 'wait' '' '' }
     elseif ($up -ge 7) { $b += & $box 'Restart' 'Once a week. Shut down does not count' 'home:restart' 'Restart' 'due' 'Due now' ('last one ' + (Get-AgoText $up)) 'Due now' ('Last one ' + (Get-AgoText $up)) }
     else { $t = Get-DateText $boot; $b += & $box 'Restart' 'Once a week. Shut down does not count' 'home:restart' 'Restart' 'done' 'RESTARTED' $t.ToUpper() 'Done' $t }
-    # The first line: how this PC is doing, from the same cards
+    # The first line: how this PC is doing, from the same list
     $due = @($b | Where-Object { $_.State -eq 'due' -and -not $_.Later } | ForEach-Object { ([string]$_.Name).ToLower() })
     $wait = @($b | Where-Object { $_.State -eq 'wait' }).Count
     $names = if ($due.Count -gt 1) { ($due[0..($due.Count - 2)] -join ', ') + ' and ' + $due[-1] } else { [string]$due }
@@ -9553,26 +9742,17 @@ function Show-Guide([string]$Tier) {
 # -------------------------------------------------------------- internet page --
 
 function Start-NetTest {
-    $UI.NetBtn.IsEnabled = $false; $UI.NetNote.Text = 'Testing. This takes about 10 seconds.'
+    $UI.NetBtn.IsEnabled = $false; $UI.NetNote.Text = 'Testing. This takes about 7 seconds.'
     [void](Start-Work 'Testing the connection' 'Invoke-NetTest' $null {
         param($r)
         $UI.NetBtn.IsEnabled = $true; $UI.NetBtn.Content = 'Test again'
         $how = switch ($r.Link.Kind) { 'wifi' { 'Wi-Fi' + $(if ($r.Link.Band) { ' ' + $r.Link.Band + ' GHz' } else { '' }) + $(if ($null -ne $r.Link.Signal) { ', signal ' + $r.Link.Signal + '%' } else { '' }) } 'cable' { 'Cable' } 'other' { 'VPN or virtual adapter' } default { 'Not connected' } }
         $UI.NetNote.Text = $how + $(if ($r.Link.Mbps -gt 0) { ', link speed {0:N0} Mbps' -f $r.Link.Mbps } else { '' })
-        $UI.NetNums.Children.Clear()
-        $num = {
-            param([string]$Big, [string]$Small)
-            $p = New-Object Windows.Controls.StackPanel; $p.Margin = '18,14,10,14'
-            $a = New-Object Windows.Controls.TextBlock; $a.Text = $Big; $a.FontSize = 24; $a.FontFamily = $script:Win.FindResource('Head'); $a.FontWeight = 'SemiBold'
-            $b = New-Object Windows.Controls.TextBlock; $b.Text = $Small; $b.Style = $script:Win.FindResource('Muted')
-            [void]$p.Children.Add($a); [void]$p.Children.Add($b); [void]$UI.NetNums.Children.Add($p)
-        }
-        if ($r.Gw -and $r.Gw.Ok) { & $num ('{0:N0} ms' -f $r.Gw.Avg) 'to your router' }
-        if ($r.Net.Ok) {
-            & $num ('{0:N0} ms' -f $r.Net.Avg) 'ping to the internet'
-            & $num ('{0:N1} ms' -f $r.Net.Jitter) 'how much ping jumps'
-            & $num ('{0:N0}%' -f $r.Net.Loss) 'packets lost'
-        } else { & $num 'No answer' 'from the internet' }
+        # One table: your router, then the cities, the closest first. The verdict is about the marked one.
+        $far = [math]::Max(80.0, [double](@($r.Places | ForEach-Object { $_.Avg }) | Measure-Object -Maximum).Maximum)
+        $line = { param($What, $S, $Main) New-UiRow @{ Name = $What; Size = $(if ($S.Avg -lt 1) { 'under 1 ms' } else { '{0:N0} ms' -f $S.Avg }); Pct = [math]::Max(1.0, $S.Avg / $far * 100); Main = $Main } }
+        Set-Rows $UI.NetPlaces @(if ($r.Gw -and $r.Gw.Ok) { & $line 'Your router' $r.Gw $false }; foreach ($p in $r.Places) { & $line $p.City $p ($p.City -eq $r.Net.City) })
+        $UI.NetFacts.Text = if ($r.Net.Ok) { 'On the way to {0}, ping jumps by {1:N1} ms and {2:N0}% of the packets get lost.' -f $r.Net.City, $r.Net.Jitter, $r.Net.Loss } else { 'No answer from Europe.' }
         $rows = @(); $last = $null
         foreach ($v in @($r.Verdicts)) {
             if ($v[0] -eq 'hint' -and $last) { $last.Text = ($last.Text + ' ' + $v[1]).Trim(); $last.TextVis = 'Visible' }
@@ -9590,7 +9770,7 @@ function Start-DnsLoad([bool]$Measure = $false) {
 
 function Show-DnsState($R) {
     $script:DnsNow = $R
-    $UI.DnsNote.Text = if ($R.Info.IfIndex) { 'Now: ' + $R.Info.Label } else { 'No internet connection found.' }
+    $UI.DnsNote.Text = if ($R.Info.IfIndex) { 'Now: ' + $R.Info.Label + $(if ($script:IsAdmin -and $R.Link.Kind -eq 'other') { '. This is a VPN or a mobile connection: change the DNS in its own app.' } else { '' }) } else { 'No internet connection found.' }
     $best = $null
     foreach ($k in $R.Speed.Keys) { if ($null -ne $R.Speed[$k] -and ($null -eq $best -or $R.Speed[$k] -lt $R.Speed[$best])) { $best = $k } }
     $rows = @(foreach ($p in $script:DnsList) {
@@ -9608,16 +9788,18 @@ function Show-DnsState($R) {
 function Start-DnsSet($Row) {
     if (-not (Test-CanChange)) { return }
     $ask = if ($Row.Id -eq 'quad9') { 'Quad9 also refuses addresses of known malware and scam sites.' } else { '' }
-    Show-Ask -Title ('Switch the DNS to {0}?' -f $Row.Name) -Text (('It changes the DNS of "{0}" only, and checks that names still work. If they do not, your old DNS goes back by itself. {1}' -f $script:DnsNow.Info.Alias, $ask).Trim() + ' On a work or school PC, leave it on Automatic.') -Yes 'Switch' -No 'Cancel' -Data $Row.Id -OnYes {
-        param($id)
-        [void](Start-Work 'Switching the DNS' 'param($id) Set-DnsChoice $id' $id {
-            param($r)
-            if ($r -eq 'ok') { Show-Toast 'DNS switched, and names work.' } elseif ($r -eq 'reverted') { Show-Toast 'Names did not work with that DNS, so your old one was put back.' 10 }
-            elseif ($r -eq 'own') { Show-Toast 'This network has its own DNS, set in Windows Settings, and that one is in use now. To change it: Settings > Network & internet > Wi-Fi > the properties of your network.' 15 }
-            elseif ($r -eq 'away') { Show-Toast 'Your old DNS was set for one Wi-Fi network only, and not for this one. Here it is Automatic now. In that network, Windows uses your old DNS again by itself.' 15 }
-            else { Show-Toast ('The DNS was not changed. ' + ($r -replace '^error: ', '')) 10 }
+    $net = $Row.Id -eq 'auto' -and (@($script:DnsNow.Info.Net4).Count + @($script:DnsNow.Info.Net6).Count) -gt 0
+    $d = [pscustomobject]@{ Id = $Row.Id; Name = $(if ($Row.Id -eq 'old') { 'your own DNS' } else { $Row.Name }); Net = $(if ($script:DnsNow.Old) { [string]$script:DnsNow.Old.Net } else { '' }); Page = $(if ($script:DnsNow.Link.Kind -eq 'wifi') { 'ms-settings:network-wifi' } else { 'ms-settings:network-ethernet' }) }
+    Show-Ask -Title ('Switch the DNS to {0}?' -f $d.Name) -Text (('It changes the DNS of "{0}"{1}, and checks that names still work. If they do not, your old DNS goes back by itself. {2}' -f $script:DnsNow.Info.Alias, $(if ($net) { ', also the one Windows Settings keeps for this network' } else { '' }), $ask).Trim() + ' On a work or school PC, leave it on Automatic.') -Yes 'Switch' -No 'Cancel' -Data $d -OnYes {
+        param($d)
+        [void](Start-Work 'Switching the DNS' 'param($id) Set-DnsChoice $id' $d.Id {
+            param($r, $d)
+            $a = Get-DnsAnswer ([string]$r) $d.Name $d.Net
+            if ($a.Good -and $r -eq 'ok') { Show-Toast ($a.Title + '. ' + $a.Text) }
+            elseif ($a.Settings) { Show-Ask -Title $a.Title -Text $a.Text -Yes 'Open Windows Settings' -No 'Close' -Data $d.Page -OnYes { param($page) Invoke-Command2 ('open:' + $page) } }
+            else { Show-Ask -Title $a.Title -Text $a.Text }
             Start-DnsLoad
-        })
+        } 'main' $null $d)
     }
 }
 
@@ -9739,7 +9921,6 @@ function Start-WindowsLoad {
         foreach ($p in $script:PanelList) {
             if (-not (Get-PanelStart $p[1])) { continue }    # not part of this Windows
             $b = New-Object Windows.Controls.Button
-            $b.Style = $script:Win.FindResource('IconBtn'); $b.Uid = Get-Glyph 'panel' $p[0]
             $b.Content = $p[0]; $b.Tag = 'panel:' + $p[0]; $b.Margin = '0,0,8,8'; $b.ToolTip = $p[2]
             [void]$UI.PanelBtns.Children.Add($b)
         }
@@ -9792,7 +9973,7 @@ function Update-About {
     $g += New-UiGroup 'Colors' $look
     $mo = if ($script:Motion) { $script:Motion } else { 'windows' }
     $g += New-UiGroup 'Animations' @(foreach ($t in @(
-            @('on', 'On', 'Pages, switches and cards move a little when you use them.', 0xE768),
+            @('on', 'On', 'Pages and switches move a little when you use them.', 0xE768),
             @('windows', 'Same as Windows', $(if ([Windows.SystemParameters]::ClientAreaAnimation) { 'Windows has its animations on, so RigCare does too.' } else { 'Windows has its animations off, so RigCare only fades softly.' }), 0xE770),
             @('off', 'Off', 'Nothing moves or fades.', 0xE769))) {
         $x = New-UiRow @{ Id = $t[0]; Name = $t[1]; Text = $t[2]; Cmd = 'about:motion'; CmdText = $(if ($mo -eq $t[0]) { '' } else { 'Use this' }); Glyph = [string][char]$t[3] }
@@ -9802,7 +9983,7 @@ function Update-About {
     $g += New-UiGroup 'How it keeps your PC safe' @(
         (New-UiRow @{ Glyph = [string][char]0xE8B7; Name = 'Your files are never touched'; Text = 'Desktop, Documents, Downloads, Pictures, Videos, game saves, passwords, logins, history and bookmarks are not on any list in RigCare.' }),
         (New-UiRow @{ Glyph = [string][char]0xE7A7; Name = 'Every setting can go back'; Text = 'The old value of a setting is saved before it is changed. Tweaks > Put everything back uses that. Deleted files cannot come back, so the Clean up page shows them first.'; Cmd = 'about:data'; CmdText = 'Open the saved data' }),
-        (New-UiRow @{ Glyph = [string][char]0xE72E; Name = 'Nothing about you is sent'; Text = 'RigCare asks GitHub for a version number, winget for apps, Windows Update for repairs and features, and the servers it tests on the Internet page.' }),
+        (New-UiRow @{ Glyph = [string][char]0xE72E; Name = 'Nothing about you is sent'; Text = 'RigCare asks GitHub for a version number, and once for its font and the picture with the app logos. It asks winget for apps, Windows Update for repairs and features, and the servers it tests on the Internet page.' }),
         (New-UiRow @{ Glyph = [string][char]0xE8A5; Name = 'You can read all of it'; Text = 'RigCare is one text file. Open it in Notepad to see exactly what it does.'; Cmd = 'about:read'; CmdText = 'Open in Notepad' }))
     $g += New-UiGroup 'Tips' @(
         (New-UiRow @{ Glyph = [string][char]0xEA99; Name = 'Clean once a month, not every day'; Text = 'Caches help apps open faster. Emptying them daily makes the PC slower.' }),
@@ -10068,6 +10249,7 @@ function New-RigWindow {
     $script:NavButtons = @(Get-NavButtons $UI.Root)
     Set-Theme ([string](Get-State).Theme)
     Add-Logo
+    [void](Set-Font)
     $UI.LookBar.Visibility = Get-Vis (-not $script:IsAdmin)
 
     # One handler for every button, tick box and switch
@@ -10170,6 +10352,7 @@ function Start-First {
         $script:Motion = [string](Get-State).Motion
         Update-Home
         if ($script:PageNow -eq 'about') { Update-About }
+        Start-FontLoad
         Start-HomeLoad
         try { Start-UpdateCheck } catch {}
         Update-NewBox
@@ -10192,6 +10375,7 @@ function Start-Window {
     try { [void]$script:Win.ShowDialog() }
     finally {
         $script:Clock.Stop()
+        if ($script:FontFile) { $script:FontFile.Dispose() }
         foreach ($l in $script:Lanes.Values) { if ($l) { try { if ($l.Work) { $l.Work.Job.Stop = 2 } } catch {} } }
         # Closed in the middle of a cleanup: it stops at the next file and saves the list of what it deleted
         $x = if ($script:Lanes.main) { $script:Lanes.main.Work } else { $null }

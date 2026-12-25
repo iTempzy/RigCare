@@ -31,13 +31,13 @@ Want to keep it? **About and settings > Keep RigCare on this PC** adds it to the
 | Page | What you can do there |
 |---|---|
 | **Home** | What is due on your PC, and when each job was last done. Below it a check of the RAM speed (is XMP or EXPO on?), the monitor's refresh rate, the graphics driver, the drives and more. **Quick Boost** does the safe basics in one go, after it shows you the list. |
-| **Apps** | 315 apps in one list: browsers, game launchers, chat, music, creative apps, office, AI apps, tools, security, coding. Click what you want and install it all in one go (you see how much is downloaded), update everything at once (**Select all**), or uninstall. Ready-made sets (Everyday, Gaming, Creator, Office and school, Coding, Check this PC), and you can save your own list for the next PC. |
+| **Apps** | 315 apps in one list: browsers, game launchers, chat, music, creative apps, office, AI apps, tools, security, coding. Tick what you want and install it all in one go (you see how much is downloaded), update everything at once (**Select all**), or uninstall. Ready-made sets (Everyday, Gaming, Creator, Office and school, Coding, Check this PC), and you can save your own list for the next PC. |
 | **Tweaks** | Over 60 switches that show how your PC is set right now. Each one says what it does, what you will notice, the downside, and exactly what it changes. Switching one off puts your old setting back. |
 | **Clean up** | Temp files, browser, Discord, Steam and launcher caches, crash dumps, Windows Update leftovers and old shader files. Afterwards you can see every deleted file with its full path and size, and open the list as a text file. |
 | **Startup apps** | Choose what starts with Windows. The same switch as in Task Manager. |
 | **Bloatware** | Remove preinstalled apps you do not use. Most can be put back from the same page. |
 | **Games** | What is slowing the PC down right now, a check of the files games need (Visual C++ from 2005 to 2026 and all older DirectX files) with one button that installs what is missing straight from Microsoft, and the best driver settings for your graphics card. |
-| **Internet** | Is it the Wi-Fi, the router or the provider? A connection test with plain answers. Pick a DNS (Cloudflare, Google, Quad9) by its real speed from your PC, or flush it. |
+| **Internet** | Is it the Wi-Fi, the router or the provider? A ping test to five European cities, the same servers for everyone, with plain answers. Pick a DNS (Cloudflare, Google, Quad9) by its real speed from your PC, go back to Automatic, or flush it. |
 | **Repair** | The Windows health scan (`sfc /scannow`, and DISM when it is needed) and 13 fixes: Windows Update, network, Start menu, icons, clock, printer, Store, winget, drives, memory test, and restarting into the recovery screen or the BIOS. |
 | **Windows** | How updates arrive (normal, security first, or a pause), Windows features like Sandbox and WSL, and shortcuts to the classic panels. |
 
@@ -84,7 +84,7 @@ It has everything from version 1.3: Quick Boost, cleanup, tweaks, startup apps, 
 
 ## Where it keeps its data
 
-In `%LOCALAPPDATA%\RigCare by Temp\`: when each job last ran and your settings for RigCare (`state.json`), your old Windows settings (`tweaks-backup.json`) and the apps you removed (`removed-apps.json`), what the last cleanup deleted (`last-clean.txt`) and the picture with the app logos (`app-icons.png`). If you keep RigCare on the PC, the app itself is in Program Files. Settings and backups from older versions, also from PC Cleaner, keep working. Each time it starts, it runs from a copy in `%TEMP%\RigCare`, so it also works from a zip or a USB stick.
+In `%LOCALAPPDATA%\RigCare by Temp\`: when each job last ran and your settings for RigCare (`state.json`), your old Windows settings (`tweaks-backup.json`) and the apps you removed (`removed-apps.json`), what the last cleanup deleted (`last-clean.txt`), the picture with the app logos (`app-icons.png`) and the font of the window (`font\inter.ttc`). If you keep RigCare on the PC, the app itself is in Program Files. Settings and backups from older versions, also from PC Cleaner, keep working. Each time it starts, it runs from a copy in `%TEMP%\RigCare`, so it also works from a zip or a USB stick.
 
 ## What it sends over the internet
 
@@ -92,8 +92,8 @@ Nothing about you or your PC. These are the only times it goes online:
 
 - **Update check:** once a day it asks GitHub for RigCare's newest version number. It never updates by itself.
 - **Apps:** winget asks its own app list which of your apps have an update, and downloads what you choose from each app's maker.
-- **App logos:** when you start RigCare with the command, it gets one picture with all the logos from this GitHub page, once, when you first open Apps, Clean up or Startup apps. The zip has it already.
-- **Connection test and DNS:** only when you start them. They ping your router and Cloudflare (or Google), and time how fast each DNS answers for three well-known sites.
+- **Font and app logos:** the zip has both. If you have only `RigCare.bat` (from the command, or after an update), it gets its font from this GitHub page the first time it starts, and one picture with all the logos when you first open Apps, Clean up or Startup apps.
+- **Connection test and DNS:** only when you start them. The test pings your router and public test servers in Frankfurt, Amsterdam, Paris, London and Madrid (from Vultr; if none answers, from Hetzner and OVH, then Cloudflare and Google). The DNS speed test times how fast each DNS answers for three well-known sites.
 - **Repairs:** the health scan can get good copies of damaged files from Microsoft, and the clock fix asks Windows' time server.
 
 ## Requirements
@@ -105,11 +105,13 @@ Windows 10 or 11. RigCare uses the PowerShell that comes with Windows, so there 
 1. Change the files in [src](src), never `RigCare.bat` itself. Raise `$script:Version` in `src/10-settings-and-screen.ps1` and add a `## vX.Y` section to `CHANGELOG.md`: it becomes the release notes. Then run `powershell -ExecutionPolicy Bypass -File src\build.ps1`: it joins the files into a new `RigCare.bat`.
 2. Keep Windows line endings (CRLF) in `RigCare.bat` and `READ ME.txt`. `.gitattributes` and `build.ps1` take care of the `.bat`; `git ls-files --eol` should show `w/crlf` for both.
 3. Keep the files in `src` ASCII only, and keep the last line of the last one: the one-line command uses it to notice a download that was cut off.
-4. When the list of apps changes, `images/app-icons.png` and `$script:IconHash` in `src/31-list-of-apps.ps1` have to change with it: the logos are in the order of the list, and RigCare shows them only when the picture matches.
-5. Push to `main`: the workflow checks that `RigCare.bat` fits the files in `src`, then publishes the release with three files, the zip, the bare `RigCare.bat` and `app-icons.png`. The one-line command and the Update button download the bare file, so the names must stay the same.
+4. When the list of apps changes, `images/app-icons.png` and `$script:IconHash` in `src/31-list-of-apps.ps1` have to change with it: the logos are in the order of the list, and RigCare shows them only when the picture matches. The same goes for the font: `images/inter.ttc` and `$script:FontHash`.
+5. Push to `main`: the workflow checks that `RigCare.bat` fits the files in `src`, then publishes the release with four files: the zip, the bare `RigCare.bat`, `app-icons.png` and `inter.ttc`. The one-line command and the Update button download the bare file, so the names must stay the same.
 
 ## License
 
 Copyright (c) 2026 Temp. All rights reserved. You can download RigCare here, use it for free on your own PCs, and read every line of it. You may not change it, reuse its code in your own projects, or upload, share or sell copies of it anywhere else: share the link to this page instead. This applies to v1.3 and later releases. It does not revoke the MIT License for copies of v1.1 and v1.2 (released as PC Cleaner) already distributed under it. See [LICENSE](LICENSE).
+
+The font is [Inter](https://github.com/rsms/inter) by The Inter Project Authors. It is not part of RigCare's license: it has its own, the SIL Open Font License ([images/inter-license.txt](images/inter-license.txt)).
 
 The names and logos of the apps on the Apps page belong to their makers. RigCare shows them only so you can see which app is which, and is not connected to those makers.

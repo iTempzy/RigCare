@@ -16,25 +16,31 @@ function Get-AppCatalog {
     }
 }
 
-# The picture with the logos of the apps: next to RigCare.bat, from RigCare's own data
-# folder, or once from RigCare's own GitHub page. Without it the list shows letters.
-function Get-AppIcons([string]$Self, [bool]$Online = $true) {
+# The picture with the logos of the apps. Without it the list shows letters.
+function Get-AppIcons([string]$Self, [bool]$Online = $true) { return , (Get-OwnFile 'app-icons.png' $script:IconHash $script:IconUrl $Self $Online) }
+
+# The font of the window. Without it the window uses the one of Windows.
+function Get-OwnFont([string]$Self, [bool]$Online = $true) { return , (Get-OwnFile 'font\inter.ttc' $script:FontHash $script:FontUrl $Self $Online) }
+
+# A file that belongs to RigCare: from its own data folder, next to RigCare.bat, or once from
+# its own GitHub page. Only the exact file is taken, which its checksum proves.
+function Get-OwnFile([string]$Name, [string]$Hash, [string]$Url, [string]$Self, [bool]$Online = $true) {
     $ok = { param($b) if (-not $b -or $b.Length -eq 0) { return $false }
             $h = [Security.Cryptography.SHA256]::Create()
-            try { return (-join ($h.ComputeHash([byte[]]$b) | ForEach-Object { $_.ToString('x2') })) -eq $script:IconHash } finally { $h.Dispose() } }
-    $kept = Join-Path (Split-Path -Parent $script:StateFile) 'app-icons.png'
-    $near = if ($Self -match '^[A-Za-z]:\\') { Join-Path (Split-Path -Parent $Self) 'images\app-icons.png' } else { '' }
+            try { return (-join ($h.ComputeHash([byte[]]$b) | ForEach-Object { $_.ToString('x2') })) -eq $Hash } finally { $h.Dispose() } }
+    $kept = Join-Path (Split-Path -Parent $script:StateFile) $Name
+    $near = if ($Self -match '^[A-Za-z]:\\') { Join-Path (Split-Path -Parent $Self) ('images\' + (Split-Path -Leaf $Name)) } else { '' }
     foreach ($f in @($kept, $near)) {
         try {
             if (-not $f -or -not [IO.File]::Exists($f) -or (New-Object IO.FileInfo $f).Length -gt 5MB) { continue }
             $b = [IO.File]::ReadAllBytes($f)
-            if (& $ok $b) { if ($f -ne $kept) { Save-AppIcons $kept $b }; return , $b }
+            if (& $ok $b) { if ($f -ne $kept) { Save-OwnFile $kept $b }; return , $b }
         } catch {}
     }
     if (-not $Online) { return $null }
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $q = [Net.HttpWebRequest]::Create(($script:IconUrl -f $script:Version))
+        $q = [Net.HttpWebRequest]::Create(($Url -f $script:Version))
         $q.UserAgent = 'RigCare-by-Temp'; $q.Timeout = 15000; $q.ReadWriteTimeout = 15000
         $a = $q.GetResponse()
         try {
@@ -43,12 +49,12 @@ function Get-AppIcons([string]$Self, [bool]$Online = $true) {
             while (($n = $s.Read($buf, 0, $buf.Length)) -gt 0) { $m.Write($buf, 0, $n); if ($m.Length -gt 5MB -or (Get-Date) -gt $until) { return $null } }
             $b = $m.ToArray()
         } finally { $a.Close() }
-        if (& $ok $b) { Save-AppIcons $kept $b; return , $b }
+        if (& $ok $b) { Save-OwnFile $kept $b; return , $b }
     } catch {}
     return $null
 }
 
-function Save-AppIcons([string]$File, [byte[]]$Bytes) {
+function Save-OwnFile([string]$File, [byte[]]$Bytes) {
     try { [void][IO.Directory]::CreateDirectory((Split-Path -Parent $File)); [IO.File]::WriteAllBytes($File, $Bytes) } catch {}
 }
 

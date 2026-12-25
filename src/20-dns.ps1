@@ -56,17 +56,27 @@ function Split-Servers([string]$Text) { return , @(($Text -split '[ ,;]+') | Whe
 # it was set by hand or comes automatically from the router
 function Get-DnsInfo($Link) {
     $r = [pscustomobject]@{ IfIndex = $Link.IfIndex; Alias = $Link.Adapter; V4 = @(); V6 = @(); Hand4 = @(); Hand6 = @()
-                            Dhcp4 = @(); Id = 'auto'; Label = ''; OneNet = $false }
+                            Dhcp4 = @(); Id = 'auto'; Label = ''; OneNet = $false; Other = $false; Fixed = $false
+                            Guid = [string]$Link.Guid; Own4 = @(); Own6 = @(); Net4 = @(); Net6 = @() }
     if (-not $Link.IfIndex) { return $r }
     try { $r.V4 = @((Get-DnsClientServerAddress -InterfaceIndex $Link.IfIndex -AddressFamily IPv4 -ErrorAction Stop).ServerAddresses) } catch {}
     try { $r.V6 = @((Get-DnsClientServerAddress -InterfaceIndex $Link.IfIndex -AddressFamily IPv6 -ErrorAction Stop).ServerAddresses) } catch {}
     if ($Link.Guid) {
         $k4 = Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $Link.Guid) -ErrorAction SilentlyContinue
         $k6 = Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\' + $Link.Guid) -ErrorAction SilentlyContinue
-        if ($k4) { $r.Hand4 = Split-Servers ([string]$k4.NameServer); $r.Dhcp4 = Split-Servers ([string]$k4.DhcpNameServer) }
-        if ($k6) { $r.Hand6 = Split-Servers ([string]$k6.NameServer) }
-        # Set in Windows Settings for one Wi-Fi network only: in use, but not from the router and not in the place above
-        if ($k4 -and @($r.Hand4).Count -eq 0 -and @($r.V4).Count -gt 0 -and @($r.Dhcp4).Count -gt 0 -and (@($r.V4 | Sort-Object) -join ',') -ne (@($r.Dhcp4 | Sort-Object) -join ',')) { $r.Hand4 = @($r.V4); $r.OneNet = $true }
+        # NameServer is the DNS of the adapter, for every network. ProfileNameServer is the one Windows
+        # Settings writes for one network only (this Wi-Fi): it is used when the adapter has none.
+        if ($k4) { $r.Own4 = Split-Servers ([string]$k4.NameServer); $r.Net4 = Split-Servers ([string]$k4.ProfileNameServer); $r.Dhcp4 = Split-Servers ([string]$k4.DhcpNameServer); $r.Fixed = ($k4.EnableDHCP -eq 0) }
+        if ($k6) { $r.Own6 = Split-Servers ([string]$k6.NameServer); $r.Net6 = Split-Servers ([string]$k6.ProfileNameServer) }
+        $r.Hand4 = @($r.Own4); $r.Hand6 = @($r.Own6)
+        $free = @($r.Own4).Count -eq 0 -and @($r.Own6).Count -eq 0
+        # (or when Windows says that it uses this one)
+        $wins = @($r.Net4).Count -gt 0 -and (@($r.V4) -join ',') -eq (@($r.Net4) -join ',') -and (@($r.V4) -join ',') -ne (@($r.Own4) -join ',')
+        if ((@($r.Net4).Count + @($r.Net6).Count) -gt 0 -and ($free -or $wins)) { $r.Hand4 = @($r.Net4); $r.Hand6 = @($r.Net6); $r.OneNet = $true }
+        # Not from the router and in neither place: an app (a VPN, Cloudflare WARP, an antivirus) or a rule sets it
+        elseif ($k4 -and @($r.Own4).Count -eq 0 -and @($r.V4).Count -gt 0 -and @($r.Dhcp4).Count -gt 0 -and (@($r.V4 | Sort-Object) -join ',') -ne (@($r.Dhcp4 | Sort-Object) -join ',')) { $r.Hand4 = @($r.V4); $r.Other = $true }
+        # A fixed IP address comes without a DNS from the router, so there the router itself is the automatic one
+        if ($r.Fixed -and $Link.Gateway -and @($r.Hand4).Count -eq 1 -and @($r.Hand6).Count -eq 0 -and $r.Hand4[0] -eq $Link.Gateway) { $r.Id = 'auto'; $r.Label = 'Automatic (your router)'; return $r }
     }
     $hand = @($r.Hand4 + $r.Hand6)
     if ($hand.Count -eq 0) {
@@ -157,8 +167,43 @@ function Set-DnsServers([int]$IfIndex, [string[]]$V4, [string[]]$V6) {
     }
 }
 
-# Switches to $V4 / $V6, checks that names still work, and puts the old
-# setting back by itself if they do not. Returns ok, reverted or an error.
+# Sets the DNS of the network this PC is in now, the one from Windows Settings. Empty lists
+# mean Automatic. Set-DnsClientServerAddress does not reach it: Windows has its own function
+# for it (SetInterfaceDnsSettings, Windows 10 2004 and newer). Older ones do not have such a DNS.
+# This is the one in use. For Wi-Fi, Windows also keeps it with the saved network and can write
+# it here again at the next connection: only Windows Settings changes that copy.
+function Set-NetworkDns([string]$Guid, [string[]]$V4, [string[]]$V6) {
+    if (-not ('RigCare.NetDns' -as [type])) {
+        Add-Type -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace RigCare {
+    public static class NetDns {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct Settings {
+            public uint Version; public ulong Flags;
+            public string Domain; public string NameServer; public string SearchList;
+            public uint RegistrationEnabled; public uint RegisterAdapterName; public uint EnableLLMNR; public uint QueryAdapterName;
+            public string ProfileNameServer;
+        }
+        [DllImport("iphlpapi.dll")]
+        static extern int SetInterfaceDnsSettings(Guid adapter, ref Settings settings);
+        // Returns 0 when Windows took it
+        public static int Set(string adapter, bool v6, string servers) {
+            Settings s = new Settings();
+            s.Version = 1; s.Flags = v6 ? 0x201UL : 0x200UL; s.ProfileNameServer = servers;
+            return SetInterfaceDnsSettings(new Guid(adapter), ref s);
+        }
+    }
+}
+'@
+    }
+    $e = [RigCare.NetDns]::Set($Guid, $false, (@($V4) -join ','))
+    if ($e -ne 0) { throw ('Windows did not change the DNS of this network ({0})' -f $e) }
+    $e = [RigCare.NetDns]::Set($Guid, $true, (@($V6) -join ','))
+    if ($e -ne 0 -and @($V6).Count -gt 0) { throw ('Windows did not change the IPv6 DNS of this network ({0})' -f $e) }
+}
+
 # Is the IPv4 DNS what was just asked for?
 function Test-DnsSet([int]$IfIndex, [string[]]$V4) {
     if (@($V4).Count -eq 0) { return $true }
@@ -167,24 +212,55 @@ function Test-DnsSet([int]$IfIndex, [string[]]$V4) {
     return ($now -contains @($V4)[0])
 }
 
-function Switch-Dns($Info, [string[]]$V4, [string[]]$V6, [bool]$V6Only = $false) {
-    # The DNS of one Wi-Fi network is not the DNS of the adapter: Windows uses it again by itself
-    # when the adapter has none. Written to the adapter it would also count in every other network.
-    [string[]]$back = @(); if (-not $Info.OneNet) { $back = @($Info.Hand4) }
+# Switches to $V4 / $V6, checks that names still work, and puts the old setting back by
+# itself if they do not. $ForNet writes it for this network only instead of to the adapter.
+# $DropNet also takes away the DNS that was set for this network only (for Automatic).
+# Returns ok, reverted or an error.
+function Switch-Dns($Info, [string[]]$V4, [string[]]$V6, [bool]$V6Only = $false, [bool]$ForNet = $false, [bool]$DropNet = $false) {
+    $hasNet = (@($Info.Net4).Count + @($Info.Net6).Count) -gt 0
+    $back = {
+        try { Set-DnsServers $Info.IfIndex @($Info.Own4) @($Info.Own6) } catch {}
+        if ($hasNet -or $ForNet) { try { Set-NetworkDns $Info.Guid @($Info.Net4) @($Info.Net6) } catch {} }
+        [void](Clear-DnsCache)
+    }
+    # Windows can need a moment before it tells the new one
+    $wait = { for ($i = 0; $i -lt 5 -and -not (Test-DnsSet $Info.IfIndex $V4); $i++) { Start-Sleep -Milliseconds 300 } }
     try {
-        Set-DnsServers $Info.IfIndex $V4 $V6
-        if (-not (Test-DnsSet $Info.IfIndex $V4)) { Set-DnsServers $Info.IfIndex $V4 @() }
+        if ($ForNet) { Set-DnsServers $Info.IfIndex @() @(); Set-NetworkDns $Info.Guid $V4 $V6 }
+        else {
+            if ($hasNet -and $DropNet) { Set-NetworkDns $Info.Guid @() @() }
+            Set-DnsServers $Info.IfIndex $V4 $V6
+            if (-not (Test-DnsSet $Info.IfIndex $V4)) { Set-DnsServers $Info.IfIndex $V4 @() }
+        }
+        & $wait
+        # Windows still uses the one of this network: then that one has to go
+        if ($hasNet -and -not $DropNet -and -not $ForNet -and -not (Test-DnsSet $Info.IfIndex $V4)) { Set-NetworkDns $Info.Guid @() @(); & $wait }
         if (-not (Test-DnsSet $Info.IfIndex $V4)) { throw 'the new DNS did not stick' }
     }
     catch {
-        try { Set-DnsServers $Info.IfIndex $back $Info.Hand6 } catch {}
-        return ('error: ' + $_.Exception.Message)
+        $why = $_.Exception.GetBaseException().Message
+        & $back
+        return ('error: ' + $why)
     }
     [void](Clear-DnsCache)
     if (Test-DnsWorks $V6Only) { return 'ok' }
-    try { Set-DnsServers $Info.IfIndex $back $Info.Hand6 } catch {}
-    [void](Clear-DnsCache)
+    & $back
     return 'reverted'
+}
+
+# What the answers of Set-DnsChoice mean: a title, a sentence, and whether Windows Settings can help
+function Get-DnsAnswer([string]$Answer, [string]$Name, [string]$Net = '') {
+    switch -Regex ($Answer) {
+        '^ok$' { return [pscustomobject]@{ Good = $true; Title = ('The DNS is now {0}' -f $Name); Text = 'Names work, checked just now.'; Settings = $false } }
+        '^wifi$' { return [pscustomobject]@{ Good = $true; Title = 'The DNS is now Automatic'; Text = 'Names work, checked just now. Windows also keeps your old DNS with this Wi-Fi network, so it can come back the next time you connect. To remove it for good, open the properties of this network in Windows Settings, press Edit next to "DNS server assignment" and pick Automatic.'; Settings = $true } }
+        '^fixed$' { return [pscustomobject]@{ Good = $false; Title = 'This Wi-Fi network has a fixed IP address'; Text = 'Windows gets no DNS by itself then, so Automatic would leave this PC without one. Nothing was changed. In Windows Settings, open the properties of this network, press Edit next to "IP assignment" and pick Automatic. Then try it here again.'; Settings = $true } }
+        '^router$' { return [pscustomobject]@{ Good = $true; Title = 'The DNS is now your router'; Text = 'This PC has a fixed IP address, so Windows gets no DNS by itself. RigCare set your router as the DNS, which is the same thing. Names work, checked just now.'; Settings = $false } }
+        '^reverted$' { return [pscustomobject]@{ Good = $false; Title = 'Your old DNS is back'; Text = ('Names did not work with {0} on this network, so RigCare put the old one back.' -f $Name); Settings = $false } }
+        '^app$' { return [pscustomobject]@{ Good = $false; Title = 'Another program sets the DNS'; Text = 'RigCare switched this PC to Automatic, but something else still puts its own DNS in: a VPN, the Cloudflare WARP app, an antivirus or a rule of a company. Switch the DNS off in that program.'; Settings = $true } }
+        '^stays$' { return [pscustomobject]@{ Good = $false; Title = 'Windows kept the DNS of this network'; Text = 'RigCare removed it, but Windows put it back. In Windows Settings, open the properties of your network, press Edit next to "DNS server assignment" and pick Automatic.'; Settings = $true } }
+        '^away$' { return [pscustomobject]@{ Good = $false; Title = 'Connect to the other network first'; Text = ('Your old DNS belongs to {0}. Connect to it, then press "Put back" again. Nothing was changed.' -f $(if ($Net) { '"' + $Net + '"' } else { 'another Wi-Fi network' })); Settings = $false } }
+        default { return [pscustomobject]@{ Good = $false; Title = 'The DNS was not changed'; Text = ((($Answer -replace '^error: ', '').Trim() + '.') -replace '\.\.$', '.'); Settings = $true } }
+    }
 }
 
 function Show-DnsHelp {
@@ -300,45 +376,12 @@ function Show-Dns {
         if ($k -eq 'n' -or $k -eq 'esc') { return }
 
         # Change the DNS
-        if ($k -eq 'o') { $name = 'your old DNS'; $v4 = @(if (-not $old.OneNet) { $old.V4 }); $v6 = @($old.V6) }
-        else {
-            $p = $script:DnsList[[int]$k - 1]
-            $name = $p.Name; $v4 = @($p.V4); $v6 = @($p.V6)
-            if ($p.Id -eq $info.Id) { $msg += , @('Green', ($p.Name + ' is already in use.')); continue }
-        }
+        $id = if ($k -eq 'o') { 'old' } else { $script:DnsList[[int]$k - 1].Id }
+        $name = if ($k -eq 'o') { 'your old DNS' } else { $script:DnsList[[int]$k - 1].Name }
+        if ($id -eq $info.Id) { $msg += , @('Green', ($name + ' is already in use.')); continue }
         if (-not (Ask-YesNo ('Switch the DNS of {0} to {1}?' -f $info.Alias, $name))) { continue }
-        # A DNS you set by hand yourself (not one of these) is kept, so O can put it back
-        # (Automatic leaves the DNS of one Wi-Fi network as it is: nothing to save then)
-        if ($info.Id -eq 'hand' -and $k -ne 'o' -and -not ($k -eq '1' -and $info.OneNet -and @($info.Hand6).Count -eq 0)) {
-            $s = Get-State
-            $s.DnsBackup = ConvertTo-Json -Compress -InputObject ([pscustomobject]@{ Alias = $info.Alias; V4 = @($info.Hand4); V6 = @($info.Hand6); OneNet = [bool]$info.OneNet })
-            $mine = [string]$s.DnsBackup
-            Save-State $s
-            if ([string](Get-State).DnsBackup -cne $mine) { $msg += , @('Yellow', 'Your old DNS could not be saved, so nothing was changed.'); continue }
-        }
-        $res = Switch-Dns $info $v4 $v6 ([bool]$link.V6)
-        if ($res -eq 'ok' -and $k -eq '1' -and $old -and $old.OneNet -and @($old.V6).Count -eq 0) { $s = Get-State; $s.DnsBackup = ''; Save-State $s }
-        if ($res -eq 'ok' -and $k -eq '1' -and (Get-DnsInfo $link).OneNet) {
-            $msg += , @('Yellow', 'This network has its own DNS, set in Windows Settings, and that one is in use now.')
-            $msg += , @('DarkGray', 'Change it in Settings > Network & internet > Wi-Fi > your network.')
-            continue
-        }
-        if ($res -eq 'ok') {
-            if ($k -eq 'o') {
-                $s = Get-State; $s.DnsBackup = ''; Save-State $s
-                if ($old.OneNet) { Start-Sleep -Milliseconds 800 }
-                if ($old.OneNet -and -not (Get-DnsInfo $link).OneNet) {
-                    $msg += , @('Yellow', 'Your old DNS was set for one Wi-Fi network only, and not for this one.')
-                    $msg += , @('DarkGray', 'Here it is Automatic now. In that network, Windows uses your old DNS again by itself.')
-                    continue
-                }
-            }
-            $msg += , @('Green', ('Done: {0} now uses {1}. Names work, checked just now.' -f $info.Alias, $name))
-            $msg += , @('DarkGray', 'Already open apps and games pick it up when they connect again.')
-        } elseif ($res -eq 'reverted') {
-            $msg += , @('Yellow', ('{0} did not work on this network, so the old setting was put back.' -f $name))
-        } else {
-            $msg += , @('Yellow', ('Windows did not accept the change, nothing was changed. ' + $res))
-        }
+        $a = Get-DnsAnswer (Set-DnsChoice $id) $name $(if ($old) { [string]$old.Net } else { '' })
+        $msg += , @($(if ($a.Good) { 'Green' } else { 'Yellow' }), ($a.Title + '.'))
+        foreach ($l in (Format-Wrap $a.Text)) { $msg += , @('DarkGray', $l) }
     }
 }

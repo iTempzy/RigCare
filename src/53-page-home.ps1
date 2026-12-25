@@ -2,11 +2,11 @@
 
 function Update-Home {
     $s = Get-State
-    # Say and Say2 are what the card shows. Later: it is on the list, but nothing is waiting for it.
-    $pic = @{ 'Clean up' = @('clean', 0xEA99); 'Old shader files' = @('clean', 0xF211); 'Tweaks' = @('tweaks', 0xE9F5); 'App updates' = @('apps', 0xE896); 'Windows health scan' = @('repair', 0xE95E); 'Restart' = @('windows', 0xE777) }
+    # Say and Say2 are what the line shows. Later: it is on the list, but nothing is waiting for it.
+    $pic = @{ 'Clean up' = 'iClean'; 'Old shader files' = 'iShader'; 'Tweaks' = 'iTweaks'; 'App updates' = 'iUpdate'; 'Windows health scan' = 'iHealth'; 'Restart' = 'iRestart' }
     $box = {
         param([string]$Name, [string]$When, [string]$Cmd, [string]$CmdText, [string]$State, [string]$Stamp, [string]$Stamp2, [string]$Say = $Stamp, [string]$Say2 = $Stamp2, [bool]$Later = $false)
-        New-UiRow @{ Name = $Name; When = $When; Cmd = $Cmd; CmdText = $CmdText; State = $State; Stamp = $Stamp; Stamp2 = $Stamp2; Say = $(if ($State -eq 'wait') { 'Checking' } else { $Say }); Say2 = $Say2; Later = $Later; Page = $pic[$Name][0]; Glyph = [string][char]$pic[$Name][1] }
+        New-UiRow @{ Name = $Name; When = $When; Cmd = $Cmd; CmdText = $CmdText; State = $State; Stamp = $Stamp; Stamp2 = $Stamp2; Say = $(if ($State -eq 'wait') { 'Checking' } else { $Say }); Say2 = $Say2; Later = $Later; Shape = $script:Win.FindResource($pic[$Name]) }
     }
     $done = {
         param([string]$Name, [string]$When, $Last, [int]$Every, [string]$Cmd, [string]$CmdText)
@@ -38,7 +38,7 @@ function Update-Home {
     if (-not $boot) { $b += & $box 'Restart' 'Once a week. Shut down does not count' 'home:restart' 'Restart' 'wait' '' '' }
     elseif ($up -ge 7) { $b += & $box 'Restart' 'Once a week. Shut down does not count' 'home:restart' 'Restart' 'due' 'Due now' ('last one ' + (Get-AgoText $up)) 'Due now' ('Last one ' + (Get-AgoText $up)) }
     else { $t = Get-DateText $boot; $b += & $box 'Restart' 'Once a week. Shut down does not count' 'home:restart' 'Restart' 'done' 'RESTARTED' $t.ToUpper() 'Done' $t }
-    # The first line: how this PC is doing, from the same cards
+    # The first line: how this PC is doing, from the same list
     $due = @($b | Where-Object { $_.State -eq 'due' -and -not $_.Later } | ForEach-Object { ([string]$_.Name).ToLower() })
     $wait = @($b | Where-Object { $_.State -eq 'wait' }).Count
     $names = if ($due.Count -gt 1) { ($due[0..($due.Count - 2)] -join ', ') + ' and ' + $due[-1] } else { [string]$due }

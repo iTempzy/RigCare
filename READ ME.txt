@@ -3,8 +3,9 @@ RIGCARE  -  made by Temp
 One free app to set up, tune, clean and repair a Windows 10 or 11 PC.
 
 HOW TO START IT
-1. Extract "RigCare.bat" anywhere (your Desktop is fine).
-2. Double-click it and click "Yes" when Windows asks for admin rights.
+1. Extract the whole zip anywhere (your Desktop is fine).
+2. Double-click "RigCare.bat" and click "Yes" when Windows asks for
+   admin rights.
    If Windows shows a warning first, click "More info" > "Run anyway"
    (or "Run"). It shows up because the file came from the internet.
    Some antivirus apps also warn about any script that asks for admin
@@ -31,7 +32,7 @@ Home          What is due, and when each job was last done.
               Below it a check of the RAM, monitor, drives and more.
 Apps          315 apps to install, update or uninstall in one go:
               browsers, launchers, chat, music, tools and more.
-              Click an app to pick it, or use "Select all".
+              Click an app to tick it, or use "Select all".
 Tweaks        Over 60 switches. Each one says what it does, what you
               notice and the downside. Switching one off puts your old
               setting back.
@@ -42,7 +43,7 @@ Bloatware     Remove preinstalled apps. Most can be put back.
 Games         What slows the PC down, the files games need (Visual C++
               and DirectX, one button installs what is missing), and
               the best settings for your graphics card.
-Internet      A connection test with plain answers, and DNS.
+Internet      A ping test to five European cities, and DNS.
 Repair        The Windows health scan and 13 more helpers.
 Windows       How updates arrive, Windows features, classic panels.
 
@@ -68,7 +69,8 @@ Nothing about you or your PC is sent. Once a day RigCare asks GitHub for
 its newest version number. winget asks which of your apps have an update
 and downloads the apps you choose. The connection test and the DNS test
 only run when you start them. If the folder "images" is missing, the
-picture with the app logos comes from RigCare's GitHub page, once.
+font and the picture with the app logos come from RigCare's GitHub
+page, once.
 
 THE TEXT VERSION
 The old menu is still there, for example if the window does not open.
@@ -80,3 +82,5 @@ Copyright (c) 2026 Temp. All rights reserved. Free to use on your own
 PCs. Do not change it, reuse its code or upload copies elsewhere: share
 the link to the GitHub page instead. See the LICENSE file.
 The names and logos of the apps belong to their makers.
+The font is Inter by The Inter Project Authors, under the SIL Open Font
+License: see images\inter-license.txt.

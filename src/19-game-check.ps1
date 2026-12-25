@@ -226,11 +226,11 @@ function Get-NetLink {
     try {
         $up = @{}
         foreach ($a in @(Get-NetAdapter -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' })) { $up[[int]$a.ifIndex] = $a }
-        $route = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction Stop | Where-Object { $up.ContainsKey([int]$_.ifIndex) } |
+        $route = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Where-Object { $up.ContainsKey([int]$_.ifIndex) } |
                    Sort-Object { [int]$_.RouteMetric + [int]$_.InterfaceMetric })[0]
         if (-not $route) {
             # No IPv4 internet route: some networks use only IPv6
-            $route = @(Get-NetRoute -DestinationPrefix '::/0' -ErrorAction Stop | Where-Object { $up.ContainsKey([int]$_.ifIndex) } |
+            $route = @(Get-NetRoute -DestinationPrefix '::/0' -ErrorAction SilentlyContinue | Where-Object { $up.ContainsKey([int]$_.ifIndex) } |
                        Sort-Object { [int]$_.RouteMetric + [int]$_.InterfaceMetric })[0]
             if (-not $route) { return $r }
             $r.V6 = $true
@@ -262,27 +262,105 @@ function Read-WifiText([string]$Text) {
     return $r
 }
 
-function Get-PingStats([string]$Target, [int]$Count, [string]$Label) {
-    $ping = New-Object System.Net.NetworkInformation.Ping
-    $times = New-Object System.Collections.Generic.List[double]
-    $lost = 0
-    try {
-        for ($i = 1; $i -le $Count; $i++) {
-            Show-Progress $i $Count $Label
-            try {
-                $res = $ping.Send($Target, 1000)
-                if ($res.Status -eq [System.Net.NetworkInformation.IPStatus]::Success) { $times.Add([double]$res.RoundtripTime) } else { $lost++ }
-            } catch { $lost++ }
-            # No answer at all after 4 tries: stop waiting, the rest count as lost
-            if ($i -ge 4 -and $times.Count -eq 0) { $lost += $Count - $i; break }
-            Start-Sleep -Milliseconds 150
+# Test servers that stand in these cities and nowhere else. 1.1.1.1 and 8.8.8.8 are no good for
+# this: they answer from the city closest to you, so the ping looks great even when the servers
+# of your games are far away. The first city that answers is the one the verdict is about.
+$script:NetPlaces = @(
+    [pscustomobject]@{ City = 'Frankfurt'; Server = 'fra-de-ping.vultr.com'; Spare = $false }
+    [pscustomobject]@{ City = 'Amsterdam'; Server = 'ams-nl-ping.vultr.com'; Spare = $false }
+    [pscustomobject]@{ City = 'Paris'; Server = 'par-fr-ping.vultr.com'; Spare = $false }
+    [pscustomobject]@{ City = 'London'; Server = 'lon-gb-ping.vultr.com'; Spare = $false }
+    [pscustomobject]@{ City = 'Madrid'; Server = 'mad-es-ping.vultr.com'; Spare = $false }
+    # Other companies, for when none of the ones above answers
+    [pscustomobject]@{ City = 'Nuremberg'; Server = 'nbg1-speed.hetzner.com'; Spare = $true }
+    [pscustomobject]@{ City = 'northern France'; Server = 'proof.ovh.net'; Spare = $true }
+)
+
+# The addresses of these servers, all asked at the same time: a table from name to address
+function Get-Addresses([string[]]$Names, [bool]$V6 = $false) {
+    $want = if ($V6) { [Net.Sockets.AddressFamily]::InterNetworkV6 } else { [Net.Sockets.AddressFamily]::InterNetwork }
+    $ask = @{}; $out = @{}
+    foreach ($n in $Names) { try { $ask[$n] = [Net.Dns]::GetHostAddressesAsync($n) } catch {} }
+    try { [void][Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($ask.Values), 5000) } catch {}
+    foreach ($n in $ask.Keys) {
+        if ($ask[$n].Status -ne 'RanToCompletion') { continue }
+        $ip = @($ask[$n].Result | Where-Object { $_.AddressFamily -eq $want })[0]
+        if ($ip) { $out[$n] = [string]$ip }
+    }
+    return $out
+}
+
+# Only the ones that can really be these servers. The sign-in page of a hotel answers every name with
+# its own address, and some VPN apps with a made-up one: a ping to that says nothing about Europe.
+function Select-RealAddresses($Table) {
+    $out = @{}
+    foreach ($n in $Table.Keys) {
+        $a = [string]$Table[$n]
+        if ($a -match '^(0|10|127)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|^198\.1[89]\.|^::1$|^f[cd]|^fe[89ab]') { continue }
+        if (@($Table.Values | Where-Object { $_ -eq $a }).Count -gt 1) { continue }
+        $out[$n] = $a
+    }
+    return $out
+}
+
+# $Count pings to every address, all addresses at the same time: a table from address to its numbers
+function Get-PingRounds([string[]]$Addresses, [int]$Count, [string]$Label) {
+    $all = @(foreach ($a in @($Addresses | Where-Object { $_ } | Select-Object -Unique)) { [pscustomobject]@{ To = $a; Ping = (New-Object Net.NetworkInformation.Ping); Task = $null; Lost = 0; Times = (New-Object System.Collections.Generic.List[double]) } })
+    $out = @{}
+    if ($all.Count -eq 0) { return $out }
+    for ($i = 1; $i -le $Count; $i++) {
+        Show-Progress $i $Count $Label
+        # No answer at all to 4 tries: do not ask that one again, the rest counts as lost
+        $ask = @($all | Where-Object { $i -le 4 -or $_.Times.Count -gt 0 })
+        if ($ask.Count -eq 0) { break }
+        foreach ($p in $ask) { try { $p.Task = $p.Ping.SendPingAsync($p.To, 1000) } catch { $p.Task = $null } }
+        try { [void][Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($ask | ForEach-Object { $_.Task } | Where-Object { $_ }), 2500) } catch {}
+        foreach ($p in $ask) {
+            $r = if ($p.Task -and $p.Task.Status -eq 'RanToCompletion') { $p.Task.Result } else { $null }
+            if ($r -and $r.Status -eq [Net.NetworkInformation.IPStatus]::Success) { $p.Times.Add([double]$r.RoundtripTime) }
+            elseif ($p.Task -and -not $p.Task.IsCompleted) { $p.Ping = New-Object Net.NetworkInformation.Ping }
         }
-    } finally { $ping.Dispose() }
-    return (Measure-Ping @($times) $lost $Count $Target)
+        Start-Sleep -Milliseconds 150
+    }
+    foreach ($p in $all) { $out[$p.To] = Measure-Ping $p.Times.ToArray() ($Count - $p.Times.Count) $Count $p.To; try { $p.Ping.Dispose() } catch {} }
+    return $out
+}
+
+# The whole test: the router, five cities in Europe, and what the numbers mean
+function Invoke-NetTest {
+    $link = Get-NetLink
+    $rx0 = $null
+    try { $rx0 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes } catch {}
+    $t0 = Get-Date
+    Show-Progress 0 20 'Finding the servers'
+    $all = Get-Addresses @($script:NetPlaces | ForEach-Object { $_.Server }) $link.V6
+    $ip = Select-RealAddresses $all
+    $main = @($script:NetPlaces | Where-Object { -not $_.Spare }); $spare = @($script:NetPlaces | Where-Object { $_.Spare })
+    $got = Get-PingRounds (@($link.Gateway) + @($main | ForEach-Object { $ip[$_.Server] })) 20 'Testing your router and Europe'
+    $gw = if ($link.Gateway) { $got[$link.Gateway] } else { $null }
+    $look = { param($List) foreach ($p in $List) { $s = if ($ip[$p.Server]) { $got[$ip[$p.Server]] } else { $null }; if ($s -and $s.Ok) { $s.City = $p.City; $s } } }
+    $places = @(& $look $main)
+    if ($places.Count -eq 0 -and $ip.Count -gt 0) {
+        $got = Get-PingRounds @($spare | ForEach-Object { $ip[$_.Server] }) 15 'Testing other servers in Europe'
+        $places = @(& $look $spare)
+    }
+    $net = if ($places.Count) { $places[0] } else { Measure-Ping @() 20 20 '' }
+    # Nothing in Europe answered: does the internet work at all?
+    $near = $null
+    if (-not $net.Ok) {
+        $hosts = if ($link.V6) { @('2606:4700:4700::1111', '2001:4860:4860::8888') } else { @('1.1.1.1', '8.8.8.8') }
+        $near = @((Get-PingRounds $hosts 6 'Testing the internet').Values | Where-Object { $_.Ok } | Sort-Object Avg)[0]
+    }
+    $rate = 0.0
+    try {
+        $rx1 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes
+        if ($null -ne $rx0) { $rate = [math]::Max(0.0, ($rx1 - $rx0) / [math]::Max(1.0, ((Get-Date) - $t0).TotalSeconds)) }
+    } catch {}
+    return [pscustomobject]@{ Link = $link; Gw = $gw; Net = $net; Places = @($places | Sort-Object Avg); Near = $near; Verdicts = (Get-NetVerdicts $link $gw $net $rate $near ($all.Count -gt 0) ($all.Count -gt 0 -and $ip.Count -eq 0)) }
 }
 
 function Measure-Ping([double[]]$Times, [int]$Lost, [int]$Count, [string]$Target) {
-    $r = [pscustomobject]@{ Target = $Target; Ok = $false; Avg = 0.0; Min = 0.0; Max = 0.0; Jitter = 0.0; Loss = 100.0 }
+    $r = [pscustomobject]@{ Target = $Target; City = ''; Ok = $false; Avg = 0.0; Min = 0.0; Max = 0.0; Jitter = 0.0; Loss = 100.0 }
     $Times = @($Times)
     if ($Times.Count -eq 0) { return $r }
     $r.Ok = $true
@@ -298,7 +376,7 @@ function Measure-Ping([double[]]$Times, [int]$Lost, [int]$Count, [string]$Target
 }
 
 # Plain verdicts from the numbers: a list of (kind, text) pairs
-function Get-NetVerdicts($Link, $Gw, $Net, [double]$Rate) {
+function Get-NetVerdicts($Link, $Gw, $Net, [double]$Rate, $Near = $null, [bool]$Names = $true, [bool]$Faked = $false) {
     $v = @()
     $gwBad = $false
     if ($Gw -and $Gw.Ok) {
@@ -315,20 +393,32 @@ function Get-NetVerdicts($Link, $Gw, $Net, [double]$Rate) {
         $v += , @('info', 'Your router does not answer ping (some do not). That is fine.')
     }
     if ($Net.Ok) {
-        if ($Net.Avg -le 40) { $v += , @('ok', 'Ping is good for online games.') }
-        elseif ($Net.Avg -le 80) { $v += , @('info', 'Ping is OK. Fast shooters can feel a little delayed.') }
-        else { $v += , @('warn', 'Ping is high: online games will feel delayed.') }
+        if ($Net.Avg -le 50) { $v += , @('ok', 'Ping to Europe is good for online games.') }
+        elseif ($Net.Avg -le 100) { $v += , @('info', 'Ping to Europe is OK. Fast shooters can feel a little delayed.') }
+        else {
+            $v += , @('warn', 'Ping to Europe is high: games on servers there will feel delayed.')
+            $v += , @('hint', 'If you live far from Europe this is normal. Pick a server near you in the game.')
+        }
         if ($Net.Jitter -gt 15) { $v += , @('warn', 'Ping jumps around a lot (jitter): this causes lag spikes and rubber-banding.') }
         if ($Net.Loss -gt 2) { $v += , @('warn', 'Packets are lost: this causes teleporting players and missed shots.') }
         elseif ($Net.Loss -gt 0) { $v += , @('info', 'A few packets were lost. Run the check again to see if it repeats.') }
-        $netBad = $Net.Avg -gt 80 -or $Net.Jitter -gt 15 -or $Net.Loss -gt 2
+        $netBad = $Net.Jitter -gt 15 -or $Net.Loss -gt 2
         if ($netBad -and $Gw -and $Gw.Ok -and -not $gwBad) {
-            $v += , @('hint', 'The delay is after your router: your internet line or provider. Restart the')
+            $v += , @('hint', 'The problem is after your router: your internet line or provider. Restart the')
             $v += , @('hint', 'router, and check if someone else is downloading or streaming.')
         }
+    } elseif ($Faked) {
+        $v += , @('warn', 'This network leads the test servers to another place: a sign-in page or a VPN app.')
+        $v += , @('hint', 'Sign in to the network, or switch the VPN off, then test again.')
+    } elseif ($Near -and -not $Names) {
+        $v += , @('warn', 'The internet works, but names do not. That is a DNS problem.')
+        $v += , @('hint', 'Flush the DNS, or pick another one.')
+    } elseif ($Near) {
+        $v += , @('info', ('The test servers in Europe did not answer. The internet works: the closest server answered in {0:N0} ms.' -f $Near.Avg))
+        $v += , @('hint', 'Try again in a few minutes.')
     } else {
-        $v += , @('warn', 'The internet test servers did not answer. The internet may be down, or your')
-        $v += , @('hint', 'network blocks ping. If games and sites work, it is only the ping that is blocked.')
+        $v += , @('warn', 'No test server answered. The internet may be down, or your network blocks ping.')
+        $v += , @('hint', 'If games and sites work, it is only the ping that is blocked.')
     }
     if ($Rate -ge 1MB) {
         $v += , @('warn', ('This PC was downloading at {0}/s during the test (Steam, Windows Update or a' -f (Format-Size $Rate)))
@@ -350,24 +440,12 @@ function Get-NetVerdicts($Link, $Gw, $Net, [double]$Rate) {
 function Show-NetCheck {
     while ($true) {
         Show-Screen 'INTERNET CHECK' $true
-        Say '   Sends small test messages (ping) to your router and to the internet for'
-        Say '   about 10 seconds. Nothing about you or your PC is sent.'
+        Say '   Sends small test messages (ping) to your router and to servers in five'
+        Say '   European cities. Takes about 7 seconds. Nothing about you is sent.'
         Say ''
-        $link = Get-NetLink
+        $r = Invoke-NetTest
+        $link = $r.Link; $gw = $r.Gw; $net = $r.Net
         $kind = switch ($link.Kind) { 'wifi' { 'Wi-Fi' } 'cable' { 'Cable (Ethernet)' } 'other' { 'Other (VPN or mobile)' } default { 'Not connected' } }
-        $rx0 = $null
-        try { $rx0 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes } catch {}
-        $t0 = Get-Date
-        $gw = $null
-        if ($link.Gateway) { $gw = Get-PingStats $link.Gateway 20 'Testing your router' }
-        $hosts = if ($link.V6) { @('2606:4700:4700::1111', '2001:4860:4860::8888') } else { @('1.1.1.1', '8.8.8.8') }
-        $net = Get-PingStats $hosts[0] 20 'Testing the internet'
-        if (-not $net.Ok) { $net = Get-PingStats $hosts[1] 10 'Testing the internet' }
-        $rate = 0.0
-        try {
-            $rx1 = [double](Get-NetAdapterStatistics -Name $link.Adapter -ErrorAction Stop).ReceivedBytes
-            if ($null -ne $rx0) { $rate = [math]::Max(0.0, ($rx1 - $rx0) / [math]::Max(1.0, ((Get-Date) - $t0).TotalSeconds)) }
-        } catch {}
         Clear-ProgressLine
 
         Show-Screen 'INTERNET CHECK' $true
@@ -378,16 +456,15 @@ function Show-NetCheck {
         if ($link.Name) { Show-Set 'Adapter' $link.Name }
         if ($link.Mbps -gt 0) { Show-Set 'Link speed' ('{0} Mbps' -f [math]::Round($link.Mbps)) }
         Say ''
-        foreach ($p in @(@($gw, 'To your router'), @($net, 'To the internet'))) {
+        foreach ($p in @(@($gw, 'To your router'), @($net, ('To ' + $net.City)))) {
             $s = $p[0]
             if (-not $s) { continue }
-            $label = '{0} ({1})' -f $p[1], $s.Target
-            if ($s.Ok) {
-                Show-Set $label ('{0} ms   jitter {1} ms   lost {2} %' -f [math]::Round($s.Avg), [math]::Round($s.Jitter), $s.Loss)
-            } else { Show-Row $label 'no answer' 'Yellow' 'Gray' 32 }
+            if ($s.Ok) { Show-Set $p[1] ('{0} ms   jitter {1} ms   lost {2} %' -f [math]::Round($s.Avg), [math]::Round($s.Jitter), $s.Loss) }
+            else { Show-Row $(if ($p[1] -eq 'To ') { 'To Europe' } else { $p[1] }) 'no answer' 'Yellow' 'Gray' 32 }
         }
+        foreach ($s in @($r.Places | Where-Object { $_.City -ne $net.City })) { Show-Set ('To ' + $s.City) ('{0} ms' -f [math]::Round($s.Avg)) }
         Say ''
-        foreach ($l in (Get-NetVerdicts $link $gw $net $rate)) {
+        foreach ($l in $r.Verdicts) {
             switch ($l[0]) {
                 'ok' { Say-Parts '   OK  ' Green $l[1] Gray }
                 'warn' { Say-Parts '   !   ' Yellow $l[1] White }
@@ -396,9 +473,8 @@ function Show-NetCheck {
             }
         }
         Say ''
-        $who = if ($net.Target -eq $hosts[1]) { 'Google' } else { 'Cloudflare' }
-        Say '   Ping in a game also depends on where its server is. This test uses a' DarkGray
-        Say ('   nearby ' + $who + ' server.') DarkGray
+        Say '   Everyone is tested against the same cities, so you can compare. In a game,' DarkGray
+        Say '   your ping depends on the city its server is in.' DarkGray
         Say ''
         Show-Keys 'R' 'Test again' 'D' 'DNS: flush or change' 'N' 'Back'
         $k = Read-Choice @('r', 'd', 'n', 'esc')

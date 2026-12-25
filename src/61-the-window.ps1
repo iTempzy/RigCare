@@ -17,6 +17,7 @@ function New-RigWindow {
     $script:NavButtons = @(Get-NavButtons $UI.Root)
     Set-Theme ([string](Get-State).Theme)
     Add-Logo
+    [void](Set-Font)
     $UI.LookBar.Visibility = Get-Vis (-not $script:IsAdmin)
 
     # One handler for every button, tick box and switch
@@ -119,6 +120,7 @@ function Start-First {
         $script:Motion = [string](Get-State).Motion
         Update-Home
         if ($script:PageNow -eq 'about') { Update-About }
+        Start-FontLoad
         Start-HomeLoad
         try { Start-UpdateCheck } catch {}
         Update-NewBox
@@ -141,6 +143,7 @@ function Start-Window {
     try { [void]$script:Win.ShowDialog() }
     finally {
         $script:Clock.Stop()
+        if ($script:FontFile) { $script:FontFile.Dispose() }
         foreach ($l in $script:Lanes.Values) { if ($l) { try { if ($l.Work) { $l.Work.Job.Stop = 2 } } catch {} } }
         # Closed in the middle of a cleanup: it stops at the next file and saves the list of what it deleted
         $x = if ($script:Lanes.main) { $script:Lanes.main.Work } else { $null }

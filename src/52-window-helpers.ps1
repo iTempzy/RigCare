@@ -68,7 +68,7 @@ function Get-Vis($Show) { if ($Show) { return 'Visible' } else { return 'Collaps
 
 function New-UiGroup([string]$Name, $Rows, [string]$Text = '') {
     $l = Get-RowArray $Rows
-    return (New-UiRow @{ Name = $Name; Text = $Text; NameVis = (Get-Vis $Name); Rows = $l; All = $l; Glyph = (Get-Glyph 'group' $Name); AllText = ''; AllVis = 'Collapsed'; Corner = '13'; Edge = '1,1,1,2'; Gap = '0,0,0,26' })
+    return (New-UiRow @{ Name = $Name; Text = $Text; NameVis = (Get-Vis $Name); Rows = $l; All = $l; Glyph = (Get-Glyph 'group' $Name); AllText = ''; AllVis = 'Collapsed'; Edge = '0,1,0,0'; Gap = '0,0,0,30' })
 }
 
 # The icons of the lists: the first line that fits the name decides. All of them are in
@@ -115,7 +115,7 @@ function Test-SameRows($A, $B) {
 }
 
 # A long list is drawn piece by piece, only what is on the screen. So its groups are cut into
-# pieces of four lines, which together look like one card.
+# pieces of four lines, which together look like one list.
 function Get-Pieces($Groups) {
     $out = New-Object System.Collections.Generic.List[object]
     foreach ($g in $Groups) {
@@ -124,9 +124,8 @@ function Get-Pieces($Groups) {
             $end = [math]::Min($i + 4, $n); $first = ($i -eq 0); $last = ($end -eq $n)
             $x = if ($first) { $g } else { @{ NameVis = 'Collapsed' } }
             $x['Rows'] = [object[]]$all[$i..($end - 1)]
-            $x['Corner'] = '{0},{0},{1},{1}' -f $(if ($first) { 13 } else { 0 }), $(if ($last) { 13 } else { 0 })
-            $x['Edge'] = '1,{0},1,{1}' -f [int]$first, $(if ($last) { 2 } else { 0 })
-            $x['Gap'] = '0,0,12,{0}' -f $(if ($last) { 26 } else { 0 })
+            $x['Edge'] = '0,{0},0,0' -f [int]$first
+            $x['Gap'] = '0,0,12,{0}' -f $(if ($last) { 30 } else { 0 })
             $out.Add($x.PSObject.BaseObject)
         }
     }
@@ -436,8 +435,7 @@ function Set-FrameColor {
 # How many cards fit next to each other
 function Update-Columns([double]$Width) {
     $n = @{ nCols = $(if ($Width -ge 1500) { 4 } elseif ($Width -ge 1200) { 3 } elseif ($Width -ge 620) { 2 } else { 1 })
-            nJobs = $(if ($Width -ge 800) { 3 } else { 2 })
-            nApps = [math]::Max(1, [math]::Min(8, [int][math]::Floor(($Width + 60) / 360))) }
+            nApps = [math]::Max(1, [math]::Min(8, [int][math]::Floor(($Width + 70) / 360))) }
     $was = $script:Win.Resources['nApps']
     foreach ($k in $n.Keys) { if ($script:Win.Resources[$k] -ne $n[$k]) { $script:Win.Resources[$k] = [int]$n[$k] } }
     # The apps are drawn line by line, so another number of cards makes other lines
@@ -447,6 +445,36 @@ function Update-Columns([double]$Width) {
         # Somebody who is in the list with the keyboard goes on at the first card on the screen
         if ($keys) { [void]$script:Win.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Loaded, [action]{ [void]$UI.AppGroups.MoveFocus((New-Object Windows.Input.TraversalRequest ([Windows.Input.FocusNavigationDirection]::First))) }) }
     }
+}
+
+# The font of the window: Inter, from RigCare's data folder. The file stays open while the window
+# is, so it cannot be changed after its checksum was looked at. A folder that only leads to
+# another place is not used.
+$script:FontFile = $null
+
+function Set-Font {
+    if ($script:FontFile) { return $true }
+    $f = Join-Path (Split-Path -Parent $script:StateFile) 'font\inter.ttc'; $s = $null
+    try {
+        if (-not [IO.File]::Exists($f)) { return $false }
+        $s = New-Object IO.FileStream $f, ([IO.FileMode]::Open), ([IO.FileAccess]::Read), ([IO.FileShare]::Read)
+        foreach ($d in (Split-Path -Parent $f), (Split-Path -Parent $script:StateFile)) { if ([IO.File]::GetAttributes($d) -band [IO.FileAttributes]::ReparsePoint) { $s.Dispose(); return $false } }
+        $h = [Security.Cryptography.SHA256]::Create()
+        try { $is = -join ($h.ComputeHash($s) | ForEach-Object { $_.ToString('x2') }) } finally { $h.Dispose() }
+        if ($is -ne $script:FontHash) { $s.Dispose(); return $false }
+        $dir = New-Object Uri ((Split-Path -Parent $f) + '\')
+        if ((New-Object Windows.Media.FontFamily $dir, './inter.ttc#Inter').FamilyNames.Count -eq 0) { $s.Dispose(); return $false }
+        # A letter that is not in it (Arabic, Chinese) comes from the font of Windows
+        $script:Win.FontFamily = New-Object Windows.Media.FontFamily $dir, './inter.ttc#Inter, Segoe UI Variable Text, Segoe UI'
+        $script:FontFile = $s
+        return $true
+    } catch { if ($s) { $s.Dispose() }; return $false }
+}
+
+# The first time: from next to RigCare.bat, or from RigCare's own GitHub page
+function Start-FontLoad {
+    if (Set-Font) { return }
+    [void](Start-Work 'Getting the font' 'param($self) $b = Get-OwnFont $self; [bool]($b -and $b.Length)' $script:SelfPath { param($ok) if ($ok) { [void](Set-Font) } } 'icons' { param($e) })
 }
 
 # The RIG CARE logo, from the same letters as in the text version. The second half has the color of the page.

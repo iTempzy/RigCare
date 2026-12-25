@@ -116,7 +116,6 @@ function Start-WindowsLoad {
         foreach ($p in $script:PanelList) {
             if (-not (Get-PanelStart $p[1])) { continue }    # not part of this Windows
             $b = New-Object Windows.Controls.Button
-            $b.Style = $script:Win.FindResource('IconBtn'); $b.Uid = Get-Glyph 'panel' $p[0]
             $b.Content = $p[0]; $b.Tag = 'panel:' + $p[0]; $b.Margin = '0,0,8,8'; $b.ToolTip = $p[2]
             [void]$UI.PanelBtns.Children.Add($b)
         }
@@ -169,7 +168,7 @@ function Update-About {
     $g += New-UiGroup 'Colors' $look
     $mo = if ($script:Motion) { $script:Motion } else { 'windows' }
     $g += New-UiGroup 'Animations' @(foreach ($t in @(
-            @('on', 'On', 'Pages, switches and cards move a little when you use them.', 0xE768),
+            @('on', 'On', 'Pages and switches move a little when you use them.', 0xE768),
             @('windows', 'Same as Windows', $(if ([Windows.SystemParameters]::ClientAreaAnimation) { 'Windows has its animations on, so RigCare does too.' } else { 'Windows has its animations off, so RigCare only fades softly.' }), 0xE770),
             @('off', 'Off', 'Nothing moves or fades.', 0xE769))) {
         $x = New-UiRow @{ Id = $t[0]; Name = $t[1]; Text = $t[2]; Cmd = 'about:motion'; CmdText = $(if ($mo -eq $t[0]) { '' } else { 'Use this' }); Glyph = [string][char]$t[3] }
@@ -179,7 +178,7 @@ function Update-About {
     $g += New-UiGroup 'How it keeps your PC safe' @(
         (New-UiRow @{ Glyph = [string][char]0xE8B7; Name = 'Your files are never touched'; Text = 'Desktop, Documents, Downloads, Pictures, Videos, game saves, passwords, logins, history and bookmarks are not on any list in RigCare.' }),
         (New-UiRow @{ Glyph = [string][char]0xE7A7; Name = 'Every setting can go back'; Text = 'The old value of a setting is saved before it is changed. Tweaks > Put everything back uses that. Deleted files cannot come back, so the Clean up page shows them first.'; Cmd = 'about:data'; CmdText = 'Open the saved data' }),
-        (New-UiRow @{ Glyph = [string][char]0xE72E; Name = 'Nothing about you is sent'; Text = 'RigCare asks GitHub for a version number, winget for apps, Windows Update for repairs and features, and the servers it tests on the Internet page.' }),
+        (New-UiRow @{ Glyph = [string][char]0xE72E; Name = 'Nothing about you is sent'; Text = 'RigCare asks GitHub for a version number, and once for its font and the picture with the app logos. It asks winget for apps, Windows Update for repairs and features, and the servers it tests on the Internet page.' }),
         (New-UiRow @{ Glyph = [string][char]0xE8A5; Name = 'You can read all of it'; Text = 'RigCare is one text file. Open it in Notepad to see exactly what it does.'; Cmd = 'about:read'; CmdText = 'Open in Notepad' }))
     $g += New-UiGroup 'Tips' @(
         (New-UiRow @{ Glyph = [string][char]0xEA99; Name = 'Clean once a month, not every day'; Text = 'Caches help apps open faster. Emptying them daily makes the PC slower.' }),
