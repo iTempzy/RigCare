@@ -34,7 +34,7 @@ try {
 
 # Con: the hidden console this window runs in, winget shows its progress there
 $script:Shared = [hashtable]::Synchronized(@{ U = $null; StateFile = ''; Con = $(if ($Host.Name -eq 'ConsoleHost') { $Host.UI.RawUI } else { $null }) })
-$script:Lanes = [ordered]@{ first = $null; main = $null; look = $null; apps = $null; icons = $null }
+$script:Lanes = [ordered]@{ first = $null; main = $null; look = $null; apps = $null; icons = $null; scan = $null }
 $script:Waiting = New-Object System.Collections.Generic.List[object]
 
 function New-LaneRunspace {
@@ -48,7 +48,8 @@ function New-LaneRunspace {
 
 # Starts a job. $Code runs in the background and gets $Data as its argument;
 # $Done runs in the window with the result. Lanes: main (changes things, shown
-# in the job bar), look (only reads), apps (asks winget), icons (gets the app logos).
+# in the job bar), look (only reads), apps (asks winget), icons (gets the app logos),
+# scan (the virus scan, which can take hours).
 function Start-Work([string]$Name, [string]$Code, $Data, [scriptblock]$Done, [string]$Lane = 'main', [scriptblock]$Failed = $null, $Tag = $null) {
     $job = [hashtable]::Synchronized(@{ Name = $Name; Code = $Code; Data = $Data; Pct = -1; Label = $Name; Stop = 0; Result = $null; Error = ''
                                         Log = (New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]') })

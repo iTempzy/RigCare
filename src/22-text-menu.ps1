@@ -1,39 +1,35 @@
 # ------------------------------------------------------------- update check --
 
-$script:RepoApi = 'https://api.github.com/repos/iTempzy/RigCare/releases/latest'
+$script:RepoApi = 'https://api.github.com/repos/iTempzy/RigCare/releases/tags/v{0}'
 $script:RepoPage = 'https://github.com/iTempzy/RigCare/releases/latest'
 
-# Asks GitHub for the newest version number, at most once a day. Only the
-# version number is read; nothing about you or your PC is sent. It runs in the
+# Asks GitHub for the newest version number, each time RigCare opens. The page of the
+# newest release answers with its address, which ends with the number, so this is a
+# tiny question. Nothing about you or your PC is sent. It runs in the
 # background, so a slow or missing internet never holds up the menu. Any
 # problem (no internet, GitHub down) is ignored: the menu just shows no update line.
 $script:UpdJob = $null
 function Start-UpdateCheck {
     if ($script:UpdJob) { return }
-    $days = Get-DaysSince (Get-State).LastUpdateCheck
-    if ($null -ne $days -and $days -lt 1) { return }
     $code = {
         param([string]$Url)
         try {
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
             $req = [Net.HttpWebRequest]::Create($Url)
             $req.UserAgent = 'RigCare-by-Temp'
-            $req.Accept = 'application/vnd.github+json'
+            $req.Method = 'HEAD'
+            $req.AllowAutoRedirect = $false
             $req.Timeout = 8000
             $req.ReadWriteTimeout = 8000
             $resp = $req.GetResponse()
-            $sr = $null
-            try {
-                $sr = New-Object IO.StreamReader($resp.GetResponseStream())
-                $text = $sr.ReadToEnd()
-            } finally { if ($sr) { $sr.Dispose() }; $resp.Close() }
-            $m = [regex]::Match($text, '"tag_name"\s*:\s*"[^"0-9]*(\d+(\.\d+){1,3})')
+            try { $to = [string]$resp.Headers['Location'] } finally { $resp.Close() }
+            $m = [regex]::Match($to, '^https://github\.com/iTempzy/RigCare/releases/tag/v(\d{1,5}(\.\d{1,5}){1,3})$')
             if ($m.Success) { return $m.Groups[1].Value }
         } catch {}
         return ''
     }
     $ps = [PowerShell]::Create()
-    [void]$ps.AddScript($code.ToString()).AddArgument($script:RepoApi)
+    [void]$ps.AddScript($code.ToString()).AddArgument($script:RepoPage)
     $script:UpdJob = [pscustomobject]@{ Ps = $ps; Handle = $ps.BeginInvoke() }
 }
 
@@ -47,8 +43,9 @@ function Receive-UpdateCheck([int]$WaitMs = 0) {
     $v = ''
     try { $v = [string](@($j.Ps.EndInvoke($j.Handle)) | Select-Object -Last 1) } catch {}
     try { $j.Ps.Dispose() } catch {}
-    # Only a real answer counts as checked: offline or timed out, the next start tries again
-    if ($v -match '^\d+(\.\d+){1,3}$') {
+    # Only a real answer counts as checked
+    $script:UpdFailed = ($v -notmatch '^\d+(\.\d+){1,3}$')
+    if (-not $script:UpdFailed) {
         $s = Get-State
         $s.LastUpdateCheck = (Get-Date).ToString('s')
         $s.LatestVersion = $v

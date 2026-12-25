@@ -118,6 +118,3 @@ function Set-Feature([string]$Id, [bool]$On) {
     } catch { $r.Text = $_.Exception.Message }
     return $r
 }
-
-# ---- a background worker of the window only needs the parts above
-if ($global:RigCareJob) { return }

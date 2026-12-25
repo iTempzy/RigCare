@@ -1,6 +1,6 @@
 # RigCare by Temp
 
-One free app to set up, tune, clean and repair a Windows 10 or 11 PC.
+One free app to set up, tune, clean, scan and repair a Windows 10 or 11 PC.
 Install your apps in one go, switch on the tweaks that really help, free up space, and fix Windows when it acts up. You see every change before it happens, and you can undo it.
 
 ## Start it with one command
@@ -34,6 +34,7 @@ Want to keep it? **About and settings > Keep RigCare on this PC** adds it to the
 | **Apps** | 315 apps in one list: browsers, game launchers, chat, music, creative apps, office, AI apps, tools, security, coding. Tick what you want and install it all in one go (you see how much is downloaded), update everything at once (**Select all**), or uninstall. Ready-made sets (Everyday, Gaming, Creator, Office and school, Coding, Check this PC), and you can save your own list for the next PC. |
 | **Tweaks** | Over 60 switches that show how your PC is set right now. Each one says what it does, what you will notice, the downside, and exactly what it changes. Switching one off puts your old setting back. |
 | **Clean up** | Temp files, browser, Discord, Steam and launcher caches, crash dumps, Windows Update leftovers and old shader files. Afterwards you can see every deleted file with its full path and size, and open the list as a text file. |
+| **Virus scan** | A quick, full or custom scan with Microsoft's own virus engine, plus a look at the places where viruses hide. Each find says what it is and what it does, and you choose **Keep** or **Remove**. Removed files go into quarantine and can be put back. |
 | **Startup apps** | Choose what starts with Windows. The same switch as in Task Manager. |
 | **Bloatware** | Remove preinstalled apps you do not use. Most can be put back from the same page. |
 | **Games** | What is slowing the PC down right now, a check of the files games need (Visual C++ from 2005 to 2026 and all older DirectX files) with one button that installs what is missing straight from Microsoft, and the best driver settings for your graphics card. |
@@ -45,6 +46,8 @@ Want to keep it? **About and settings > Keep RigCare on this PC** adds it to the
 
 ![The Tweaks page](images/tweaks.png)
 
+![The Virus scan page: two finds, each with Keep and Remove](images/scan.png)
+
 Prefer dark? The **Light / Dark** switch sits above **About and settings**. RigCare opens in light the first time and then remembers what you pick. Its short animations follow the setting of Windows; you can switch them on or off yourself in **About and settings**.
 
 ![The home page in dark](images/dark.png)
@@ -53,7 +56,8 @@ Prefer dark? The **Light / Dark** switch sits above **About and settings**. RigC
 
 - **Nothing changes until you say so.** Every list is shown before anything starts, and changes with a real downside ask first.
 - **Your old settings are saved first.** Each tweak can be switched off on its own, and **Put everything back** undoes all of them. A System Restore point is offered too.
-- **It never touches your files:** Desktop, Documents, Downloads, Pictures, Videos, game saves, passwords, logins, browser history and bookmarks.
+- **It never touches your files:** Desktop, Documents, Downloads, Pictures, Videos, game saves, passwords, logins, browser history and bookmarks. The virus scan only looks. A file goes when you click **Remove** on it.
+- **The virus scan is honest.** It works with Microsoft Defender, not against it, and it never switches it off or tells it to look away. No scanner finds everything, so keep your normal antivirus on.
 - **Apps come from winget,** the installer built into Windows. It downloads each app from its own maker and checks the file before running it.
 - **No myths.** No "secret FPS" registry hacks, no lists of services to switch off. If a tweak does not raise FPS, RigCare says so.
 - **It does not break Windows.** It never switches Windows updates off for good, never removes Edge, the Microsoft Store, the Xbox apps or Windows Security, and never turns off security features.
@@ -70,6 +74,7 @@ Prefer dark? The **Light / Dark** switch sits above **About and settings**. RigC
 - **After a big Windows update:** Tweaks again. Windows sometimes sets things back.
 - **A game stutters or does not start:** Games, then Internet.
 - **Windows crashes or acts strange:** Repair, starting with the health scan.
+- **Something looks like a virus, or a download was strange:** Virus scan. Once a month is good too.
 - **Once a week:** restart the PC. Use Restart, not Shut down: with Fast Startup on, Shut down does not fully reset Windows.
 
 ## The text version
@@ -82,18 +87,27 @@ The old menu is still there, for a PC where the window does not open, or if you 
 
 It has everything from version 1.3: Quick Boost, cleanup, tweaks, startup apps, bloatware, Game Check and DNS.
 
+## Updates
+
+RigCare looks for a newer version each time it opens. When there is one, **Update** shows up at the bottom left. One click downloads it, checks that it is complete and exactly the file from this page, and puts it in place of the `RigCare.bat` you opened. Your settings stay.
+
+**About and settings** shows the version you have, and **Check for updates** looks right away. With the one-line command there is nothing to update: it always gets the newest version.
+
+This works from v2.4 on. For v2.3 and older, download the zip once more.
+
 ## Where it keeps its data
 
-In `%LOCALAPPDATA%\RigCare by Temp\`: when each job last ran and your settings for RigCare (`state.json`), your old Windows settings (`tweaks-backup.json`) and the apps you removed (`removed-apps.json`), what the last cleanup deleted (`last-clean.txt`), the picture with the app logos (`app-icons.png`) and the font of the window (`font\inter.ttc`). If you keep RigCare on the PC, the app itself is in Program Files. Settings and backups from older versions, also from PC Cleaner, keep working. Each time it starts, it runs from a copy in `%TEMP%\RigCare`, so it also works from a zip or a USB stick.
+In `%LOCALAPPDATA%\RigCare by Temp\`: when each job last ran and your settings for RigCare (`state.json`), your old Windows settings (`tweaks-backup.json`) and the apps you removed (`removed-apps.json`), what the last cleanup deleted (`last-clean.txt`), the picture with the app logos (`app-icons.png`) and the font of the window (`font\inter.ttc`). What you removed with the virus scan (packed, so it cannot start) and the list of what you keep are in `%PROGRAMDATA%\RigCare by Temp\`, where only admins can change them. If you keep RigCare on the PC, the app itself is in Program Files. Settings and backups from older versions, also from PC Cleaner, keep working. Each time it starts, it runs from a copy in `%TEMP%\RigCare`, so it also works from a zip or a USB stick.
 
 ## What it sends over the internet
 
 Nothing about you or your PC. These are the only times it goes online:
 
-- **Update check:** once a day it asks GitHub for RigCare's newest version number. It never updates by itself.
+- **Update check:** each time it opens it asks GitHub for RigCare's newest version number. When you click **Update**, it downloads the new version from this page. It never updates by itself.
 - **Apps:** winget asks its own app list which of your apps have an update, and downloads what you choose from each app's maker.
 - **Font and app logos:** the zip has both. If you have only `RigCare.bat` (from the command, or after an update), it gets its font from this GitHub page the first time it starts, and one picture with all the logos when you first open Apps, Clean up or Startup apps.
 - **Connection test and DNS:** only when you start them. The test pings your router and public test servers in Frankfurt, Amsterdam, Paris, London and Madrid (from Vultr; if none answers, from Hetzner and OVH, then Cloudflare and Google). The DNS speed test times how fast each DNS answers for three well-known sites.
+- **Virus scan:** it gets Microsoft's newest virus list, as Windows also does by itself. Microsoft Defender can ask Microsoft about a file it does not know, the way it is set in your Windows Security. RigCare itself sends no files. If you click **Look it up on VirusTotal**, your browser opens the page for that file's checksum.
 - **Repairs:** the health scan can get good copies of damaged files from Microsoft, and the clock fix asks Windows' time server.
 
 ## Requirements

@@ -19,6 +19,7 @@ $script:PageColors = @{
     apps    = @{ Tile = '#9657E8'; light = @('#8444D3', '#7030BC', '#EFE9FE'); dark = @('#C9ACFF', '#D9C6FF', '#3B2C55') }
     tweaks  = @{ Tile = '#D05A00'; light = @('#B04A00', '#963E00', '#FEE8DD'); dark = @('#F6A982', '#FEC1A4', '#4E2B19') }
     clean   = @{ Tile = '#059486'; light = @('#03766A', '#006357', '#DEF2EE'); dark = @('#86CEC2', '#A5DED5', '#193C37') }
+    scan    = @{ Tile = '#6A8A00'; light = @('#536C00', '#425700', '#EDF3D6'); dark = @('#BACD7C', '#CDDD9A', '#303919') }
     startup = @{ Tile = '#229944'; light = @('#017A2E', '#036525', '#E1F3E2'); dark = @('#91D09A', '#AEE0B4', '#203D25') }
     bloat   = @{ Tile = '#DE3C37'; light = @('#C62525', '#AE0A14', '#FFE9E6'); dark = @('#FFA196', '#FEBFB7', '#542521') }
     games   = @{ Tile = '#D83486'; light = @('#C01C74', '#A80063', '#FEE7F0'); dark = @('#FE9AC2', '#FFBAD4', '#522337') }
@@ -44,6 +45,7 @@ $script:Xaml = @'
     <Geometry x:Key="iApps">M5.8,4 H8.6 A1.8,1.8 0 0 1 10.4,5.8 V8.6 A1.8,1.8 0 0 1 8.6,10.4 H5.8 A1.8,1.8 0 0 1 4,8.6 V5.8 A1.8,1.8 0 0 1 5.8,4 Z M5.8,13.6 H8.6 A1.8,1.8 0 0 1 10.4,15.4 V18.2 A1.8,1.8 0 0 1 8.6,20.0 H5.8 A1.8,1.8 0 0 1 4,18.2 V15.4 A1.8,1.8 0 0 1 5.8,13.6 Z M15.4,13.6 H18.2 A1.8,1.8 0 0 1 20.0,15.4 V18.2 A1.8,1.8 0 0 1 18.2,20.0 H15.4 A1.8,1.8 0 0 1 13.6,18.2 V15.4 A1.8,1.8 0 0 1 15.4,13.6 Z M16.8,4 V10.4 M13.6,7.2 H20</Geometry>
     <Geometry x:Key="iTweaks">M4,8 H7.3 M12.7,8 H20 M7.3,8 A2.7,2.7 0 1 1 12.7,8 A2.7,2.7 0 1 1 7.3,8 Z M4,16 H11.3 M16.7,16 H20 M11.3,16 A2.7,2.7 0 1 1 16.7,16 A2.7,2.7 0 1 1 11.3,16 Z</Geometry>
     <Geometry x:Key="iClean">M19.8,4.2 L13.4,10.6 M9.9,9.2 L14.8,14.1 C14.6,17.2 12,19.7 8.4,20.2 L3.8,15.6 C4.3,12 6.8,9.4 9.9,9.2 Z M6.7,18.3 L9.2,15.6</Geometry>
+    <Geometry x:Key="iScan">M12,3.6 L18.9,6.1 V11.5 C18.9,15.9 16.1,18.9 12,20.5 C7.9,18.9 5.1,15.9 5.1,11.5 V6.1 Z M8.9,11.9 L11.1,14.1 L15.2,9.9</Geometry>
     <Geometry x:Key="iStartup">M12,3.6 V11.4 M7.4,6.2 A8.1,8.1 0 1 0 16.6,6.2</Geometry>
     <Geometry x:Key="iBloat">M4.4,7 H19.6 M9.2,7 V5.6 A1.6,1.6 0 0 1 10.8,4 H13.2 A1.6,1.6 0 0 1 14.8,5.6 V7 M6.4,7 L7.1,18.3 A2,2 0 0 0 9.1,20.2 H14.9 A2,2 0 0 0 16.9,18.3 L17.6,7 M10.2,11 V16 M13.8,11 V16</Geometry>
     <Geometry x:Key="iGames">M8,6.8 H16 A5.4,5.4 0 0 1 21.3,11.2 L22,15.2 A2.5,2.5 0 0 1 17.6,17.2 L16,15.2 H8 L6.4,17.2 A2.5,2.5 0 0 1 2,15.2 L2.7,11.2 A5.4,5.4 0 0 1 8,6.8 Z M8.2,9.6 V12.4 M6.8,11 H9.6 M15.4,11.8 H15.5 M17.4,10.2 H17.5</Geometry>
@@ -322,6 +324,24 @@ $script:Xaml = @'
       <StackPanel VerticalAlignment="Center"><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="Medium" LineHeight="20" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
         <TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}" MaxWidth="660" HorizontalAlignment="Left"/></StackPanel></DockPanel></Border></DataTemplate>
 
+    <!-- something the virus scan found: what it is, and Keep or Remove -->
+    <DataTemplate x:Key="FindRow"><Border Style="{StaticResource Row}"><StackPanel><DockPanel>
+      <Border Style="{StaticResource MarkBox}" Margin="0,-1,12,0"><TextBlock Style="{StaticResource Mark}"/></Border>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="14,-3,0,-3">
+        <Button Style="{StaticResource Link}" Tag="row:more" Content="{Binding [MoreText]}" AutomationProperties.HelpText="{Binding [Name]}"/>
+        <Button Style="{StaticResource Soft}" Tag="scan:keep" Content="Keep" IsEnabled="{Binding [Can]}" Margin="6,0,0,0" MinWidth="70" AutomationProperties.HelpText="{Binding [Name]}"/>
+        <Button Style="{StaticResource Soft}" Tag="scan:remove" Content="{Binding [CmdText]}" IsEnabled="{Binding [Can]}" Visibility="{Binding [CmdVis]}" Margin="6,0,0,0" MinWidth="86" AutomationProperties.HelpText="{Binding [Name]}"/></StackPanel>
+      <StackPanel><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="Medium" LineHeight="20" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
+        <TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}" MaxWidth="660" HorizontalAlignment="Left"/></StackPanel></DockPanel>
+      <Border x:Name="more" Visibility="{Binding [MoreVis]}" Margin="34,12,0,4" Padding="16,13" CornerRadius="6" Background="{DynamicResource cSide}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="112"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <TextBlock Style="{StaticResource Muted}" Text="What it can do"/><TextBlock Grid.Column="1" Text="{Binding [Does]}" FontSize="13" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
+        <TextBlock Grid.Row="1" Style="{StaticResource Muted}" Text="What to do" Margin="0,8,0,0"/><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding [Advice]}" FontSize="13" Margin="0,8,0,0" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
+        <TextBlock Grid.Row="2" Style="{StaticResource Muted}" Text="Where" Margin="0,8,0,0"/><TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding [Where]}" FontSize="13" Margin="0,8,0,0" TextWrapping="Wrap"/>
+        <TextBlock Grid.Row="3" Style="{StaticResource Muted}" Text="{Binding [SeenAs]}" Margin="0,8,0,0"/><TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding [SeenText]}" Margin="0,8,0,0" FontSize="13" Foreground="{DynamicResource cMuted}" TextWrapping="Wrap"/>
+        <WrapPanel Grid.Row="4" Grid.Column="1" Margin="-9,8,0,-4"><Button Style="{StaticResource Link}" Tag="scan:folder" Content="Open its folder" Visibility="{Binding [FolderVis]}" Padding="9,4" AutomationProperties.HelpText="{Binding [Name]}"/><Button Style="{StaticResource Link}" Tag="scan:about" Content="{Binding [AboutText]}" Visibility="{Binding [AboutVis]}" Padding="9,4" AutomationProperties.HelpText="{Binding [Name]}"/></WrapPanel></Grid></Border>
+      </StackPanel></Border></DataTemplate>
+
     <!-- one place on the way to Europe, and how long the trip takes -->
     <DataTemplate x:Key="PlaceRow"><Grid Margin="2,7"><Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
       <TextBlock x:Name="n" Text="{Binding [Name]}" VerticalAlignment="Center"/><ProgressBar x:Name="p" Grid.Column="1" Value="{Binding [Pct], Mode=OneWay}" Maximum="100" Background="Transparent" VerticalAlignment="Center"/>
@@ -356,6 +376,8 @@ $script:Xaml = @'
       <Border Style="{StaticResource List}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource PickRow}"/></Border></StackPanel></DataTemplate>
     <DataTemplate x:Key="GroupAct"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}"/>
       <Border Style="{StaticResource List}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource ActRow}"/></Border></StackPanel></DataTemplate>
+    <DataTemplate x:Key="GroupFind"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}"/>
+      <Border Style="{StaticResource List}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource FindRow}"/></Border></StackPanel></DataTemplate>
     <!-- one line of app cards, the first one of a group with its heading -->
     <DataTemplate x:Key="GroupApp"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}" Margin="10,0,12,0"/>
       <ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource AppRow}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" Columns="{DynamicResource nApps}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></StackPanel></DataTemplate>
@@ -368,7 +390,7 @@ $script:Xaml = @'
       <TextBlock DockPanel.Dock="Top" Style="{StaticResource Muted}" Text="made by Temp" Margin="20,4,0,12" FontSize="13"/>
       <StackPanel DockPanel.Dock="Bottom" Margin="0,4,0,12">
         <Border x:Name="UpdateBox" Visibility="Collapsed" Margin="12,0,12,6" Padding="12,7,8,7" CornerRadius="6" Background="{DynamicResource cPanel}"><DockPanel>
-          <Button x:Name="UpdateBtn" DockPanel.Dock="Right" Style="{StaticResource Soft}" Tag="about:update" Content="Get it" Padding="12,6" Margin="8,0,0,0"/><TextBlock x:Name="UpdateText" FontSize="13" VerticalAlignment="Center"/></DockPanel></Border>
+          <Button x:Name="UpdateBtn" DockPanel.Dock="Right" Style="{StaticResource Soft}" Tag="about:update" Content="Update" Padding="10,6" Margin="8,0,0,0"/><TextBlock x:Name="UpdateText" FontSize="13" VerticalAlignment="Center"/></DockPanel></Border>
         <Border Margin="10,0,10,8" Padding="3" CornerRadius="7" Background="{DynamicResource cHover}"><UniformGrid Rows="1">
           <RadioButton x:Name="ThemeLight" Style="{StaticResource Half}" DataContext="{StaticResource iSun}" Tag="theme:light" Content="Light" IsChecked="True" AutomationProperties.Name="Light mode"/>
           <RadioButton x:Name="ThemeDark" Style="{StaticResource Half}" DataContext="{StaticResource iMoon}" Tag="theme:dark" Content="Dark" AutomationProperties.Name="Dark mode"/></UniformGrid></Border>
@@ -378,6 +400,7 @@ $script:Xaml = @'
         <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pApps}" DataContext="{StaticResource iApps}" Tag="go:apps" Content="Apps"/>
         <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pTweaks}" DataContext="{StaticResource iTweaks}" Tag="go:tweaks" Content="Tweaks"/>
         <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pClean}" DataContext="{StaticResource iClean}" Tag="go:clean" Content="Clean up"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pScan}" DataContext="{StaticResource iScan}" Tag="go:scan" Content="Virus scan"/>
         <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pStartup}" DataContext="{StaticResource iStartup}" Tag="go:startup" Content="Startup apps"/>
         <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pBloat}" DataContext="{StaticResource iBloat}" Tag="go:bloat" Content="Bloatware"/>
         <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pGames}" DataContext="{StaticResource iGames}" Tag="go:games" Content="Games"/>
@@ -442,6 +465,33 @@ $script:Xaml = @'
           <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="0,12" Margin="0,0,12,0"><DockPanel><Button x:Name="CleanGo" DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="clean:go" Content="Clean" IsEnabled="False"/><Button x:Name="CleanLast" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="clean:last" Content="What the last cleanup deleted" Visibility="Collapsed" Margin="0,0,8,0"/>
             <TextBlock x:Name="CleanSum" Style="{StaticResource Muted}" VerticalAlignment="Center"/></DockPanel></Border>
           <TextBlock x:Name="CleanNote" DockPanel.Dock="Top" Style="{StaticResource Muted}" Margin="0,0,12,14"/><ItemsControl x:Name="CleanGroups" Style="{StaticResource Long}" ItemTemplate="{StaticResource GroupPick}"/></DockPanel>
+
+        <!-- virus scan -->
+        <DockPanel x:Name="P_scan" Visibility="Collapsed">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="open:windowsdefender://threat" Content="Open Windows Security" VerticalAlignment="Center" Margin="18,10,0,0"/>
+            <StackPanel VerticalAlignment="Top"><TextBlock Style="{StaticResource H1}" Text="Virus scan"/><TextBlock Style="{StaticResource Lead}" Text="Microsoft's virus engine looks at the files, and RigCare at the places where viruses hide. Nothing goes before you say so."/></StackPanel></DockPanel>
+          <ScrollViewer x:Name="ScanScroll" Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16">
+            <Border Style="{StaticResource List}" Margin="0,0,0,24"><ItemsControl x:Name="ScanShield" Focusable="False" ItemTemplate="{StaticResource CheckRow}"/></Border>
+            <StackPanel x:Name="ScanRun" Visibility="Collapsed" Margin="0,0,0,30">
+              <DockPanel><Button x:Name="ScanStop" DockPanel.Dock="Right" Tag="scan:stop" Content="Stop" Margin="20,0,0,0" VerticalAlignment="Center"/>
+                <StackPanel><DockPanel><TextBlock x:Name="ScanPct" DockPanel.Dock="Right" Style="{StaticResource H2}"/><TextBlock x:Name="ScanHead" Style="{StaticResource H2}"/></DockPanel>
+                  <ProgressBar x:Name="ScanBar" Maximum="100" Margin="0,8,0,8"/>
+                  <TextBlock x:Name="ScanNow" Style="{StaticResource Muted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="ScanTime" Style="{StaticResource Muted}"/></StackPanel></DockPanel></StackPanel>
+            <StackPanel x:Name="ScanEnd" Visibility="Collapsed" Margin="0,0,0,26">
+              <DockPanel><Button x:Name="ScanAll" DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="scan:all" Content="Remove all dangerous ones" Visibility="Collapsed" Margin="20,0,0,0" VerticalAlignment="Center"/>
+                <StackPanel><TextBlock x:Name="ScanTitle" Style="{StaticResource H2}"/><TextBlock x:Name="ScanSum" Style="{StaticResource Muted}"/></StackPanel></DockPanel></StackPanel>
+            <ItemsControl x:Name="ScanFinds" Focusable="False" ItemTemplate="{StaticResource GroupFind}"/>
+            <StackPanel x:Name="ScanPick">
+              <WrapPanel x:Name="ScanTabs" Margin="0,0,0,8"/>
+              <TextBlock x:Name="ScanSay" Style="{StaticResource Muted}" MaxWidth="680" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+              <Border x:Name="ScanPartsBox" Style="{StaticResource List}" Margin="0,4,0,0" Visibility="Collapsed"><ItemsControl x:Name="ScanParts" Focusable="False" ItemTemplate="{StaticResource PickRow}"/></Border>
+              <WrapPanel x:Name="ScanAdd" Margin="0,10,0,0" Visibility="Collapsed"><Button Style="{StaticResource Soft}" Tag="scan:folderadd" Content="Add a folder"/><Button Style="{StaticResource Soft}" Tag="scan:fileadd" Content="Add a file" Margin="6,0,0,0"/></WrapPanel>
+              <DockPanel Margin="0,14,0,30"><Button x:Name="ScanGo" DockPanel.Dock="Left" Style="{StaticResource PrimaryPlain}" Tag="scan:go" Content="Start the quick scan"/>
+                <CheckBox x:Name="ScanEasy" Content="Go easy on the PC. Slower, but it leaves power for a game." Margin="20,0,0,0" VerticalAlignment="Center"/></DockPanel></StackPanel>
+            <ItemsControl x:Name="ScanLists" Focusable="False" ItemTemplate="{StaticResource GroupAct}"/>
+            <DockPanel Margin="0,0,0,6"><Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="scan:offline" Content="Scan before Windows starts" VerticalAlignment="Center" Margin="18,0,0,0"/>
+              <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center" Text="No scanner finds everything. For a virus that comes back or cannot be removed, there is a scan that runs before Windows starts."/></DockPanel>
+          </StackPanel></ScrollViewer></DockPanel>
 
         <!-- startup -->
         <DockPanel x:Name="P_startup" Visibility="Collapsed">

@@ -1,6 +1,7 @@
 RIGCARE  -  made by Temp
 ========================
-One free app to set up, tune, clean and repair a Windows 10 or 11 PC.
+One free app to set up, tune, clean, scan and repair a Windows PC
+(Windows 10 or 11).
 
 HOW TO START IT
 1. Extract the whole zip anywhere (your Desktop is fine).
@@ -38,6 +39,9 @@ Tweaks        Over 60 switches. Each one says what it does, what you
               setting back.
 Clean up      Temp files, caches, update leftovers, old shader files.
               Shows every deleted file with its folder afterwards.
+Virus scan    Quick, full or custom, with Microsoft's own virus engine.
+              Says what it found and what it does, and you choose Keep
+              or Remove. Removed files can be put back.
 Startup apps  Choose what starts with Windows.
 Bloatware     Remove preinstalled apps. Most can be put back.
 Games         What slows the PC down, the files games need (Visual C++
@@ -56,19 +60,28 @@ WHEN TO USE IT
 - After a big Windows update: Tweaks again.
 - A game stutters or does not start: Games, then Internet.
 - Windows crashes or acts strange: Repair, health scan first.
+- Something looks like a virus: Virus scan.
 - Once a week: restart the PC (Restart, not Shut down).
+
+UPDATES
+When there is a newer version, "Update" shows up at the bottom left. One
+click downloads it, checks it and puts it in place of this RigCare.bat.
+Your settings stay. The version you have is under "About and settings".
 
 IT NEVER TOUCHES
 Your files (Desktop, Documents, Downloads, Pictures, Videos), game saves,
-passwords, logins, browser history and bookmarks.
+passwords, logins, browser history and bookmarks. The virus scan only
+looks: a file goes when you click Remove on it.
 It never switches Windows updates or security off for good, and it has
 no "secret FPS" registry hacks: only settings that really do something.
 
 INTERNET
-Nothing about you or your PC is sent. Once a day RigCare asks GitHub for
-its newest version number. winget asks which of your apps have an update
+Nothing about you or your PC is sent. Each time it opens, RigCare asks
+GitHub for its newest version number. winget asks which of your apps have an update
 and downloads the apps you choose. The connection test and the DNS test
-only run when you start them. If the folder "images" is missing, the
+only run when you start them. The virus scan gets Microsoft's newest
+virus list, and Microsoft Defender can ask Microsoft about a file it
+does not know, as it is set in your Windows Security. If the folder "images" is missing, the
 font and the picture with the app logos come from RigCare's GitHub
 page, once.
 

@@ -2,6 +2,22 @@
 
 Each version below becomes a download on the Releases page. The version number is `$script:Version` in `RigCare.bat` (`PC Cleaner.bat` up to v1.2).
 
+## v2.4
+
+A virus scan: it looks through the PC, tells you what it found, and you decide. And RigCare can update itself with one click.
+
+- **Quick, full and custom scan.** Quick looks at what runs now, downloads, the desktop, temp files and small app folders, in some minutes. Full looks at every file on every drive, also inside zip files and installers. You can leave out drives, games or the Windows folder. Custom is for one folder, one file or a USB drive.
+- **You decide, not the scanner.** Each find says what it is, what it does and where it is. Then you choose **Keep** or **Remove**. A mod or a game tool that you know can stay, and the next scan does not ask about it again until the file changes.
+- **Remove means quarantine.** What you remove cannot start any more, and you can put it back from the same page.
+- **It uses Microsoft's own virus engine,** the one that is part of Windows, with the newest virus list. A small script cannot know millions of viruses, so RigCare does not pretend to.
+- **And it looks where viruses hide:** what starts by itself, scheduled tasks, services, browser settings, the hosts file, sign-in, and whether something switched your protection off or told it to look away.
+- **Go easy on the PC:** a slower scan that leaves power for a game.
+- **Scan before Windows starts:** for a virus that comes back. It is Microsoft Defender's own offline scan, one click away.
+
+No scanner finds everything. Keep your normal antivirus on: this scan does not replace it.
+
+- **Updates with one click.** RigCare looks for a newer version each time it opens. **Update** downloads it, checks it and puts it in place of the one you have, and your settings stay. **About and settings** shows your version and has **Check for updates**. It never updates without your click. With the one-line command you always have the newest version anyway.
+
 ## v2.3
 
 A calmer look, an honest ping test, and a way back to Automatic DNS.

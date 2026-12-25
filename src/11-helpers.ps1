@@ -119,7 +119,7 @@ function Write-SmallFile([string]$Path, [string]$Text) {
 
 function Get-State([switch]$Strict) {
     $s = [ordered]@{ LastPc = ''; LastShader = ''; LastDeep = ''; LastTweaks = ''; TotalFreed = 0.0
-                     LastUpdateCheck = ''; LatestVersion = ''; LastHealth = ''; DnsBackup = ''; Theme = ''; Motion = ''; DamagedTold = '' }
+                     LastUpdateCheck = ''; LatestVersion = ''; LastHealth = ''; DnsBackup = ''; Theme = ''; Motion = ''; DamagedTold = ''; LastScan = '' }
     $text = ''
     # Not readable right now is not the same as empty: with -Strict it is an error
     try { if (Test-SmallFile $script:StateFile) { $text = Read-SmallFile $script:StateFile } } catch { if ($Strict) { throw } }
@@ -225,4 +225,13 @@ function Invoke-Tree([IO.FileSystemInfo]$Item, [bool]$Delete, $Cutoff = $null) {
         if ($null -ne $script:Gone) { Add-Gone $Item.FullName $len }
         return $len
     } catch { $script:InUse++; return 0.0 }
+}
+
+# The text version writes short notes in small letters; here they are sentences
+function Get-Sentence([string]$Text) {
+    $t = $Text.Trim()
+    if (-not $t) { return '' }
+    $t = $t.Substring(0, 1).ToUpper() + $t.Substring(1)
+    if ($t -notmatch '[.!?)"]$') { $t += '.' }
+    return $t
 }

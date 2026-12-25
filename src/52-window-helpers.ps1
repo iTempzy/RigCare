@@ -45,15 +45,6 @@ function Get-RowArray($Rows) {
     return , $list.ToArray()
 }
 
-# The text version writes short notes in small letters; here they are sentences
-function Get-Sentence([string]$Text) {
-    $t = $Text.Trim()
-    if (-not $t) { return '' }
-    $t = $t.Substring(0, 1).ToUpper() + $t.Substring(1)
-    if ($t -notmatch '[.!?)"]$') { $t += '.' }
-    return $t
-}
-
 # Search: every word that was typed is in one of the texts
 function Test-Match([string[]]$Texts, [string]$Words) {
     foreach ($word in $Words.Split([char[]]' ', [StringSplitOptions]::RemoveEmptyEntries)) {
@@ -354,12 +345,16 @@ function Test-CanChange {
     return $false
 }
 
-# The same start as in the first lines of this file, with exactly the text that runs now
-function Restart-AsAdmin {
+# The same start as in the first lines of this file, with exactly the text that runs now, or with
+# the text of a new version that was just checked. It never reads it from the drive again.
+function Restart-AsAdmin([string]$Text = $script:OwnText) {
     if (Test-Working) { Show-Toast 'Wait until RigCare is finished with what it is doing now.'; return }
-    $code = [regex]::Match($script:OwnText, '(?m)^"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "(if \(.+)"\r?$').Groups[1].Value
-    $b = [Text.Encoding]::ASCII.GetBytes($script:OwnText.Replace("`r`n", "`n").Replace("`n", "`r`n"))
-    $only = $true
+    if (Test-Working 'scan') { Show-Toast 'The virus scan is still running. Wait until it is done, or press Stop first.'; return }
+    # After an update the new version opens, whichever button it was
+    if ($script:NewReady) { $Text = $script:NewReady.Text }
+    $code = [regex]::Match($Text, '(?m)^"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "(if \(.+)"\r?$').Groups[1].Value
+    $b = [Text.Encoding]::ASCII.GetBytes($Text.Replace("`r`n", "`n").Replace("`n", "`r`n"))
+    $only = $true; $w = [string]$script:FromPath
     Exit-Single
     try { & ([ScriptBlock]::Create($code)) }
     catch {

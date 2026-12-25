@@ -3,7 +3,7 @@
 function Update-Home {
     $s = Get-State
     # Say and Say2 are what the line shows. Later: it is on the list, but nothing is waiting for it.
-    $pic = @{ 'Clean up' = 'iClean'; 'Old shader files' = 'iShader'; 'Tweaks' = 'iTweaks'; 'App updates' = 'iUpdate'; 'Windows health scan' = 'iHealth'; 'Restart' = 'iRestart' }
+    $pic = @{ 'Clean up' = 'iClean'; 'Virus scan' = 'iScan'; 'Old shader files' = 'iShader'; 'Tweaks' = 'iTweaks'; 'App updates' = 'iUpdate'; 'Windows health scan' = 'iHealth'; 'Restart' = 'iRestart' }
     $box = {
         param([string]$Name, [string]$When, [string]$Cmd, [string]$CmdText, [string]$State, [string]$Stamp, [string]$Stamp2, [string]$Say = $Stamp, [string]$Say2 = $Stamp2, [bool]$Later = $false)
         New-UiRow @{ Name = $Name; When = $When; Cmd = $Cmd; CmdText = $CmdText; State = $State; Stamp = $Stamp; Stamp2 = $Stamp2; Say = $(if ($State -eq 'wait') { 'Checking' } else { $Say }); Say2 = $Say2; Later = $Later; Shape = $script:Win.FindResource($pic[$Name]) }
@@ -18,6 +18,7 @@ function Update-Home {
     $b = @()
     $b += & $done 'Clean up' 'Once a month' $s.LastPc 30 'go:clean' 'Clean up'
     $b += & $done 'Old shader files' 'Every 3 months' $s.LastShader 90 'go:clean' 'Clean up'
+    $b += & $done 'Virus scan' 'Once a month' $s.LastScan 30 'go:scan' 'Scan'
     if ($script:TweakRows) {
         $rec = @($script:TweakRows | Where-Object { $_.Rec }); $left = @($rec | Where-Object { -not $_.On -and -not $_.Lock }).Count; $on = @($rec | Where-Object { $_.On }).Count
         if ($left -eq 0) { $b += & $box 'Tweaks' 'Once, and after a big Windows update' 'go:tweaks' 'Open tweaks' 'done' 'ALL SET' ('{0} OF {1} ON' -f $on, $rec.Count) 'All set' ('{0} of {1} on' -f $on, $rec.Count) }

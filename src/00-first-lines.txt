@@ -15,7 +15,7 @@ rem ---- a USB stick. The admin part checks that it got exactly this file.
 echo.
 echo   Starting RigCare. Click "Yes" on the Windows prompt.
 echo   (No window? Run it like this for the text version:  RigCare.bat /text)
-"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Host '  Windows does not let scripts run on this PC (Smart App Control or a work policy), so RigCare cannot start.' -ForegroundColor Yellow; exit 3 }; $g={param($z) [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($z)).Replace('-','')}; $f=[string]$env:RIGCARE_SELF; $h=''; try { if (-not $b) { $b=[IO.File]::ReadAllBytes($f) }; $h=& $g $b; $c=[IO.Path]::Combine([IO.Path]::GetTempPath(),'RigCare',$h.Substring(0,16),'RigCare.bat'); $o=$null; try { $o=[IO.File]::ReadAllBytes($c) } catch {}; if (-not $o -or (& $g $o) -ne $h) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($c)); [IO.File]::WriteAllBytes($c,$b) }; foreach ($n in 'inter.ttc','app-icons.png') { try { $i=[IO.Path]::Combine([IO.Path]::GetDirectoryName($f),'images',$n); $j=[IO.Path]::Combine([IO.Path]::GetDirectoryName($c),'images'); if ([IO.File]::Exists($i)) { [void][IO.Directory]::CreateDirectory($j); [IO.File]::Copy($i,[IO.Path]::Combine($j,$n),$true) } } catch {} }; $f=$c } catch { if (-not $f) { throw } }; $d=[string][char]34; $x=$env:SystemRoot+'\System32\WindowsPowerShell\v1.0\powershell.exe'; $a='-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -Command '+$d+'$env:PSModulePath=$env:SystemRoot+''\System32\WindowsPowerShell\v1.0\Modules''; $env:RIGCARE_SELF='''+($f -replace '[\x27\u2018-\u201B]','$0$0')+'''; try { $b=[IO.File]::ReadAllBytes($env:RIGCARE_SELF); if ('''+$h+''' -and [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($b)).Replace(''-'','''') -ne '''+$h+''') { throw ''the file was changed while it was starting'' }; $s=[ScriptBlock]::Create([Text.Encoding]::ASCII.GetString($b)) } catch { [void](New-Object -ComObject WScript.Shell).Popup((''RigCare could not start: '' + $_.Exception.Message + ''. Copy RigCare.bat to your desktop and start it from there.''),0,''RigCare'',4144); exit }; . $s'+$d; try { Start-Process -FilePath $x -ArgumentList $a -Verb RunAs -WindowStyle Hidden -ErrorAction Stop } catch { if ($only) { throw }; Start-Process -FilePath $x -ArgumentList $a -WindowStyle Hidden }"
+"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Host '  Windows does not let scripts run on this PC (Smart App Control or a work policy), so RigCare cannot start.' -ForegroundColor Yellow; exit 3 }; $g={param($z) [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($z)).Replace('-','')}; $f=[string]$env:RIGCARE_SELF; if (-not $w) { $w=$f }; $h=''; try { if (-not $b) { $b=[IO.File]::ReadAllBytes($f) }; $h=& $g $b; $c=[IO.Path]::Combine([IO.Path]::GetTempPath(),'RigCare',$h.Substring(0,16),'RigCare.bat'); $o=$null; try { $o=[IO.File]::ReadAllBytes($c) } catch {}; if (-not $o -or (& $g $o) -ne $h) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($c)); [IO.File]::WriteAllBytes($c,$b) }; foreach ($n in 'inter.ttc','app-icons.png') { try { $i=[IO.Path]::Combine([IO.Path]::GetDirectoryName($f),'images',$n); $j=[IO.Path]::Combine([IO.Path]::GetDirectoryName($c),'images'); if ([IO.File]::Exists($i)) { [void][IO.Directory]::CreateDirectory($j); [IO.File]::Copy($i,[IO.Path]::Combine($j,$n),$true) } } catch {} }; $f=$c } catch { if (-not $f) { throw } }; $d=[string][char]34; $x=$env:SystemRoot+'\System32\WindowsPowerShell\v1.0\powershell.exe'; $a='-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -Command '+$d+'$env:PSModulePath=$env:SystemRoot+''\System32\WindowsPowerShell\v1.0\Modules''; $env:RIGCARE_SELF='''+($f -replace '[\x27\u2018-\u201B]','$0$0')+'''; $env:RIGCARE_FROM='''+($w -replace '[\x27\u2018-\u201B]','$0$0')+'''; try { $b=[IO.File]::ReadAllBytes($env:RIGCARE_SELF); if ('''+$h+''' -and [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($b)).Replace(''-'','''') -ne '''+$h+''') { throw ''the file was changed while it was starting'' }; $s=[ScriptBlock]::Create([Text.Encoding]::ASCII.GetString($b)) } catch { [void](New-Object -ComObject WScript.Shell).Popup((''RigCare could not start: '' + $_.Exception.Message + ''. Copy RigCare.bat to your desktop and start it from there.''),0,''RigCare'',4144); exit }; . $s'+$d; try { Start-Process -FilePath $x -ArgumentList $a -Verb RunAs -WindowStyle Hidden -ErrorAction Stop } catch { if ($only) { throw }; Start-Process -FilePath $x -ArgumentList $a -WindowStyle Hidden }"
 if errorlevel 3 pause
 exit /b
 
@@ -64,13 +64,15 @@ exit /b
 #    - it shows what it will do and asks first
 #    - the old value of every setting is saved before it is changed, and each
 #      change is read back after
-#    - your files, passwords, logins and game saves are never touched
+#    - your files, passwords, logins and game saves are never touched. The virus
+#      scan only looks: a file goes when you click Remove on it
 #    - apps come from winget, which checks each download before it runs
 #
-#  Internet: once a day it asks GitHub for RigCare's newest version number. Its
-#  font and the picture with the app logos come from there too, once, if they
-#  are not next to this file. winget is asked for app updates when you open the
-#  window. Nothing about you or your PC is sent.
+#  Internet: each time it opens, it asks GitHub for RigCare's newest version
+#  number. The update comes from there when you click Update, and the font and
+#  the picture with the app logos once, if they are not next to this file. winget is asked for app updates when you open the
+#  window. The virus scan gets Microsoft's newest virus list. Nothing about you
+#  or your PC is sent.
 # =============================================================================
 
 # Started with the one-line command: it runs inside someone's own PowerShell
@@ -90,7 +92,7 @@ if (-not $env:RIGCARE_SELF -and -not (Test-Path variable:global:RigCareJob)) {
         Write-Host ''
         Write-Host '  Starting RigCare. Click "Yes" on the Windows prompt.' -ForegroundColor Cyan
         # A .bat file needs Windows line endings
-        $b = [Text.Encoding]::ASCII.GetBytes($own.Replace("`r`n", "`n").Replace("`n", "`r`n")); $only = $false
+        $b = [Text.Encoding]::ASCII.GetBytes($own.Replace("`r`n", "`n").Replace("`n", "`r`n")); $only = $false; $w = ''
         try {
             if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
                 # This is the 32-bit PowerShell: the saved file starts the normal one
@@ -110,7 +112,7 @@ if (-not $env:RIGCARE_SELF -and -not (Test-Path variable:global:RigCareJob)) {
     return
 }
 
-$script:RepoFile = 'https://github.com/iTempzy/RigCare/releases/latest/download/RigCare.bat'
+$script:RepoFile = 'https://github.com/iTempzy/RigCare/releases/download/v{0}/RigCare.bat'
 
 # This file's own text, whichever way it was started
 $ownAst = {}.Ast

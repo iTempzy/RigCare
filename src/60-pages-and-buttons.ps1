@@ -1,6 +1,6 @@
 # --------------------------------------------------------- pages and commands --
 
-$script:Pages = @('home', 'apps', 'tweaks', 'clean', 'startup', 'bloat', 'games', 'net', 'repair', 'windows', 'about')
+$script:Pages = @('home', 'apps', 'tweaks', 'clean', 'scan', 'startup', 'bloat', 'games', 'net', 'repair', 'windows', 'about')
 $script:Seen = @{}
 
 $script:AllDrawn = $false    # the long lists are drawn completely, not only what is on the screen
@@ -30,6 +30,7 @@ function Show-Page([string]$Name) {
         # Settings can have been changed somewhere else since
         'tweaks' { if ($script:Shared.U -and -not (Test-Working 'look') -and (-not $script:TweakRows -or (-not $first -and -not (Test-Working)))) { Start-TweakLoad } }
         'clean' { if ($first) { Start-CleanScan; Start-LogoLoad } }
+        'scan' { Open-ScanPage }
         'startup' { Start-StartupLoad; Start-LogoLoad }
         'bloat' { if ($first) { Start-BloatLoad } }
         'games' { if ($first) { Start-FilesLoad; if (-not $script:GuideTier) { Show-Guide 'rtx4050' } } }
@@ -65,6 +66,7 @@ function Invoke-Command2([string]$Cmd, $Row) {
         'panel' { $x = @($script:PanelList | Where-Object { $_[0] -eq $arg })[0]; if ($x) { Open-Panel $x[1] }; return }
         'guide' { if ($arg -eq 'open') { if ($script:GuideApp) { Open-ForUser $script:GuideApp.Path } } else { Show-Guide $arg }; return }
     }
+    if ($Cmd -like 'scan:kind:*') { $script:ScanKind = $Cmd.Substring(10); Show-ScanKind; return }
     if ($Cmd -like 'apps:cat:*') { $script:AppCat = $Cmd.Substring(9); $UI.AppSearch.Text = ''; Show-AppList -Top; Start-Move $UI.AppGroups 140 -Y 6 -Fade 0; return }
     if ($Cmd -like 'tweak:cat:*') { $script:TweakCat = $Cmd.Substring(10); $UI.TweakSearch.Text = ''; Show-TweakPage -Top; Start-Move $UI.TweakGroups 140 -Y 6 -Fade 0; return }
     if ($Cmd -like 'apps:set:*') {
@@ -117,6 +119,21 @@ function Invoke-Command2([string]$Cmd, $Row) {
         'clean:last' { if ($script:CleanLog) { Show-CleanList } elseif (Test-Path -LiteralPath (Get-LastCleanFile)) { Open-ForUser (Get-LastCleanFile) } }
         'files:scan' { $UI.FilesNote.Text = 'Checking Visual C++ and DirectX'; Start-FilesLoad }
         'clean:close' { Start-CloseApp $Row.App @($Row.Target.Procs) { Start-CleanScan } $true }
+        'scan:pick' { Update-ScanGo }
+        'scan:folderadd' { Add-ScanFolder }
+        'scan:fileadd' { Add-ScanFile }
+        'scan:unadd' { $script:ScanOwn = @($script:ScanOwn | Where-Object { $_.Path -ne $Row.Path }); Show-ScanKind }
+        'scan:go' { Start-VirusScan }
+        'scan:stop' { Stop-VirusScan }
+        'scan:keep' { Start-ScanKeep $Row }
+        'scan:remove' { Show-ScanRemove @($Row) }
+        'scan:all' { Show-ScanRemove @($script:ScanRows | Where-Object { $_.Kind -eq 'bad' -and $_.CmdText -and $_.Can }) }
+        'scan:folder' { Open-ScanFolder $Row }
+        'scan:about' { Open-ScanAbout $Row }
+        'scan:unkeep' { Start-ScanUnkeep $Row }
+        'scan:back' { Show-ScanBack $Row }
+        'scan:forget' { Show-ScanForget $Row }
+        'scan:offline' { Show-OfflineScan }
         'start:flip' { Start-StartupFlip $Row }
         'bloat:pick' { Update-BloatBar }
         'bloat:remove' { Start-BloatRemove }
@@ -140,10 +157,8 @@ function Invoke-Command2([string]$Cmd, $Row) {
         'theme:dark' { if ($script:ThemePicked -ne 'dark') { Set-ThemeChoice 'dark' } }
         'about:data' { Open-ForUser (Split-Path -Parent $script:StateFile) }
         'about:read' { Open-OwnText }
-        'about:update' {
-            if ((Test-Kept) -and $script:IsAdmin) { [void](Start-Work 'Updating RigCare' 'Update-Kept' $null { param($v) Show-Ask -Title ('RigCare v{0} is ready' -f $v) -Text 'Close this window and open RigCare from the Start menu to use it.'; Update-About }) }
-            else { Open-ForUser $script:RepoPage }
-        }
+        'about:check' { Start-UpdateLook }
+        'about:update' { Start-OwnUpdate }
     }
 }
 

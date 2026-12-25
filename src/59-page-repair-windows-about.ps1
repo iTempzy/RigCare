@@ -30,6 +30,10 @@ function Start-RestartSoon([bool]$Anyway = $false) {
         Show-Ask -Title 'RigCare is still busy' -Text ('"{0}" is not finished. A restart now can leave it half done.' -f (Get-WorkName)) -Yes 'Wait' -Alt 'Restart anyway' -OnAlt { Start-RestartSoon $true }
         return
     }
+    if (-not $Anyway -and (Test-Working 'scan')) {
+        Show-Ask -Title 'The virus scan is still running' -Text 'A restart stops it, and what it found until now is not saved.' -Yes 'Wait' -Alt 'Restart anyway' -OnAlt { Start-RestartSoon $true }
+        return
+    }
     if ((Invoke-Shutdown @('/r', '/t', '30', '/c', 'RigCare: restarting. Save your work.')) -ne 0) { Show-Toast 'Windows did not start the restart. Use Start > Power > Restart.' 10; return }
     Show-Countdown 'Save your work now.' ''
 }
@@ -149,14 +153,11 @@ function Start-FeatureFlip($Row) {
 function Update-About {
     $UI.AboutVer.Text = 'RigCare v' + $script:Version + ', made by Temp.'
     $kept = Test-Kept
-    $new = Get-NewerVersion
-    $g = @()
+    $g = @(New-UiGroup 'Version and updates' @((Get-UpdateRow), (New-UiRow @{ Name = 'What is new'; Text = 'What changed in the newest version, on the GitHub page.'; Cmd = 'open:' + $script:RepoPage; CmdText = 'Open'; Glyph = [string][char]0xE8A1 })))
     $rows = @()
     if ($kept) {
         $rows += New-UiRow @{ Name = 'RigCare is kept on this PC'; Text = 'It is in the Start menu. Right-click it there to pin it to the taskbar.'; Cmd = 'about:unkeep'; CmdText = 'Remove it'; Badge = 'Kept'; BadgeKind = 'good'; Glyph = [string][char]0xE718 }
     } else { $rows += New-UiRow @{ Name = 'Keep RigCare on this PC'; Text = 'Puts it in Program Files with a Start menu shortcut, so you do not need the download or the command again. Nothing runs in the background.'; Cmd = 'about:keep'; CmdText = 'Keep it'; Glyph = [string][char]0xE718 } }
-    if ($new) { $rows += New-UiRow @{ Name = ('RigCare v{0} is out' -f $new); Text = $(if ($kept) { 'Update the kept copy now, or read what is new first.' } else { 'You have v' + $script:Version + '.' }); Cmd = 'about:update'; CmdText = $(if ($kept) { 'Update' } else { 'Open the download page' }); Badge = 'New'; BadgeKind = 'warn'; Glyph = [string][char]0xE896 } }
-    else { $rows += New-UiRow @{ Name = 'RigCare updates'; Text = 'It asks GitHub for the newest version number once a day. This is the newest it knows about.'; Cmd = 'open:' + $script:RepoPage; CmdText = 'What is new'; Glyph = [string][char]0xE895 } }
     $g += New-UiGroup 'This app' $rows
     $th = if ($script:ThemePicked) { $script:ThemePicked } else { [string](Get-State).Theme }
     if (-not $th) { $th = 'light' }
@@ -176,9 +177,9 @@ function Update-About {
         $x
     })
     $g += New-UiGroup 'How it keeps your PC safe' @(
-        (New-UiRow @{ Glyph = [string][char]0xE8B7; Name = 'Your files are never touched'; Text = 'Desktop, Documents, Downloads, Pictures, Videos, game saves, passwords, logins, history and bookmarks are not on any list in RigCare.' }),
+        (New-UiRow @{ Glyph = [string][char]0xE8B7; Name = 'Your files are never touched'; Text = 'Desktop, Documents, Downloads, Pictures, Videos, game saves, passwords, logins, history and bookmarks are not on any list in RigCare. The virus scan only looks: a file goes when you click Remove on it.' }),
         (New-UiRow @{ Glyph = [string][char]0xE7A7; Name = 'Every setting can go back'; Text = 'The old value of a setting is saved before it is changed. Tweaks > Put everything back uses that. Deleted files cannot come back, so the Clean up page shows them first.'; Cmd = 'about:data'; CmdText = 'Open the saved data' }),
-        (New-UiRow @{ Glyph = [string][char]0xE72E; Name = 'Nothing about you is sent'; Text = 'RigCare asks GitHub for a version number, and once for its font and the picture with the app logos. It asks winget for apps, Windows Update for repairs and features, and the servers it tests on the Internet page.' }),
+        (New-UiRow @{ Glyph = [string][char]0xE72E; Name = 'Nothing about you is sent'; Text = 'RigCare asks GitHub for its newest version number when it opens, for the new version when you click Update, and once for its font and the picture with the app logos. It asks winget for apps, Windows Update for repairs and features, Microsoft for the newest virus list, and the servers it tests on the Internet page.' }),
         (New-UiRow @{ Glyph = [string][char]0xE8A5; Name = 'You can read all of it'; Text = 'RigCare is one text file. Open it in Notepad to see exactly what it does.'; Cmd = 'about:read'; CmdText = 'Open in Notepad' }))
     $g += New-UiGroup 'Tips' @(
         (New-UiRow @{ Glyph = [string][char]0xEA99; Name = 'Clean once a month, not every day'; Text = 'Caches help apps open faster. Emptying them daily makes the PC slower.' }),
@@ -187,11 +188,76 @@ function Update-About {
     Set-Rows $UI.AboutGroups $g
 }
 
+# Which version this is, and what is known about a newer one
+function Get-UpdateRow {
+    $x = @{ Name = 'RigCare v' + $script:Version; Glyph = [string][char]0xE895; Cmd = 'about:check'; CmdText = 'Check for updates' }
+    $new = Get-NewerVersion
+    if ($script:NewReady) {
+        $x.Name = 'RigCare v{0} is ready' -f $script:NewReady.Version; $x.Text = 'This window is still v{0}. The new one opens the next time you start RigCare, or now.' -f $script:Version
+        $x.Badge = 'Ready'; $x.BadgeKind = 'good'; $x.Cmd = 'about:update'; $x.CmdText = 'Open it now'
+    } elseif ($script:Updating) { $x.Text = 'Getting the new version.'; $x.CmdText = '' }
+    elseif (-not (Test-CanUpdate)) { $x.Text = 'You started it with the command, which gets the newest version every time. There is nothing to update.'; $x.CmdText = '' }
+    elseif ($script:UpdJob) { $x.Text = 'Asking GitHub for the newest version.'; $x.CmdText = '' }
+    elseif ($new) {
+        $x.Name = "RigCare v$new is out"; $x.Badge = 'New'; $x.BadgeKind = 'warn'; $x.Glyph = [string][char]0xE896; $x.Cmd = 'about:update'; $x.CmdText = 'Update'
+        $x.Text = $(if ((Get-StartKind $script:FromPath) -eq 'temp' -and -not (Test-Kept)) { 'You have v{0}. Click Update to see how to get the new one.' } else { 'You have v{0}. RigCare downloads the new one, checks it and puts it in place of the old one. Your settings stay.' }) -f $script:Version
+    } elseif ($script:UpdFailed) { $x.Text = 'GitHub did not answer, so it is not known if there is a newer version. Check your internet.'; $x.CmdText = 'Try again' }
+    else {
+        $at = (Get-State).LastUpdateCheck; $day = Get-DaysSince $at
+        $x.Text = 'It looks for an update each time it opens.'
+        if ($null -ne $day) {
+            $x.Badge = 'Newest version'; $x.BadgeKind = 'good'
+            $x.Text += ' Last answer from GitHub: ' + $(if ($day -le 0) { 'today at ' + ([datetime]$at).ToString('HH:mm') } else { Get-DateText ([datetime]$at) }) + '.'
+        }
+    }
+    return (New-UiRow $x)
+}
+
+# With the one-line command there is no file to update, unless RigCare is kept on this PC too
+function Test-CanUpdate { return ((Get-StartKind $script:FromPath) -ne 'command' -or (Test-Kept)) }
+
+# "Check for updates". The clock of the window takes the answer.
+function Start-UpdateLook {
+    Start-UpdateCheck
+    Update-About
+}
+
+function Start-OwnUpdate {
+    if ($script:NewReady) { Restart-AsAdmin $script:NewReady.Text; return }
+    if ($script:Updating) { return }
+    $new = Get-NewerVersion
+    if (-not $new) { Start-UpdateLook; return }
+    $kind = Get-StartKind $script:FromPath
+    if ($kind -ne 'file' -and -not (Test-Kept)) {
+        Show-Ask -Title "Get RigCare v$new" -Text $(if ($kind -eq 'temp') { 'You opened RigCare from inside the zip or from a temp folder, so there is no file to update. Get the new zip, right-click it, pick "Extract All", and open RigCare.bat from there. The next update is then one click.' } elseif ($kind -eq 'kept') { 'You removed RigCare from this PC, so there is no file to update. Get the new zip, right-click it, pick "Extract All", and open RigCare.bat from there.' } else { 'Close RigCare and run the command again. It gets the new version by itself.' }) `
+            -Yes $(if ($kind -ne 'command') { 'Open the download page' } else { 'OK' }) -No $(if ($kind -ne 'command') { 'Close' } else { '' }) -Data $kind -OnYes { param($kind) if ($kind -ne 'command') { Open-ForUser $script:RepoPage } }
+        return
+    }
+    # Only an admin can change the copy in Program Files
+    if ($kind -ne 'file' -and -not (Test-CanChange)) { return }
+    $script:Updating = $true
+    [void](Start-Work 'Updating RigCare' 'param($d) Update-RigCare $d' ([pscustomobject]@{ Version = $new; From = $script:FromPath }) {
+        param($r)
+        $script:Updating = $false
+        if ($r.Files.Count) {
+            $script:NewReady = $r; $rows = @()
+            if ($r.Why) { $rows += , @('warn', 'One copy is still the old version', $r.Why) }
+            Show-Ask -Title ('RigCare v{0} is ready' -f $r.Version) -Text ('The new version is in place of the old one: {0}. Open it now, or just start RigCare again later.' -f ($r.Files -join ' and ')) -Rows $rows -Yes 'Open it now' -No 'Later' -OnYes { Restart-AsAdmin $script:NewReady.Text }
+        } else { Show-UpdateFail $r.Why }
+        Update-NewBox; if ($script:PageNow -eq 'about') { Update-About }
+    } 'main' { param($e) $script:Updating = $false; Show-UpdateFail (Get-Sentence $e); Update-NewBox; if ($script:PageNow -eq 'about') { Update-About } })
+    Update-NewBox; if ($script:PageNow -eq 'about') { Update-About }
+}
+
+function Show-UpdateFail([string]$Why) {
+    Show-Ask -Title 'RigCare was not updated' -Text ($Why + ' The version you have still works. You can also get the new one by hand.') -Yes 'Open the download page' -No 'Close' -Safe -OnYes { Open-ForUser $script:RepoPage }
+}
+
 function Start-Keep {
     if (-not (Test-CanChange)) { return }
     Show-Ask -Title 'Keep RigCare on this PC?' -Text ('It is saved in {0} with a shortcut in the Start menu. Only an admin can change a file there, so nothing can swap it for something else.' -f (Get-KeepPaths).Dir) -Yes 'Keep it' -No 'Cancel' -Option 'Put a shortcut on the desktop too' -OnYes {
         param($d, $desk)
-        [void](Start-Work 'Saving RigCare on this PC' 'param($d) Invoke-Keep $d.Text $d.Icon $d.Desk' ([pscustomobject]@{ Text = $script:OwnText; Icon = (Get-IconBytes); Desk = $desk }) { Show-Toast 'RigCare is in your Start menu now.'; Update-About })
+        [void](Start-Work 'Saving RigCare on this PC' 'param($d) Invoke-Keep $d.Text $d.Icon $d.Desk' ([pscustomobject]@{ Text = $(if ($script:NewReady) { $script:NewReady.Text } else { $script:OwnText }); Icon = (Get-IconBytes); Desk = $desk }) { Show-Toast 'RigCare is in your Start menu now.'; Update-About })
     }
 }
 

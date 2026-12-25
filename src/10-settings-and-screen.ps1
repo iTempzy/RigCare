@@ -8,7 +8,7 @@ $env:PSModulePath = "$env:ProgramFiles\WindowsPowerShell\Modules;$env:SystemRoot
 # On some PCs a part of Windows never answers: ask 15 seconds, then go on without it
 $PSDefaultParameterValues['Get-CimInstance:OperationTimeoutSec'] = 15
 
-$script:Version = '2.3'
+$script:Version = '2.4'
 $script:IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 $script:Files = 0

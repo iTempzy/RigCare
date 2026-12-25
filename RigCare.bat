@@ -15,7 +15,7 @@ rem ---- a USB stick. The admin part checks that it got exactly this file.
 echo.
 echo   Starting RigCare. Click "Yes" on the Windows prompt.
 echo   (No window? Run it like this for the text version:  RigCare.bat /text)
-"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Host '  Windows does not let scripts run on this PC (Smart App Control or a work policy), so RigCare cannot start.' -ForegroundColor Yellow; exit 3 }; $g={param($z) [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($z)).Replace('-','')}; $f=[string]$env:RIGCARE_SELF; $h=''; try { if (-not $b) { $b=[IO.File]::ReadAllBytes($f) }; $h=& $g $b; $c=[IO.Path]::Combine([IO.Path]::GetTempPath(),'RigCare',$h.Substring(0,16),'RigCare.bat'); $o=$null; try { $o=[IO.File]::ReadAllBytes($c) } catch {}; if (-not $o -or (& $g $o) -ne $h) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($c)); [IO.File]::WriteAllBytes($c,$b) }; foreach ($n in 'inter.ttc','app-icons.png') { try { $i=[IO.Path]::Combine([IO.Path]::GetDirectoryName($f),'images',$n); $j=[IO.Path]::Combine([IO.Path]::GetDirectoryName($c),'images'); if ([IO.File]::Exists($i)) { [void][IO.Directory]::CreateDirectory($j); [IO.File]::Copy($i,[IO.Path]::Combine($j,$n),$true) } } catch {} }; $f=$c } catch { if (-not $f) { throw } }; $d=[string][char]34; $x=$env:SystemRoot+'\System32\WindowsPowerShell\v1.0\powershell.exe'; $a='-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -Command '+$d+'$env:PSModulePath=$env:SystemRoot+''\System32\WindowsPowerShell\v1.0\Modules''; $env:RIGCARE_SELF='''+($f -replace '[\x27\u2018-\u201B]','$0$0')+'''; try { $b=[IO.File]::ReadAllBytes($env:RIGCARE_SELF); if ('''+$h+''' -and [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($b)).Replace(''-'','''') -ne '''+$h+''') { throw ''the file was changed while it was starting'' }; $s=[ScriptBlock]::Create([Text.Encoding]::ASCII.GetString($b)) } catch { [void](New-Object -ComObject WScript.Shell).Popup((''RigCare could not start: '' + $_.Exception.Message + ''. Copy RigCare.bat to your desktop and start it from there.''),0,''RigCare'',4144); exit }; . $s'+$d; try { Start-Process -FilePath $x -ArgumentList $a -Verb RunAs -WindowStyle Hidden -ErrorAction Stop } catch { if ($only) { throw }; Start-Process -FilePath $x -ArgumentList $a -WindowStyle Hidden }"
+"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Write-Host '  Windows does not let scripts run on this PC (Smart App Control or a work policy), so RigCare cannot start.' -ForegroundColor Yellow; exit 3 }; $g={param($z) [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($z)).Replace('-','')}; $f=[string]$env:RIGCARE_SELF; if (-not $w) { $w=$f }; $h=''; try { if (-not $b) { $b=[IO.File]::ReadAllBytes($f) }; $h=& $g $b; $c=[IO.Path]::Combine([IO.Path]::GetTempPath(),'RigCare',$h.Substring(0,16),'RigCare.bat'); $o=$null; try { $o=[IO.File]::ReadAllBytes($c) } catch {}; if (-not $o -or (& $g $o) -ne $h) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($c)); [IO.File]::WriteAllBytes($c,$b) }; foreach ($n in 'inter.ttc','app-icons.png') { try { $i=[IO.Path]::Combine([IO.Path]::GetDirectoryName($f),'images',$n); $j=[IO.Path]::Combine([IO.Path]::GetDirectoryName($c),'images'); if ([IO.File]::Exists($i)) { [void][IO.Directory]::CreateDirectory($j); [IO.File]::Copy($i,[IO.Path]::Combine($j,$n),$true) } } catch {} }; $f=$c } catch { if (-not $f) { throw } }; $d=[string][char]34; $x=$env:SystemRoot+'\System32\WindowsPowerShell\v1.0\powershell.exe'; $a='-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -Command '+$d+'$env:PSModulePath=$env:SystemRoot+''\System32\WindowsPowerShell\v1.0\Modules''; $env:RIGCARE_SELF='''+($f -replace '[\x27\u2018-\u201B]','$0$0')+'''; $env:RIGCARE_FROM='''+($w -replace '[\x27\u2018-\u201B]','$0$0')+'''; try { $b=[IO.File]::ReadAllBytes($env:RIGCARE_SELF); if ('''+$h+''' -and [BitConverter]::ToString((New-Object Security.Cryptography.SHA256CryptoServiceProvider).ComputeHash($b)).Replace(''-'','''') -ne '''+$h+''') { throw ''the file was changed while it was starting'' }; $s=[ScriptBlock]::Create([Text.Encoding]::ASCII.GetString($b)) } catch { [void](New-Object -ComObject WScript.Shell).Popup((''RigCare could not start: '' + $_.Exception.Message + ''. Copy RigCare.bat to your desktop and start it from there.''),0,''RigCare'',4144); exit }; . $s'+$d; try { Start-Process -FilePath $x -ArgumentList $a -Verb RunAs -WindowStyle Hidden -ErrorAction Stop } catch { if ($only) { throw }; Start-Process -FilePath $x -ArgumentList $a -WindowStyle Hidden }"
 if errorlevel 3 pause
 exit /b
 
@@ -64,13 +64,15 @@ exit /b
 #    - it shows what it will do and asks first
 #    - the old value of every setting is saved before it is changed, and each
 #      change is read back after
-#    - your files, passwords, logins and game saves are never touched
+#    - your files, passwords, logins and game saves are never touched. The virus
+#      scan only looks: a file goes when you click Remove on it
 #    - apps come from winget, which checks each download before it runs
 #
-#  Internet: once a day it asks GitHub for RigCare's newest version number. Its
-#  font and the picture with the app logos come from there too, once, if they
-#  are not next to this file. winget is asked for app updates when you open the
-#  window. Nothing about you or your PC is sent.
+#  Internet: each time it opens, it asks GitHub for RigCare's newest version
+#  number. The update comes from there when you click Update, and the font and
+#  the picture with the app logos once, if they are not next to this file. winget is asked for app updates when you open the
+#  window. The virus scan gets Microsoft's newest virus list. Nothing about you
+#  or your PC is sent.
 # =============================================================================
 
 # Started with the one-line command: it runs inside someone's own PowerShell
@@ -90,7 +92,7 @@ if (-not $env:RIGCARE_SELF -and -not (Test-Path variable:global:RigCareJob)) {
         Write-Host ''
         Write-Host '  Starting RigCare. Click "Yes" on the Windows prompt.' -ForegroundColor Cyan
         # A .bat file needs Windows line endings
-        $b = [Text.Encoding]::ASCII.GetBytes($own.Replace("`r`n", "`n").Replace("`n", "`r`n")); $only = $false
+        $b = [Text.Encoding]::ASCII.GetBytes($own.Replace("`r`n", "`n").Replace("`n", "`r`n")); $only = $false; $w = ''
         try {
             if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
                 # This is the 32-bit PowerShell: the saved file starts the normal one
@@ -110,7 +112,7 @@ if (-not $env:RIGCARE_SELF -and -not (Test-Path variable:global:RigCareJob)) {
     return
 }
 
-$script:RepoFile = 'https://github.com/iTempzy/RigCare/releases/latest/download/RigCare.bat'
+$script:RepoFile = 'https://github.com/iTempzy/RigCare/releases/download/v{0}/RigCare.bat'
 
 # This file's own text, whichever way it was started
 $ownAst = {}.Ast
@@ -126,7 +128,7 @@ $env:PSModulePath = "$env:ProgramFiles\WindowsPowerShell\Modules;$env:SystemRoot
 # On some PCs a part of Windows never answers: ask 15 seconds, then go on without it
 $PSDefaultParameterValues['Get-CimInstance:OperationTimeoutSec'] = 15
 
-$script:Version = '2.3'
+$script:Version = '2.4'
 $script:IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 $script:Files = 0
@@ -445,7 +447,7 @@ function Write-SmallFile([string]$Path, [string]$Text) {
 
 function Get-State([switch]$Strict) {
     $s = [ordered]@{ LastPc = ''; LastShader = ''; LastDeep = ''; LastTweaks = ''; TotalFreed = 0.0
-                     LastUpdateCheck = ''; LatestVersion = ''; LastHealth = ''; DnsBackup = ''; Theme = ''; Motion = ''; DamagedTold = '' }
+                     LastUpdateCheck = ''; LatestVersion = ''; LastHealth = ''; DnsBackup = ''; Theme = ''; Motion = ''; DamagedTold = ''; LastScan = '' }
     $text = ''
     # Not readable right now is not the same as empty: with -Strict it is an error
     try { if (Test-SmallFile $script:StateFile) { $text = Read-SmallFile $script:StateFile } } catch { if ($Strict) { throw } }
@@ -551,6 +553,15 @@ function Invoke-Tree([IO.FileSystemInfo]$Item, [bool]$Delete, $Cutoff = $null) {
         if ($null -ne $script:Gone) { Add-Gone $Item.FullName $len }
         return $len
     } catch { $script:InUse++; return 0.0 }
+}
+
+# The text version writes short notes in small letters; here they are sentences
+function Get-Sentence([string]$Text) {
+    $t = $Text.Trim()
+    if (-not $t) { return '' }
+    $t = $t.Substring(0, 1).ToUpper() + $t.Substring(1)
+    if ($t -notmatch '[.!?)"]$') { $t += '.' }
+    return $t
 }
 
 # ---------------------------------------------------------- PC Cleanup list --
@@ -4472,40 +4483,36 @@ function Get-HealthSummary([string]$dv, [string]$sv, $dism) {
 
 # ------------------------------------------------------------- update check --
 
-$script:RepoApi = 'https://api.github.com/repos/iTempzy/RigCare/releases/latest'
+$script:RepoApi = 'https://api.github.com/repos/iTempzy/RigCare/releases/tags/v{0}'
 $script:RepoPage = 'https://github.com/iTempzy/RigCare/releases/latest'
 
-# Asks GitHub for the newest version number, at most once a day. Only the
-# version number is read; nothing about you or your PC is sent. It runs in the
+# Asks GitHub for the newest version number, each time RigCare opens. The page of the
+# newest release answers with its address, which ends with the number, so this is a
+# tiny question. Nothing about you or your PC is sent. It runs in the
 # background, so a slow or missing internet never holds up the menu. Any
 # problem (no internet, GitHub down) is ignored: the menu just shows no update line.
 $script:UpdJob = $null
 function Start-UpdateCheck {
     if ($script:UpdJob) { return }
-    $days = Get-DaysSince (Get-State).LastUpdateCheck
-    if ($null -ne $days -and $days -lt 1) { return }
     $code = {
         param([string]$Url)
         try {
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
             $req = [Net.HttpWebRequest]::Create($Url)
             $req.UserAgent = 'RigCare-by-Temp'
-            $req.Accept = 'application/vnd.github+json'
+            $req.Method = 'HEAD'
+            $req.AllowAutoRedirect = $false
             $req.Timeout = 8000
             $req.ReadWriteTimeout = 8000
             $resp = $req.GetResponse()
-            $sr = $null
-            try {
-                $sr = New-Object IO.StreamReader($resp.GetResponseStream())
-                $text = $sr.ReadToEnd()
-            } finally { if ($sr) { $sr.Dispose() }; $resp.Close() }
-            $m = [regex]::Match($text, '"tag_name"\s*:\s*"[^"0-9]*(\d+(\.\d+){1,3})')
+            try { $to = [string]$resp.Headers['Location'] } finally { $resp.Close() }
+            $m = [regex]::Match($to, '^https://github\.com/iTempzy/RigCare/releases/tag/v(\d{1,5}(\.\d{1,5}){1,3})$')
             if ($m.Success) { return $m.Groups[1].Value }
         } catch {}
         return ''
     }
     $ps = [PowerShell]::Create()
-    [void]$ps.AddScript($code.ToString()).AddArgument($script:RepoApi)
+    [void]$ps.AddScript($code.ToString()).AddArgument($script:RepoPage)
     $script:UpdJob = [pscustomobject]@{ Ps = $ps; Handle = $ps.BeginInvoke() }
 }
 
@@ -4519,8 +4526,9 @@ function Receive-UpdateCheck([int]$WaitMs = 0) {
     $v = ''
     try { $v = [string](@($j.Ps.EndInvoke($j.Handle)) | Select-Object -Last 1) } catch {}
     try { $j.Ps.Dispose() } catch {}
-    # Only a real answer counts as checked: offline or timed out, the next start tries again
-    if ($v -match '^\d+(\.\d+){1,3}$') {
+    # Only a real answer counts as checked
+    $script:UpdFailed = ($v -notmatch '^\d+(\.\d+){1,3}$')
+    if (-not $script:UpdFailed) {
         $s = Get-State
         $s.LastUpdateCheck = (Get-Date).ToString('s')
         $s.LatestVersion = $v
@@ -5560,6 +5568,142 @@ $script:PanelList = @(
     @('Storage Sense', 'uri:ms-settings:storagepolicies', 'Let Windows clean up by itself'),
     @('All settings in one list', 'shell:::{ED7BA470-8E54-465E-825C-99712043E01C}', 'About 200 shortcuts in one window'))
 
+# ---- what Microsoft Defender's names for threats mean, in plain words.
+# A name is built like this: Type:Platform/Family.Variant!ending
+# Microsoft explains it on learn.microsoft.com/defender-xdr/malware-naming, and the types under /criteria.
+
+# type (more than one: with a comma) | bad = remove it, maybe = the user's choice | kind | what it is | what it can do | advice
+$script:ThreatTypeText = @'
+Trojan|bad|Trojan|A harmful program that pretends to be something useful.|It can steal data, bring more malware or let others into the PC.|remove
+TrojanDownloader|bad|Malware downloader|A harmful program that gets other malware from the internet.|It can bring password stealers, ransomware and other malware to the PC.|remove
+TrojanDropper|bad|Malware carrier|A harmful program that has other malware packed inside.|It puts that malware on the PC when it is opened.|remove
+TrojanSpy,Spyware|bad|Spyware|A harmful program that watches in secret what you do.|It can record the keys you press and the screen, and send that to others.|pass
+TrojanClicker|bad|Click trojan|A harmful program that clicks on ads and websites in secret.|It earns money for others, and it can slow down the PC and the internet.|remove
+TrojanProxy|bad|Proxy trojan|A harmful program that sends the internet traffic of others through this PC.|Others can hide behind your internet address, so what they do looks like it came from you.|remove
+TrojanNotifier|bad|Trojan|A harmful program that tells its maker about this PC.|It can send details about the PC, which helps others to attack it.|remove
+PWS,PasswordStealer|bad|Password stealer|A harmful program that is made to steal passwords.|It can copy saved passwords and sign-ins, record the keys you press, and send all of it away.|pass
+Backdoor|bad|Backdoor|A harmful program that opens a secret way into the PC.|Others can control the PC from far away, read your files and steal passwords.|pass
+Ransom|bad|Ransomware|A harmful program that locks files and asks for money.|It can make photos and documents unreadable, also on connected drives.|ransom
+Rogue|bad|Fake security program|A harmful program that pretends to protect the PC.|It shows false warnings to make you pay, and it does not protect anything.|remove
+SupportScam|bad|Fake support message|A page or program that says the PC is broken, but it is not true.|It tries to make you call a false support number and pay.|remove
+Phish,Phishing|bad|Fake page or mail|A page or file that pretends to come from a real company.|It tries to get your passwords or card details.|phish
+Worm|bad|Worm|A harmful program that copies itself to other devices.|It spreads over networks, USB drives or messages, and it can bring more malware.|worm
+Virus|bad|Virus|Harmful code that puts itself into other files.|It spreads when these files are opened, and it can damage programs and documents.|virus
+Exploit|bad|Attack on a security hole|A file that uses a security hole in Windows or in a program.|It can start other malware without asking you.|exploit
+VirTool|bad|Helper for malware|A tool or piece of code that is used to make or hide malware.|It can help other malware to run without being seen.|remove
+Constructor|bad|Malware kit|A tool that is used to make malware.|It may not harm this PC by itself, but what it makes does.|remove
+DDoS,DoS|bad|Attack program|A harmful program that floods websites with requests.|This PC can take part in attacks on others, and your internet can get slow.|remove
+Flooder,EmailFlooder,Nuker|bad|Attack program|A tool that floods or crashes the devices or accounts of others.|It can be used for attacks on others, and your internet can get slow.|remove
+Spammer,SpamTool|bad|Spam sender|A harmful program that sends unwanted messages.|It can send spam from this PC or in your name.|remove
+Spoofer|bad|Disguise tool|A program that fakes a sender or an address.|It can be used to trick people or other devices.|remove
+Dialer|bad|Dialer|A program that calls phone numbers with a modem.|It can run up costs on a phone line. Most PCs today have no phone modem, so it can do little there.|remove
+Behavior|bad|Suspicious activity|A program did something that malware often does.|It can be malware at work, or a normal program that does something unusual.|acted
+HackTool|maybe|Hacking tool|A tool that gets around locks or protection, such as cracks and some game tools.|It may do only what it says, but malware often hides in tools like this.|own
+Tool|maybe|Tool with risks|A tool that can be used for good and for bad.|It may do only what it says, but others can misuse it on this PC.|own
+RemoteAccess|maybe|Remote control tool|A program to see and control this PC from another place.|It is useful for help from far away, but it gives full control to the person who set it up.|remote
+MonitoringTool|maybe|Monitoring tool|A program that records what is done on this PC.|It can save keys, websites, messages or pictures of the screen for the person who set it up.|remote
+Joke|maybe|Joke program|A program that is made to tease people.|It can show false messages or strange effects, but it is not made to do damage.|joke
+Tampering|maybe|Protection changer|A tool that can switch off or weaken the protection of the PC.|With less protection, malware gets in more easily.|tamper
+Adware,PUAAdvertising|maybe|Ad program|A program that shows ads outside of its own window or on websites.|It can be annoying, slow down the browser and lead to bad websites.|pua
+BrowserModifier|maybe|Browser changer|A program that changes the browser without asking you clearly.|It can change the start page or the search, and show more ads.|pua
+SettingsModifier|maybe|Settings changer|Something that changes Windows settings, often without asking you clearly.|It can weaken the protection or change how Windows works.|settings
+SoftwareBundler,PUABundler|maybe|Installer with extras|An installer that brings other programs along.|You can end up with programs, ads or browser changes that you did not want.|pua
+PUADlManager|maybe|Download program|A download program that many people do not want.|It can show offers and bring other programs along.|pua
+PUATorrent|maybe|Torrent program|A program that shares files directly between people.|The program itself can be fine, but shared files often have malware in them.|pua
+PUAMiner|maybe|Crypto miner|A program that uses the PC to make digital money.|It makes the PC hot and slow and uses a lot of power. The money goes to the person who set it up.|miner
+PUAMarketing|maybe|Tracking program|A program that reports what you do for market research.|It can send what you do on the PC to other companies.|pua
+Misleading|maybe|Misleading program|A program that makes problems on the PC look bigger than they are.|It tries to make you pay for repairs that you may not need.|pua
+Program,UwS,PUA,App|maybe|Unwanted program|A program that many people do not want.|It can show ads, slow down the PC or do things without asking you clearly.|pua
+Vulnerable|maybe|Program with security hole|A normal program that has a known security hole.|It is not malware, but malware can use the hole.|update
+VulnerableDriver|maybe|Driver with security hole|A driver that has a known security hole.|It is not malware, but malware can use it to take over Windows.|driver
+EUS|maybe|Blocked by a rule|A file that a company or school has blocked on its PCs.|The name does not say that the file is harmful, only that a rule blocks it.|rule
+?|bad|Unknown kind|Microsoft Defender reports this, but the name does not say what kind it is.|It can be harmful. The page from Microsoft may tell more.|unknown
+'@
+
+# Well-known names that need better words than their type: names | level | kind | what | does | advice.
+# The names are regex pieces with a comma between them, and each one has to fit the whole name.
+# An empty field keeps what the type says.
+$script:ThreatFamilyText = @'
+EICAR\w*|test|Harmless test file|The standard test file that shows if a virus scanner works.|It does nothing. It is not a virus.|test
+Mi(mi)?katz\w*|bad|Password reading tool|A known hacking tool that reads passwords from the memory of Windows.|The person who uses it can get your passwords and move on to other PCs.|pass
+Lumma(C2?)?,Red_?Line,Vidar,Steal_?C,Rac+oon,Rhadamanthys,Rise_?Pro,Azorult,Loki_?Bot,Form_?book,Agent_?Tesla,Snake_?Key_?logger,Mass_?Logger,Hawk_?Eye,Crypt_?Bot,[a-z0-9_]*Grabber,[a-z0-9_]*Stealer|bad|Password stealer|Known malware that is made to steal sign-ins.|It copies saved passwords, browser sign-ins, game accounts and crypto wallets, and sends them away.|pass
+Quasar,Remcos,Bladabindi,X_?Worm,Nano_?Core,Net_?Wired?(RC)?,Ave_?Maria,War_?zone,Farfli,Zegost,Dark_?Comet,Fynloski,Orcus,Plug_?X,Cobalt_?Strike,Meterpreter,[a-z0-9_]*(?-i:R[aA][tT])|bad|Remote access trojan|Known malware that lets others control the PC.|They can see the screen, use the camera and microphone, read files and steal passwords.|pass
+Emotet,Q[ab]k?bot,Trick_?Bot,Dridex,Zbot,Z_?Loader,Ursnif,Dana_?bot,Iced_?ID|bad|Banking trojan|Known malware that is after bank sign-ins.|It can steal bank and email passwords and bring more malware.|pass
+Amadey,Smoke_?Loader,Gu_?Loader,Private_?Loader,Hijack_?Loader,Oyster_?Loader,Bumble_?Bee|bad|Malware downloader|Known malware that brings other malware to the PC.|It often brings password stealers, so your sign-ins can be stolen too.|pass
+[a-z0-9_]*Miner,XM_?Rig\w*,Coin_?Hive||Crypto miner|A program that uses the PC to make digital money.|It makes the PC hot and slow and uses a lot of power. The money goes to the person who set it up.|miner
+[a-z0-9_]*KMS[a-z0-9_]*,[a-z0-9_]*Activator,Wpakill|maybe|Activator (crack)|A tool that makes Windows or Office look paid.|It may do only that, but copies from unknown websites often bring malware along.|own
+Key_?gen\w*,Crack,Cracks,Cracker,Crack_?Tool,Patcher|maybe|Crack or key maker|A tool that makes license keys or unlocks paid programs.|It may do only that, but Microsoft often finds malware on PCs that have such a tool.|own
+Game_?Hack\w*,Game_?Cheat\w*,Game_?Trainer\w*,Cheat_?Engine|maybe|Game cheat|A tool that changes how a game works, such as a cheat or a trainer.|It may do only that, but malware often hides in such tools, and online games can ban your account.|own
+Win_?Ring_?0\w*|maybe|Driver with security hole|A driver with a known security hole that many fan, light and temperature tools use.|It is not malware, but malware can use it to take over Windows.|driver
+Hosts_?File_?Hijack|maybe|Changed hosts file|A change in the hosts file, the list in Windows that decides where websites lead.|It can block websites or send you to false ones. Tools that block ads or tracking change it too.|hosts
+Defender_?Control,Mp_?Tamper\w*,Defender_?Tamper\w*,Bat_?Tamper\w*||Protection changer|Something that switches off or weakens the protection of Windows.|With less protection, malware gets in more easily.|tamper
+Wacatac,Wacapew,Fuery,Fuerboos,Cloxer,Sonbokli,Kepavll,Malgent,Mountsi,Sabsik|||A general name that Microsoft gives to many different files.|The name does not say what exactly this file does. A real threat can steal data or bring more malware.|general
+'@
+
+$script:ThreatAdvice = @{
+    remove   = 'Remove it. If it came with a download, do not open that download again.'
+    pass     = 'Remove it. After removing it, change your passwords, best from another device, and sign out on all devices.'
+    phish    = 'Remove it. If you typed a password there, change that password, best from another device.'
+    ransom   = 'Do not pay. Disconnect other drives, remove it, and bring your files back from a backup.'
+    worm     = 'Remove it. Then scan your USB drives and your other PCs too.'
+    virus    = 'Remove it. If a program does not start after that, install it again from the website of its maker.'
+    exploit  = 'Remove it. Then install the updates for Windows, the browser and your other programs.'
+    acted    = 'Remove it if you do not know the program. If you know it well, this can be a false alarm.'
+    own      = 'Security programs often report such tools, and the scanner cannot know if this one is harmless. Keep it only if you know where it came from.'
+    general  = 'Remove it, unless it is a tool or mod and you know where it came from. The scanner cannot know if such a tool is harmless.'
+    remote   = 'Keep it only if you set it up or agreed to it. If you do not know it, remove it and change your passwords, best from another device.'
+    pua      = 'Microsoft calls it unwanted, not malware. Keep it if you chose it yourself and use it. If not, remove it.'
+    miner    = 'Remove it, unless you set it up yourself.'
+    joke     = 'It is your choice. Remove it if you do not want it.'
+    settings = 'Keep it if you or a tool you trust changed this on purpose. If you do not know it, remove it.'
+    hosts    = 'Keep it if you or a tool you trust added these lines. Removing it can take away your own lines in this file too.'
+    tamper   = 'Remove it, unless you switched the protection off yourself. After that, check in Windows Security that the protection is on.'
+    update   = 'Update the program from the website of its maker, or remove it if you do not need it.'
+    driver   = 'Update the program it belongs to. If you remove the driver, that program may stop working until it is updated.'
+    rule     = 'Ask the people who look after this PC before you change anything.'
+    test     = 'It is harmless. You can keep it or remove it.'
+    unknown  = 'Remove it, unless you know exactly what it is and where it came from.'
+}
+
+# The two lists as tables. The types by name, the families in their order: the first one that fits counts.
+$script:ThreatTypes = @{}
+foreach ($line in ($script:ThreatTypeText -split "`r?`n")) {
+    $f = $line.Split('|'); if ($f.Count -ne 6) { continue }
+    foreach ($id in $f[0].Split(',')) { $script:ThreatTypes[$id] = @{ Level = $f[1]; Kind = $f[2]; What = $f[3]; Does = $f[4]; Advice = $f[5] } }
+}
+$script:ThreatFamilies = @(foreach ($line in ($script:ThreatFamilyText -split "`r?`n")) {
+    $f = $line.Split('|'); if ($f.Count -ne 6) { continue }
+    @{ Names = '^(?:' + $f[0].Replace(',', '|') + ')$'; Level = $f[1]; Kind = $f[2]; What = $f[3]; Does = $f[4]; Advice = $f[5] }
+})
+
+# A name from Microsoft Defender in plain words. Every name gets an answer, also an empty or a strange one.
+function Get-ThreatWords([string]$Name) {
+    $n = ($Name -replace '[^\x20-\x7E]', '').Trim(); if ($n.Length -gt 200) { $n = $n.Substring(0, 200) }
+    $type = [regex]::Match($n, '^[A-Za-z]+').Value
+    $family = (($n -split '/')[-1] -split '[.!:@\s]')[0]
+    $id = $type
+    if (-not $script:ThreatTypes.ContainsKey($id)) { $id = $(if ($type -like 'Trojan*') { 'Trojan' } elseif ($type -like 'PUA*') { 'PUA' } elseif ($type -like '*Tampering') { 'Tampering' } else { '?' }) }
+    $w = $script:ThreatTypes[$id].Clone(); $test = $false
+    # A crack or a game tool that is reported as a trojan stays a trojan: only the words of a real threat, a
+    # miner or a general name go over a bad type. Ransomware keeps its own words, the advice there matters most.
+    foreach ($f in $script:ThreatFamilies) {
+        if ($family -notmatch $f.Names) { continue }
+        $test = $f.Level -eq 'test'
+        if (-not $test -and ($id -eq 'Ransom' -or ($f.Level -eq 'maybe' -and $w.Level -eq 'bad' -and $id -ne '?'))) { continue }
+        foreach ($k in 'Level', 'Kind', 'What', 'Does', 'Advice') { if ($f[$k]) { $w[$k] = $f[$k] } }
+        if ($test) { $w.Level = 'maybe' }
+        break
+    }
+    # What the endings mean, from Microsoft's own pages about single threats: !ml and !cl come from machine
+    # learning, !MTB and !rfn from how a file acts, not from a fixed pattern. Others (!dha, !pz, !bit) are not explained.
+    $guess = (-not $test -and $n -match '!(ml|cl|MTB|rfn)$')
+    $advice = $script:ThreatAdvice[$w.Advice]
+    if ($guess) { $advice += ' This is a guess from how the file looks or acts. Such guesses are sometimes wrong, mostly with small unknown tools.' }
+    $url = 'https://www.microsoft.com/en-us/wdsi/threats'
+    if ($n) { $url += '/malware-encyclopedia-description?Name=' + [uri]::EscapeDataString($n) }
+    return [pscustomobject]@{ Kind = $w.Kind; Level = $w.Level; What = $w.What; Does = $w.Does; Advice = $advice; Guess = $guess; Url = $url }
+}
+
 # =============================================================================
 #  The parts below are used by the RigCare window (the text version above uses
 #  the same cleanup, tweak and check code).
@@ -6170,19 +6314,34 @@ function Get-OwnFile([string]$Name, [string]$Hash, [string]$Url, [string]$Self, 
     }
     if (-not $Online) { return $null }
     try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $q = [Net.HttpWebRequest]::Create(($Url -f $script:Version))
-        $q.UserAgent = 'RigCare-by-Temp'; $q.Timeout = 15000; $q.ReadWriteTimeout = 15000
-        $a = $q.GetResponse()
-        try {
-            if ($a.ContentLength -gt 5MB) { return $null }
-            $until = (Get-Date).AddMinutes(3); $m = New-Object IO.MemoryStream; $s = $a.GetResponseStream(); $buf = New-Object byte[] 65536
-            while (($n = $s.Read($buf, 0, $buf.Length)) -gt 0) { $m.Write($buf, 0, $n); if ($m.Length -gt 5MB -or (Get-Date) -gt $until) { return $null } }
-            $b = $m.ToArray()
-        } finally { $a.Close() }
+        $b = Get-WebBytes ($Url -f $script:Version) 5MB
         if (& $ok $b) { Save-OwnFile $kept $b; return , $b }
     } catch {}
     return $null
+}
+
+# A small file from the internet, only in memory. With a label it shows how far it is and can be stopped.
+function Get-WebBytes([string]$Url, [double]$Max, [string]$Label = '') {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $q = [Net.HttpWebRequest]::Create($Url)
+    $q.UserAgent = 'RigCare-by-Temp'; $q.Timeout = 15000; $q.ReadWriteTimeout = 15000
+    try { $a = $q.GetResponse() } catch { throw 'GitHub did not answer. Check your internet and try again' }
+    try {
+        if ($a.ResponseUri.Scheme -ne 'https') { throw 'the connection is not safe' }
+        $all = [double]$a.ContentLength
+        if ($all -gt $Max) { throw 'the file is bigger than it can be' }
+        $until = (Get-Date).AddMinutes(3); $m = New-Object IO.MemoryStream; $s = $a.GetResponseStream(); $buf = New-Object byte[] 65536
+        while (($n = $s.Read($buf, 0, $buf.Length)) -gt 0) {
+            $m.Write($buf, 0, $n)
+            if ($m.Length -gt $Max) { throw 'the file is bigger than it can be' }
+            if ((Get-Date) -gt $until) { throw 'the download took too long' }
+            if ($Label) { if (Test-JobStop) { throw 'you stopped it' }; if ($all -gt 0) { Show-Progress ([int]($m.Length / 1KB)) ([int]($all / 1KB)) $Label } }
+        }
+        if ($all -gt 0 -and $m.Length -ne $all) { throw 'the download was cut off' }
+        return , $m.ToArray()
+    }
+    catch [Management.Automation.MethodInvocationException] { throw 'the connection to GitHub broke. Check your internet and try again' }
+    finally { $a.Close() }
 }
 
 function Save-OwnFile([string]$File, [byte[]]$Bytes) {
@@ -6821,7 +6980,7 @@ function Get-KeepPaths {
     $dir = Join-Path $env:ProgramFiles 'RigCare by Temp'
     [pscustomobject]@{ Dir = $dir; Bat = (Join-Path $dir 'RigCare.bat'); Icon = (Join-Path $dir 'RigCare.ico')
                        Menu = (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'RigCare by Temp.lnk')
-                       Desk = (Join-Path $script:U.Desktop 'RigCare by Temp.lnk') }
+                       Desk = $(if ($script:U.Desktop) { Join-Path $script:U.Desktop 'RigCare by Temp.lnk' } else { '' }) }
 }
 
 function Test-Kept { return (Test-Path -LiteralPath (Get-KeepPaths).Bat) }
@@ -6866,28 +7025,107 @@ function Invoke-Keep([string]$Text, [byte[]]$Icon, [bool]$Desktop) {
     $k = Get-KeepPaths
     if ($Icon -and $Icon.Length -gt 0) { try { [IO.File]::WriteAllBytes($k.Icon, $Icon) } catch {} }
     New-KeptShortcut $k.Menu
-    if ($Desktop) { New-KeptShortcut $k.Desk }
+    if ($Desktop -and $k.Desk) { New-KeptShortcut $k.Desk }
     return $k.Bat
 }
 
 # Removes only the files RigCare put there. Your saved settings and undo data stay.
 function Remove-Kept {
     $k = Get-KeepPaths
-    foreach ($f in @($k.Menu, $k.Desk, $k.Icon, $k.Bat)) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force -ErrorAction Stop } }
+    foreach ($f in @($k.Menu, $k.Desk, $k.Icon, $k.Bat)) { if ($f -and (Test-Path -LiteralPath $f)) { Remove-Item -LiteralPath $f -Force -ErrorAction Stop } }
     try { [IO.Directory]::Delete($k.Dir) } catch {}    # only when it is empty
     return $true
 }
 
-# Gets the newest RigCare from its own GitHub page and puts it in place of the kept copy
-function Update-Kept {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    Show-Progress 1 3 'Downloading the new RigCare'
-    $wc = New-Object Net.WebClient
-    try { $wc.Headers.Add('User-Agent', 'RigCare-by-Temp'); $text = [Text.Encoding]::ASCII.GetString($wc.DownloadData($script:RepoFile)) } finally { $wc.Dispose() }
-    Show-Progress 2 3 'Checking it'
-    Save-KeptText $text
-    Show-Progress 3 3 'Done'
-    return [regex]::Match($text, "(?m)^\`$script:Version = '([\d.]+)'").Groups[1].Value
+# --------------------------------------------------------------- own updates --
+
+# How this RigCare was opened decides what an update can do:
+#   file     a downloaded RigCare.bat: that file is replaced
+#   kept     the copy in Program Files: that one is replaced
+#   temp     a file in a temp folder, mostly straight from inside a zip: replacing it helps nobody
+#   command  the one-line command, which gets the newest version every time
+function Get-StartKind([string]$From) {
+    if ($From -notmatch '^([A-Za-z]:\\|\\\\)') { return 'command' }
+    if ($From -eq (Get-KeepPaths).Bat) { return 'kept' }
+    foreach ($t in @([IO.Path]::GetTempPath(), [string]$script:U.Temp)) {
+        if (-not $t) { continue }
+        $t = $t.TrimEnd('\') + '\'
+        if ($From.StartsWith($t + 'RigCare\', 'OrdinalIgnoreCase')) { return 'command' }
+        if ($From.StartsWith($t, 'OrdinalIgnoreCase')) { return 'temp' }
+    }
+    if ($From -match '\\AppData\\Local\\Temp\\') { return $(if ($From -match '\\Temp\\RigCare\\') { 'command' } else { 'temp' }) }
+    return 'file'
+}
+
+function Get-TextVersion([string]$Text) { return [regex]::Match($Text, "(?m)^\`$script:Version = '(\d{1,5}(\.\d{1,5}){1,3})'").Groups[1].Value }
+
+# RigCare.bat of one version, from its own GitHub page. Nothing is saved here: it gives
+# back the text, or stops with the reason. Only a complete file without a changed letter counts.
+function Get-NewRigCare([string]$Version) {
+    Show-Progress 0 100 'Asking GitHub'
+    $hash = ''
+    # GitHub knows the checksum. When it does not answer that, the checks below still count.
+    try {
+        $j = [Text.Encoding]::UTF8.GetString((Get-WebBytes ($script:RepoApi -f $Version) 2MB)) | ConvertFrom-Json
+        $x = @($j.assets | Where-Object { $_.name -eq 'RigCare.bat' })[0]
+        if ([string]$x.digest -match '^sha256:([0-9a-f]{64})$') { $hash = $Matches[1] }
+    } catch {}
+    $b = Get-WebBytes ($script:RepoFile -f $Version) 10MB ('Downloading RigCare v' + $Version)
+    Show-Progress 100 100 'Checking the download'
+    if ($hash) {
+        $h = New-Object Security.Cryptography.SHA256CryptoServiceProvider
+        try { $is = -join ($h.ComputeHash([byte[]]$b) | ForEach-Object { $_.ToString('x2') }) } finally { $h.Dispose() }
+        if ($is -ne $hash) { throw 'the download is damaged, so nothing was changed. Try again in some minutes' }
+    }
+    $t = ''
+    try { $t = [Text.Encoding]::GetEncoding('us-ascii', [Text.EncoderFallback]::ExceptionFallback, [Text.DecoderFallback]::ExceptionFallback).GetString($b) } catch {}
+    if (-not (Test-RigCareText $t)) { throw 'the download is not complete, so nothing was changed. Try again in some minutes' }
+    if ((ConvertTo-Version4 (Get-TextVersion $t)) -ne (ConvertTo-Version4 $Version)) { throw 'the download is another version, so nothing was changed' }
+    # A .bat file needs Windows line endings
+    return $t.Replace("`r`n", "`n").Replace("`n", "`r`n")
+}
+
+# Puts the new text in place of an older RigCare.bat, in one step, so there is never half a file.
+# Any other file stays as it is, whatever the path says.
+function Set-NewRigCare([string]$File, [string]$Text) {
+    $p = Get-LongPath $File; $old = ''
+    try { if ((New-Object IO.FileInfo $p).Length -lt 10MB) { $old = [IO.File]::ReadAllText($p) } }
+    catch { throw 'the file is not there any more, or RigCare cannot open that place (a network drive, for example)' }
+    $v = Get-TextVersion $old
+    if (-not $old.StartsWith('<# : RigCare') -or -not $v) { throw 'the file there is not RigCare any more, so it was left alone' }
+    # Somebody was faster
+    if ((ConvertTo-Version4 $v) -ge (ConvertTo-Version4 (Get-TextVersion $Text))) { return }
+    $tmp = '{0}.{1}.new' -f $p, [guid]::NewGuid().ToString('N').Substring(0, 8)
+    $b = [Text.Encoding]::ASCII.GetBytes($Text)
+    try {
+        $s = New-Object IO.FileStream $tmp, ([IO.FileMode]::CreateNew), ([IO.FileAccess]::Write), ([IO.FileShare]::None)
+        try { $s.Write($b, 0, $b.Length); $s.Flush($true) } finally { $s.Dispose() }
+        $a = [IO.File]::GetAttributes($p)
+        if ($a -band [IO.FileAttributes]::ReadOnly) { [IO.File]::SetAttributes($p, ($a -band -bnot [IO.FileAttributes]::ReadOnly)) }
+        # An antivirus can hold a new file for a moment
+        for ($i = 0; ; $i++) {
+            try { [IO.File]::Replace($tmp, $p, [NullString]::Value, $true); break } catch { if ($i -ge 20) { throw } }
+            Start-Sleep -Milliseconds 100
+        }
+    } catch {
+        $e = $_.Exception.GetBaseException()
+        # The ransomware protection of Windows answers "file not found" when it stops a new file
+        if ($e -is [UnauthorizedAccessException] -or $e -is [IO.FileNotFoundException]) { throw 'Windows does not allow changes in that folder' }
+        throw $e
+    } finally { try { if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) } } catch {} }
+    if ([IO.File]::ReadAllText($p) -cne $Text) { throw 'the new file is not the way it was written' }
+}
+
+# The whole update: the file RigCare was opened from, and the copy that is kept on this PC
+function Update-RigCare($D) {
+    $r = [pscustomobject]@{ Version = [string]$D.Version; Text = (Get-NewRigCare $D.Version); Files = @(); Why = '' }
+    $kept = (Get-KeepPaths).Bat
+    foreach ($f in @($(if ((Get-StartKind $D.From) -eq 'file') { $D.From }), $(if (Test-Kept) { $kept }))) {
+        if (-not $f) { continue }
+        try { Set-NewRigCare $f $r.Text; $r.Files += [string]$f } catch { $r.Why += $f + ': ' + (Get-Sentence $_.Exception.Message) + ' ' }
+    }
+    $r.Why = $r.Why.Trim()
+    return $r
 }
 
 # ------------------------------------------------------------------- repairs --
@@ -7506,6 +7744,1588 @@ function Set-Feature([string]$Id, [bool]$On) {
     return $r
 }
 
+# ------------------------------------------------------------------ virus scan --
+
+# The scanning is done by the engine of Microsoft Defender. Every Windows has it, and it gets
+# new virus descriptions several times a day. RigCare asks it to look only: then it names what
+# it finds, also inside zip files and in folders Defender skips, and touches nothing. What
+# happens to a file it names is decided by the person at the PC.
+
+# What was removed and what is kept is written down here. Only an admin can change it, so
+# a virus without admin rights cannot put itself on the list of kept files.
+$script:SafeRoot = Join-Path $env:ProgramData 'RigCare by Temp'
+
+function Get-ScanTool {
+    $dirs = @()
+    try { $dirs += [string](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows Defender' -Name InstallLocation -ErrorAction Stop).InstallLocation } catch {}
+    try { $dirs += @(Get-ChildItem -LiteralPath (Join-Path $env:ProgramData 'Microsoft\Windows Defender\Platform') -Directory -ErrorAction Stop | Sort-Object { [version]($_.Name -replace '-.*$', '') } -Descending | ForEach-Object { $_.FullName }) } catch {}
+    $dirs += Join-Path $env:ProgramFiles 'Windows Defender'
+    foreach ($d in $dirs) { if ($d) { $f = Join-Path $d 'MpCmdRun.exe'; if (Test-Path -LiteralPath $f) { return $f } } }
+    return ''
+}
+
+# How this PC is protected right now. Engine: can it scan?
+function Get-ScanShield {
+    $r = [pscustomobject]@{ Engine = $false; Other = ''; Live = $false; Updated = $null; Tamper = $false; Known = $false }
+    try {
+        $r.Other = (@(Get-CimInstance -Namespace 'root/SecurityCenter2' -ClassName AntiVirusProduct -ErrorAction Stop | Where-Object {
+            $_.displayName -notmatch '^(Windows|Microsoft) Defender' -and (([int]$_.productState -shr 12) -band 0xF) -eq 1 } | ForEach-Object { [string]$_.displayName } | Select-Object -Unique) -join ' and ')
+    } catch {}
+    $run = $false
+    try { $run = ((Get-Service -Name WinDefend -ErrorAction Stop).Status -eq 'Running') } catch {}
+    $r.Engine = ($run -and [bool](Get-ScanTool))
+    if ($run) {
+        try {
+            $m = Get-MpComputerStatus -ErrorAction Stop
+            $r.Known = $true
+            $r.Live = [bool]$m.RealTimeProtectionEnabled
+            $r.Tamper = [bool]$m.IsTamperProtected
+            $r.Updated = $m.AntivirusSignatureLastUpdated
+        } catch {}
+    }
+    return $r
+}
+
+# ---------------------------------------------------------- several at once --
+
+function Start-Quiet([string]$File, [string]$Arguments) {
+    $i = New-Object Diagnostics.ProcessStartInfo $File, $Arguments
+    $i.UseShellExecute = $false; $i.CreateNoWindow = $true
+    $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
+    # Byte for byte: Read-ScanText finds out which letters they are
+    $i.StandardOutputEncoding = [Text.Encoding]::GetEncoding(28591); $i.StandardErrorEncoding = $i.StandardOutputEncoding
+    $p = [Diagnostics.Process]::Start($i)
+    return [pscustomobject]@{ Proc = $p; Out = $p.StandardOutput.ReadToEndAsync(); Err = $p.StandardError.ReadToEndAsync(); Item = $null }
+}
+
+# Runs one program for every item, some of them side by side. $Line makes the arguments,
+# $End gets the item, what the program said, and its exit code. $false: it was stopped.
+function Invoke-Side([string]$File, $Items, [int]$Beside, [scriptblock]$Line, [scriptblock]$End, [scriptblock]$Begin = $null) {
+    $todo = New-Object System.Collections.Generic.Queue[object]
+    foreach ($x in @($Items)) { $todo.Enqueue($x) }
+    $live = New-Object System.Collections.Generic.List[object]
+    try {
+        while ($todo.Count -gt 0 -or $live.Count -gt 0) {
+            if (Test-JobStop) { return $false }
+            while ($todo.Count -gt 0 -and $live.Count -lt $Beside) {
+                $x = $todo.Dequeue()
+                if ($Begin) { & $Begin $x }
+                $q = Start-Quiet $File (& $Line $x); $q.Item = $x
+                $live.Add($q)
+            }
+            $done = @($live | Where-Object { $_.Proc.HasExited })
+            if ($done.Count -eq 0) { Start-Sleep -Milliseconds 20; continue }
+            foreach ($q in $done) {
+                [void]$live.Remove($q)
+                $say = [string]$q.Out.Result + [string]$q.Err.Result
+                $code = $q.Proc.ExitCode
+                $q.Proc.Dispose()
+                & $End $q.Item $say $code
+            }
+        }
+        return $true
+    } finally {
+        # Stopped: the engine stops with the program that asked it
+        foreach ($q in $live) { try { $q.Proc.Kill() } catch {}; try { $q.Proc.Dispose() } catch {} }
+    }
+}
+
+# ------------------------------------------------------- what the engine says --
+
+# Longer paths than Windows' old limit need this in front
+function Get-LongPath([string]$Path) { if ($Path.Length -gt 240 -and $Path -match '^[A-Za-z]:\\') { '\\?\' + $Path } else { $Path } }
+
+function Get-ScanLine([string]$Path, [string]$More = '-DisableRemediation') {
+    $Path = Get-LongPath $Path
+    if ($Path.EndsWith('\')) { $Path += '\' }    # D:\ would take the quote after it along
+    return ('-Scan -ScanType 3 -File "{0}" {1}' -f $Path, $More).Trim()
+}
+
+# Its answer: Ok (it looked at everything it was asked), Code (its error), and Found
+function Read-ScanText([string]$Raw) {
+    $by = [Text.Encoding]::GetEncoding(28591).GetBytes($Raw)
+    # The newer versions write UTF-8, the older ones the letters of the console
+    try { $t = (New-Object Text.UTF8Encoding $false, $true).GetString($by) }
+    catch { $t = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage).GetString($by) }
+    $r = [pscustomobject]@{ Ok = $false; Code = ''; Count = -1; Found = @() }
+    if ($t -match '(?i)(?:hr = |\[Failed\]\[)(0x[0-9a-f]{8})') { $r.Code = $Matches[1].ToLower() }
+    $r.Ok = (-not $r.Code -and $t -match 'Scan finished' -and $t -notmatch '(?m)^Scanning .+ was skipped')
+    # How many it calls a threat. A hunch without a name is on its list, but not in this number.
+    if ($t -match '(?m) found (no|\d+) threats?\.') { $r.Count = $(if ($Matches[1] -eq 'no') { 0 } else { [int]$Matches[1] }) }
+    $name = ''
+    $r.Found = @(foreach ($l in $t -split '\r?\n') {
+        if ($l -match '^Threat\s*:\s*(\S.*)$') { $name = $Matches[1].Trim() }
+        elseif ($name -and $l -match '^\s+(\w+)\s*:\s(.+)$') {
+            $kind = $Matches[1].ToLower(); $path = $Matches[2].Trim(); $in = ''
+            if ($path.StartsWith('\\?\')) { $path = $path.Substring(4) }
+            $i = $path.IndexOf('->')
+            if ($i -gt 0) { $in = $path.Substring($i + 2); $path = $path.Substring(0, $i) }
+            if ($kind -eq 'webfile') { $path = $path.Split('|')[0] }
+            [pscustomobject]@{ Threat = $name; Kind = $kind; Path = $path; Inside = $in }
+        }
+    })
+    return $r
+}
+
+# The engine leaves out letters it cannot write (an emoji in a name): all files that can be meant.
+# Also when the shorter name is there: "a.exe" can be another file than "a(emoji).exe".
+function Find-Meant([string]$Path) {
+    if ($Path -notmatch '^[A-Za-z]:\\[^"|<>*?]+$') { return $Path }
+    $at = @($Path.Substring(0, 3))
+    foreach ($part in $Path.Substring(3).Split([char[]]'\', [StringSplitOptions]::RemoveEmptyEntries)) {
+        $at = @(foreach ($d in $at) {
+            $l = $null; try { $l = [IO.Directory]::GetFileSystemEntries((Get-LongPath $d)) } catch {}
+            if ($null -eq $l) { [IO.Path]::Combine($d, $part); continue }
+            foreach ($e in $l) { $n = $e.Substring($e.LastIndexOf('\') + 1); if ($n.Length -ge $part.Length -and ($n -eq $part -or ($n -replace '[\uD800-\uDFFF]', '') -eq $part)) { [IO.Path]::Combine($d, $n) } }
+        })
+        if (-not $at.Count) { return $Path }
+    }
+    return $at
+}
+
+# A folder on the way can be a link (a Downloads folder that was moved to another drive): where the file really is
+function Get-RealPath([string]$Path, [int]$Deep = 0) {
+    if ($Path -notmatch '^[A-Za-z]:\\[^"|<>*?]+$') { return $Path }
+    for ($d = New-Object IO.DirectoryInfo (Split-Path -Parent $Path); $d -and $Deep -lt 9; $d = $d.Parent) {
+        if (-not $d.Exists -or -not (Test-FolderLink $d)) { continue }
+        $to = [string]@((Get-Item -LiteralPath $d.FullName -Force).Target)[0]
+        if ($to -notmatch '^[A-Za-z]:\\') { return $Path }
+        return (Get-RealPath ($to.TrimEnd('\') + $Path.Substring($d.FullName.Length)) ($Deep + 1))
+    }
+    return $Path
+}
+
+# One line for the list, from what the engine named. A file is on the list once, also when
+# several things were found in it.
+function New-FileFind([string]$File, [string[]]$Threats, [string[]]$Inside) {
+    $named = @($Threats | Where-Object { $_ -ne 'Unknown' })
+    if ($named.Count) { $Threats = $named }
+    $w = @($Threats | ForEach-Object { Get-ThreatWords $_ })
+    if (-not $named.Count) {
+        $w = @([pscustomobject]@{ Kind = 'Not sure'; Level = 'maybe'; Guess = $true; Url = ''; What = 'Something in it looks odd to the scanner, but it has no name for it.'
+                                  Does = 'That is not known. It can be harmless, or so new that nobody has named it yet.'; Advice = 'Keep it only if you know where it came from.' })
+    }
+    $m = @(@($w | Where-Object { $_.Level -eq 'bad' }) + $w)[0]
+    $size = 0.0; $at = ''; $day = ''
+    # Only its size and date are read. Opening it would wake up the protection, which then decides by itself.
+    try { $i = New-Object IO.FileInfo (Get-LongPath $File); if ($i.Exists) { $size = [double]$i.Length; $at = $i.LastWriteTimeUtc.Ticks.ToString(); $day = Get-DateText $i.LastWriteTime } } catch {}
+    $what = $m.What
+    $in = @($Inside | Where-Object { $_ } | Select-Object -Unique)
+    if ($in.Count) { $what += ' It is inside this file: ' + (@($in | Select-Object -First 3) -join ', ') + $(if ($in.Count -gt 3) { ' and {0} more' -f ($in.Count - 3) } else { '' }) + '.' }
+    return [pscustomobject]@{
+        Source = 'file'; Key = ('file|{0}|{1}|{2}|{3}' -f $File.ToLowerInvariant(), (@($Threats | Sort-Object -Unique) -join ','), $size, $at)
+        Level = $m.Level; Name = $File.Substring($File.LastIndexOf('\') + 1); Kind = $m.Kind; What = $what; Does = $m.Does; Advice = $m.Advice; Guess = [bool]$m.Guess
+        Where = $File; File = $File; Threat = (@($Threats | Sort-Object -Unique) -join ', '); Url = $m.Url; Size = $size; Date = $day; Stamp = $at
+        FixText = 'Remove'; FixSay = ''; Fix = $null }
+}
+
+# The same line for a hiding place
+function New-PlaceFind($P) {
+    $file = [string]$P.File; $fix = [string]$P.FixText
+    # Nothing to switch off, but there is a file: then the file itself can go
+    $byFile = (-not $fix -and $file -and $P.Level -ne 'info' -and [IO.File]::Exists($file))
+    $size = 0.0; $at = ''; $day = ''
+    if ($byFile) { try { $i = New-Object IO.FileInfo $file; $size = [double]$i.Length; $at = $i.LastWriteTimeUtc.Ticks.ToString(); $day = Get-DateText $i.LastWriteTime } catch {} }
+    return [pscustomobject]@{
+        Source = $(if ($byFile) { 'own' } else { 'place' }); Key = 'place|' + [string]$P.Key
+        Level = [string]$P.Level; Name = [string]$P.Name; Kind = $(if ($P.Level -eq 'bad') { 'Dangerous' } elseif ($P.Level -eq 'maybe') { 'Suspicious' } else { 'Good to know' })
+        What = [string]$P.What; Does = [string]$P.Does; Advice = $(if ($P.Level -eq 'info') { 'Fine if you set this up yourself.' } elseif ([string]$P.Key -match '^(defender\|off$|uac\|off$|firewall\|)') { 'Switch it on again, unless you switched it off on purpose. The place for it is below.' } elseif ($P.Level -eq 'maybe') { 'Keep it if you know what it belongs to. If not, it is safer without it.' } else { 'Normal programs do not do this. It is safer without it.' }); Guess = $false
+        Where = [string]$P.Where; File = $file; Threat = ''; Url = ''; Size = $size; Date = $day; Stamp = $at
+        FixText = $(if ($byFile) { 'Remove' } else { $fix }); FixSay = [string]$P.FixSay; Fix = $P.Fix }
+}
+
+# -------------------------------------------------------- what is scanned --
+
+# A real link to another place. A folder of OneDrive looks like one, but is not.
+function Test-FolderLink([IO.FileSystemInfo]$D) {
+    if (-not ($D.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $false }
+    try { return [bool](Get-Item -LiteralPath $D.FullName -Force -ErrorAction Stop).LinkType } catch { return $true }
+}
+
+# How many files and bytes are in these folders. Windows' own copy tool counts them, without copying.
+function Measure-Places([string[]]$Dirs) {
+    $script:Sizes = @{}
+    $none = Join-Path ([IO.Path]::GetTempPath()) 'RigCare-nothing-here'
+    [void](Invoke-Side (Join-Path $env:SystemRoot 'System32\robocopy.exe') $Dirs 6 {
+        param($d) '"{0}" "{1}" /L /E /XJ /R:0 /W:0 /NFL /NDL /NJH /NC /NS /NP /BYTES' -f $d, $none
+    } {
+        param($d, $say)
+        $n = @([regex]::Matches($say, '(?m)^\s*[^:\r\n]+:\s+(\d+)(?:\s+\d+){5}\s*$') | ForEach-Object { [double]$_.Groups[1].Value })
+        $script:Sizes[$d] = @($(if ($n.Count -gt 1) { $n[1] } else { 0.0 }), $(if ($n.Count -gt 2) { $n[2] } else { 0.0 }))
+    })
+    return $script:Sizes
+}
+
+# These are always looked at folder by folder
+$script:ScanOpen = '^[A-Z]:\\?$|^[A-Z]:\\(Windows|Program Files|Program Files \(x86\)|ProgramData|Users)$|^[A-Z]:\\Users\\[^\\]+$|\\AppData$|\\AppData\\(Local|Roaming)$|\\steamapps$|\\steamapps\\common$'
+$script:ScanNever = '^[A-Z]:\\(pagefile\.sys|swapfile\.sys|hiberfil\.sys|DumpStack\.log(\.tmp)?|System Volume Information|ProgramData\\RigCare by Temp)$|^[A-Z]:\\Users\\[^\\]+\\ntuser\.(dat|ini|pol)[^\\]*$'
+$script:GameDirs = '\\steamapps\\common$|\\(Epic Games|XboxGames|Riot Games|GOG Games|GOG Galaxy\\Games|EA Games|Ubisoft Game Launcher\\games|Battle\.net\\Games|Rockstar Games)$'
+
+# Folders that hold the games of a launcher. They are only opened when games are left out.
+function Test-GameParent([string]$Dir) { return ($Dir -match '\\(GOG Galaxy|Ubisoft|Ubisoft Game Launcher|Battle\.net|[^\\]*Games)$' -or [IO.Directory]::Exists($Dir + '\steamapps')) }
+
+# Cuts big folders into parts, so there is a real percentage and Stop works at once.
+# $Skip: a pattern of folders that were not ticked.
+function Get-ScanParts([string[]]$Roots, [string]$Skip = '') {
+    $out = New-Object System.Collections.Generic.List[object]
+    $add = { param($path, $files, $bytes) $out.Add([pscustomobject]@{ Path = $path; Files = [double]$files; Bytes = [double]$bytes; Weight = 40 + $files + $bytes / 200KB; Again = $false; Look = $false }) }
+    $level = @($Roots | ForEach-Object { if ($_ -match '^[A-Za-z]:$') { $_ + '\' } else { $_ } })
+    for ($depth = 0; $level.Count -gt 0 -and $depth -lt 9; $depth++) {
+        if (Test-JobStop) { break }
+        $next = @(); $ask = @()
+        foreach ($d in $level) {
+            if ([IO.File]::Exists($d)) { & $add $d 1 (New-Object IO.FileInfo $d).Length; continue }
+            $kids = $null
+            try { $kids = (New-Object IO.DirectoryInfo $d).GetFileSystemInfos() } catch { & $add $d 0 0; continue }
+            $files = @($kids | Where-Object { $_ -is [IO.FileInfo] })
+            # Many small things in it: as one part. The engine cannot be asked for "only the files
+            # here", so each loose file would be a question of its own.
+            $most = if ($d -match '^[A-Z]:\\?$') { 5000 } elseif ($Skip -or $d -match $script:ScanOpen) { 300 } else { 60 }
+            if ($files.Count -gt $most -or $kids.Count - $files.Count -gt [math]::Max(150, $most)) { if ($depth -gt 0) { $n = $script:Sizes[$d]; & $add $d $(if ($n) { $n[0] } else { $files.Count }) $(if ($n) { $n[1] } else { 0 }) } else { $n = if ($d -notmatch '^[A-Za-z]:\\?$') { (Measure-Places @($d))[$d] }; & $add $d $(if ($n) { $n[0] } else { $files.Count }) $(if ($n) { $n[1] } else { 0 }) }; continue }
+            foreach ($f in $files) { if ($f.FullName -notmatch $script:ScanNever) { & $add $f.FullName 1 $f.Length } }
+            foreach ($k in $kids) {
+                if ($k -isnot [IO.DirectoryInfo] -or $k.FullName -match $script:ScanNever -or ($Skip -and $k.FullName -match $Skip) -or (Test-FolderLink $k)) { continue }
+                if ($k.FullName -match $script:ScanOpen -or ($Skip -and (Test-GameParent $k.FullName))) { $next += $k.FullName } else { $ask += $k.FullName }
+            }
+        }
+        if ($ask.Count) {
+            $n = Measure-Places $ask
+            foreach ($d in $ask) {
+                $s = $n[$d]; if (-not $s) { $s = @(0.0, 0.0) }
+                if (($s[0] -gt 60000 -or $s[1] -gt 60GB) -and $depth -lt 8) { $next += $d } else { & $add $d $s[0] $s[1] }
+            }
+        }
+        $level = $next
+    }
+    foreach ($d in $level) { & $add $d 0 0 }
+    return , $out.ToArray()
+}
+
+function Get-DownloadsFolder {
+    try {
+        $v = [string](Get-Item -LiteralPath "$($script:U.Reg)\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders" -ErrorAction Stop).GetValue('{374DE290-123F-4565-9164-39C4925E467B}', '', 'DoNotExpandEnvironmentNames')
+        if ($v) { $v = $v -replace '(?i)%USERPROFILE%', $script:U.Profile.Replace('$', '$$'); if (Test-Path -LiteralPath $v) { return $v } }
+    } catch {}
+    return (Join-Path $script:U.Profile 'Downloads')
+}
+
+# The quick scan: what runs now, and where viruses mostly sit. Of the biggest app folders only
+# the programs near the top, the rest of them is for the full scan.
+function Get-QuickParts {
+    $u = $script:U
+    $dirs = @((Get-DownloadsFolder), $u.Desktop, $u.Temp, (Join-Path $env:SystemRoot 'Temp'), (Join-Path $env:PUBLIC ''), (Join-Path $env:SystemRoot 'System32\Tasks')) | ForEach-Object { ([string]$_).TrimEnd('\') } | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique
+    $small = @(); $files = @()
+    foreach ($top in $u.Local, $u.Roaming, $env:ProgramData) {
+        try {
+            foreach ($k in (New-Object IO.DirectoryInfo $top).GetFileSystemInfos()) {
+                if ($k -is [IO.FileInfo]) { $files += $k.FullName }
+                elseif (-not (Test-FolderLink $k) -and $dirs -notcontains $k.FullName -and $k.FullName -ne $script:SafeRoot) { $small += $k.FullName }
+            }
+        } catch {}
+    }
+    $n = Measure-Places (@($dirs) + $small)
+    $out = New-Object System.Collections.Generic.List[object]
+    $add = { param($path, $c, $b) $out.Add([pscustomobject]@{ Path = $path; Files = [double]$c; Bytes = [double]$b; Weight = 40 + $c + $b / 200KB; Again = $false; Look = $false }) }
+    foreach ($d in $dirs) { $s = $n[$d]; if ($s) { & $add $d $s[0] $s[1] } }
+    $kinds = '\.(exe|dll|scr|com|pif|bat|cmd|ps1|vbs|vbe|js|jse|wsf|hta|jar|msi|lnk|cpl|sys)$'
+    foreach ($d in $small) {
+        $s = $n[$d]; if (-not $s) { continue }
+        if ($s[0] -le 2000 -and $s[1] -le 800MB) { if ($s[0] -gt 0) { & $add $d $s[0] $s[1] } }
+        else {
+            $near = @()
+            try { $near = @([IO.Directory]::GetFiles($d)) } catch {}
+            try { foreach ($k in [IO.Directory]::GetDirectories($d)) { try { $near += [IO.Directory]::GetFiles($k) } catch {} } } catch {}
+            $files += @($near | Where-Object { $_ -match $kinds } | Select-Object -First 150)
+        }
+    }
+    foreach ($p in @(Get-Process | ForEach-Object { try { $_.Path } catch {} })) { if ($p) { $files += $p } }
+    return , @(Add-SingleFiles $out.ToArray() $files)
+}
+
+# Files that are not in one of the folders already
+function Add-SingleFiles($Parts, [string[]]$Files) {
+    $dirs = @($Parts | ForEach-Object { $_.Path.TrimEnd('\') + '\' })
+    $have = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($p in $Parts) { [void]$have.Add($p.Path) }
+    $Parts
+    foreach ($f in $Files) {
+        if (-not $f -or -not $have.Add($f)) { continue }
+        $in = $false
+        foreach ($d in $dirs) { if ($f.StartsWith($d, [StringComparison]::OrdinalIgnoreCase)) { $in = $true; break } }
+        if ($in) { continue }
+        try { $i = New-Object IO.FileInfo $f; if ($i.Exists) { [pscustomobject]@{ Path = $f; Files = 1.0; Bytes = [double]$i.Length; Weight = 40 + $i.Length / 200KB; Again = $false; Look = $false } } } catch {}
+    }
+}
+
+# ------------------------------------------------------------------ the scan --
+
+# $Plan: Kind (quick, full, custom), Paths, Skip (a pattern), Hide (look at the hiding places),
+# Boot (the start of the drive), Easy (leave power for a game). Each find goes to the window at
+# once, as a line in the job's log. The answer is only the sum.
+function Invoke-VirusScan($Plan) {
+    $time = [Diagnostics.Stopwatch]::StartNew()
+    $script:Sum = [pscustomobject]@{ Kind = [string]$Plan.Kind; Files = 0.0; Bytes = 0.0; Found = 0; Kept = 0; Failed = @(); Stopped = $false; Engine = $false; Other = ''; Hide = [bool]$Plan.Hide; Boot = $false; Secs = 0; Updated = $null }
+    $kept = New-Object System.Collections.Generic.HashSet[string]
+    foreach ($k in @(Read-SafeList 'kept.json')) { [void]$kept.Add([string]$k.Key) }
+    $script:SeenFinds = New-Object System.Collections.Generic.HashSet[string]
+    $tell = {
+        param($f)
+        if (-not $script:SeenFinds.Add($f.Key)) { return }
+        if ($kept.Contains($f.Key)) { $script:Sum.Kept++; return }
+        $script:Sum.Found++
+        Write-JobLog ('FOUND ' + ($f | ConvertTo-Json -Compress -Depth 6))
+    }
+    Show-Progress 0 100 'Getting ready'
+    $shield = Get-ScanShield; $tool = Get-ScanTool
+    $script:Sum.Engine = $shield.Engine; $script:Sum.Other = $shield.Other
+    # The newest virus list first. Windows does the same by itself, only less often.
+    if ($shield.Engine -and $script:IsAdmin -and $shield.Updated -and ((Get-Date) - $shield.Updated).TotalHours -gt 3) {
+        Show-Progress 0 100 'Getting the newest virus list from Microsoft'
+        $q = Start-Quiet $tool '-SignatureUpdate'
+        $end = (Get-Date).AddSeconds(120)
+        while (-not $q.Proc.HasExited -and (Get-Date) -lt $end -and -not (Test-JobStop)) { Start-Sleep -Milliseconds 100 }
+        if (-not $q.Proc.HasExited) { try { $q.Proc.Kill() } catch {} }
+        $shield = Get-ScanShield
+    }
+    $script:Sum.Updated = $shield.Updated
+    $files = @()
+    if ($Plan.Hide -and -not (Test-JobStop)) {
+        foreach ($p in @(Get-HidingPlaces { param($t) Show-Progress 0 100 $t })) {
+            if (-not $p) { continue }
+            & $tell (New-PlaceFind $p)
+            if ($p.File) { $files += [string]$p.File }
+        }
+    }
+    if ($shield.Engine -and -not (Test-JobStop)) {
+        Show-Progress 0 100 'Counting the files'
+        foreach ($p in @($Plan.Paths)) { if ($p -and -not ([IO.File]::Exists((Get-LongPath $p)) -or [IO.Directory]::Exists((Get-LongPath $p + '\')))) { $script:Sum.Failed += [string]$p } }
+        $parts = if ($Plan.Kind -eq 'quick') { Get-QuickParts } elseif (@($Plan.Paths).Count) { Get-ScanParts @($Plan.Paths) ([string]$Plan.Skip) } else { @() }
+        $parts = @(Add-SingleFiles @($parts) $files)
+        # The engine looks at the start of the drive only together with a file
+        if ($Plan.Boot -and $script:IsAdmin -and -not $parts.Count) { $parts = @(Add-SingleFiles @() @((Join-Path $env:SystemRoot 'System32\ntoskrnl.exe'))) }
+        $script:All = 0.0; foreach ($p in $parts) { $script:All += $p.Weight }
+        $script:Ready = 0.0; $script:Retry = @(); $script:Look = @(); $script:BootNext = [bool]($Plan.Boot -and $script:IsAdmin)
+        # One of them already uses several cores
+        $beside = if ($Plan.Easy) { 1 } elseif ([Environment]::ProcessorCount -ge 8) { 3 } else { 2 }
+        $line = {
+            param($x)
+            $more = '-DisableRemediation'
+            if ($Plan.Easy) { $more += ' -CpuThrottling' }
+            if ($script:BootNext) { $script:BootNext = $false; $script:Sum.Boot = $true; $more += ' -BootSectorScan' }
+            Get-ScanLine $x.Path $more
+        }
+        $begin = { param($x) Show-Progress ([int](1000 * $script:Ready / [math]::Max(1, $script:All))) 1000 $x.Path }
+        $end = {
+            param($x, $say, $code)
+            $r = Read-ScanText $say
+            foreach ($g in @($r.Found | Group-Object Path)) {
+                $names = @($g.Group | ForEach-Object { $_.Threat } | Select-Object -Unique)
+                $hunch = (-not @($names | Where-Object { $_ -ne 'Unknown' }).Count)
+                if ($x.Look -and $hunch -and $r.Count -eq 0) { continue }
+                # Asked about one file it is this file, whatever letters are missing in the answer
+                $file = @($(if (($x.Path -replace '[\uD800-\uDFFF]', '') -eq $g.Name) { $x.Path } else { Find-Meant $g.Name }) | ForEach-Object { Get-RealPath $_ })
+                $there = [IO.File]::Exists((Get-LongPath $file[0]))
+                if ($g.Group[0].Kind -match 'file$' -or $there) {
+                    # In a whole folder the engine sometimes only has a hunch about a file, without a
+                    # name. Asked about this one file it decides, and mostly the file is fine. It also
+                    # gets each file alone when the name in its answer fits several.
+                    if (-not $x.Look -and ($file.Count -gt 1 -or ($hunch -and $there))) {
+                        foreach ($one in $file) { $script:Look += [pscustomobject]@{ Path = $one; Files = 0.0; Bytes = 0.0; Weight = 0.0; Again = $true; Look = $true } }
+                    } else { & $tell (New-FileFind $file[0] $names @($g.Group | ForEach-Object { $_.Inside })) }
+                } else { $f = New-FileFind $g.Name $names @(); $f.Source = 'place'; $f.File = ''; $f.FixText = ''; $f.Name = $f.Kind; & $tell $f }
+            }
+            if (-not $r.Ok -and -not $r.Found.Count -and ([IO.File]::Exists($x.Path) -or [IO.Directory]::Exists($x.Path))) {
+                # Once more at the end: the engine can have been busy with an update
+                if (-not $x.Again) { $x.Again = $true; $script:Retry += $x; return }
+                $script:Sum.Failed += $x.Path
+            } else { $script:Sum.Files += $x.Files; $script:Sum.Bytes += $x.Bytes }
+            $script:Ready += $x.Weight
+        }
+        $ok = Invoke-Side $tool $parts $beside $line $end $begin
+        if ($ok -and $script:Retry.Count) { $x = $script:Retry; $script:Retry = @(); $ok = Invoke-Side $tool $x 1 $line $end $begin }
+        if ($ok -and $script:Look.Count) { [void](Invoke-Side $tool $script:Look $beside $line $end $begin) }
+    }
+    $script:Sum.Stopped = [bool](Test-JobStop)
+    $script:Sum.Secs = [int]$time.Elapsed.TotalSeconds
+    return $script:Sum
+}
+
+# -------------------------------------------------- what is kept and removed --
+
+function Test-SafeOwner([string]$Path) {
+    try {
+        if ([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint) { return $false }
+        $a = (New-Object IO.DirectoryInfo $Path).GetAccessControl('Owner, Access'); $ok = 'S-1-5-32-544', 'S-1-5-18'
+        if ($a.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $ok) { return $false }
+        # A folder of an admin that others may write in, renamed to this name, is not ours
+        foreach ($x in $a.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) { if ($x.AccessControlType -eq 'Allow' -and $x.IdentityReference.Value -notin $ok -and ([int]$x.FileSystemRights -band -bnot 0x1200a9)) { return $false } }
+        return $true
+    } catch { return $false }
+}
+
+function New-SafeFolder([string]$Path, [string]$Rights) {
+    $a = New-Object Security.AccessControl.DirectorySecurity
+    $a.SetSecurityDescriptorSddlForm($Rights)
+    [void][IO.Directory]::CreateDirectory($Path, $a)
+}
+
+# Makes the folder when it is not there. One that somebody else made is moved out of the way, not used.
+function Get-SafeFolder([string]$Sub = '') {
+    $admins = 'O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)'
+    if ((Test-Path -LiteralPath $script:SafeRoot) -and -not (Test-SafeOwner $script:SafeRoot)) {
+        [IO.Directory]::Move($script:SafeRoot, ('{0} (not from RigCare {1})' -f $script:SafeRoot, (Get-Date).ToString('yyyyMMdd-HHmmss')))
+    }
+    if (-not (Test-Path -LiteralPath $script:SafeRoot)) { New-SafeFolder $script:SafeRoot ($admins + '(A;OICI;0x1200a9;;;BU)') }
+    if (-not (Test-SafeOwner $script:SafeRoot)) { throw 'Windows did not let RigCare make its folder in ProgramData' }
+    if (-not $Sub) { return $script:SafeRoot }
+    $d = Join-Path $script:SafeRoot $Sub
+    if (-not (Test-Path -LiteralPath $d)) { New-SafeFolder $d $admins }
+    return $d
+}
+
+function Read-SafeList([string]$Name, [switch]$Strict) {
+    try {
+        $f = Join-Path $script:SafeRoot $Name
+        if (-not (Test-Path -LiteralPath $f) -or -not (Test-SafeOwner $script:SafeRoot)) { return }
+        foreach ($x in @((Read-SmallFile $f | ConvertFrom-Json).Items)) { if ($x) { $x } }
+    } catch { if ($Strict -and $_.Exception.GetBaseException() -is [IO.IOException]) { throw } }
+}
+
+function Write-SafeList([string]$Name, $Items) {
+    $f = Join-Path (Get-SafeFolder) $Name
+    Write-SmallFile $f (ConvertTo-Json ([pscustomobject]@{ Items = @($Items | Where-Object { $_ }) }) -Depth 9)
+}
+
+function Add-KeptFind($Find) {
+    $l = @(Read-SafeList 'kept.json' | Where-Object { $_.Key -cne $Find.Key })
+    Write-SafeList 'kept.json' ($l + @([pscustomobject]@{ Key = $Find.Key; Name = $Find.Name; Kind = $Find.Kind; Threat = $Find.Threat; Where = $Find.Where; Day = (Get-Date).ToString('yyyy-MM-dd') }))
+}
+
+function Remove-KeptFind([string]$Key) { Write-SafeList 'kept.json' @(Read-SafeList 'kept.json' | Where-Object { $_.Key -cne $Key }) }
+
+# RigCare's own quarantine, for what Defender does not take: the file is packed, so nothing can
+# start it, and its checksum is compared before the file itself goes.
+$script:VaultHead = [Text.Encoding]::ASCII.GetBytes("RIGCARE PACKED 1`n")
+
+function Save-ToVault([IO.FileStream]$In, [string]$To) {
+    $out = $null; $z = $null
+    try {
+        $out = New-Object IO.FileStream $To, ([IO.FileMode]::CreateNew), ([IO.FileAccess]::Write), ([IO.FileShare]::None)
+        $out.Write($script:VaultHead, 0, $script:VaultHead.Length)
+        $z = New-Object IO.Compression.DeflateStream $out, ([IO.Compression.CompressionLevel]::Fastest), $true
+        $in.CopyTo($z); $z.Dispose(); $z = $null; $out.Flush($true)
+        $in.Position = 0
+        return (Get-StreamHash $in)
+    } finally { foreach ($s in $z, $out) { if ($s) { $s.Dispose() } } }
+}
+
+# Opens the file so that nobody can change, move or swap it, and says where it really is
+function Open-Held([string]$File) {
+    if (-not ('RigCare.Held' -as [type])) {
+        Add-Type -Namespace RigCare -Name Held -MemberDefinition @'
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle h, System.Text.StringBuilder s, uint n, uint f);
+        [DllImport("kernel32.dll")] public static extern bool SetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, int c, ref byte v, uint n);
+'@
+    }
+    $s = New-Object IO.FileStream (Get-LongPath $File), ([IO.FileMode]::Open), ([Security.AccessControl.FileSystemRights]'Read, Delete'), ([IO.FileShare]::Read), 65536, ([IO.FileOptions]::None)
+    $b = New-Object Text.StringBuilder 33000
+    [void][RigCare.Held]::GetFinalPathNameByHandleW($s.SafeFileHandle, $b, 33000, 0)
+    return [pscustomobject]@{ Stream = $s; Path = ($b.ToString() -replace '^\\\\\?\\', '') }
+}
+
+function Get-StreamHash($Stream) {
+    $h = [Security.Cryptography.SHA256]::Create()
+    try { return (-join ($h.ComputeHash($Stream) | ForEach-Object { $_.ToString('x2') })) } finally { $h.Dispose() }
+}
+
+function Open-Vault([string]$From) {
+    $in = New-Object IO.FileStream $From, ([IO.FileMode]::Open), ([IO.FileAccess]::Read), ([IO.FileShare]::Read)
+    $in.Position = $script:VaultHead.Length
+    return (New-Object IO.Compression.DeflateStream $in, ([IO.Compression.CompressionMode]::Decompress))
+}
+
+# Somebody could have put a link in the way, so another file than the shown one would go
+function Test-PlainPath([string]$Path) {
+    for ($d = New-Object IO.DirectoryInfo (Split-Path -Parent $Path); $d; $d = $d.Parent) { if ($d.Exists -and (Test-FolderLink $d)) { return $false } }
+    return $true
+}
+
+function Wait-Gone([string]$File, [int]$Seconds) {
+    $end = (Get-Date).AddSeconds($Seconds)
+    while ([IO.File]::Exists((Get-LongPath $File))) { if ((Get-Date) -gt $end) { return $false }; Start-Sleep -Milliseconds 100 }
+    return $true
+}
+
+# Takes one file away. Defender's own quarantine first, RigCare's when Defender leaves it alone.
+function Remove-FoundFile($F) {
+    $no = { param($why) [pscustomobject]@{ Ok = $false; Why = $why; Entry = $null } }
+    $file = [string]$F.File
+    $entry = [pscustomobject]@{ Id = [guid]::NewGuid().ToString('N'); How = 'defender'; Name = $F.Name; Kind = $F.Kind; Threat = $F.Threat; Where = $file; Day = (Get-Date).ToString('yyyy-MM-dd'); Hash = ''; Size = $F.Size; Written = $F.Stamp; Undo = $null }
+    $i = New-Object IO.FileInfo (Get-LongPath $file)
+    if (-not $i.Exists -and -not $F.Stamp) { return (& $no 'RigCare cannot open this place, so the file is still there. Run the scan before Windows starts.') }
+    if (-not $i.Exists) { return [pscustomobject]@{ Ok = $true; Why = 'It was already gone.'; Entry = $null } }
+    if ($i.LastWriteTimeUtc.Ticks.ToString() -ne [string]$F.Stamp -or [double]$i.Length -ne [double]$F.Size) { return (& $no 'The file changed after the scan. Scan again first.') }
+    if (-not (Test-PlainPath $file)) { return (& $no 'The folder is a link to another place, so RigCare leaves it alone.') }
+    # A program that runs cannot be taken away
+    $mine = @(Get-ProtectedIds)
+    $win = $file.StartsWith($env:SystemRoot.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)
+    foreach ($p in @(Get-Process | Where-Object { -not $win -and $mine -notcontains $_.Id -and $(try { $_.Path -eq $file } catch { $false }) })) { try { $p.Kill(); [void]$p.WaitForExit(3000) } catch {} }
+    $tool = Get-ScanTool
+    if ($F.Source -eq 'file' -and $tool -and (Get-ScanShield).Engine) {
+        $q = Start-Quiet $tool (Get-ScanLine $file '')
+        if (-not $q.Proc.WaitForExit(180000)) { try { $q.Proc.Kill() } catch {} }
+        if (Wait-Gone $file 4) { return [pscustomobject]@{ Ok = $true; Why = ''; Entry = $entry } }
+    }
+    if ($win) { return (& $no 'It is in the Windows folder, and Defender did not take it. Run the scan before Windows starts.') }
+    $to = ''; $held = $null
+    try {
+        $held = Open-Held $file
+        if ($held.Path -ne [IO.Path]::GetFullPath($file)) { return (& $no 'The folder is a link to another place, so RigCare leaves it alone.') }
+        if ([double]$held.Stream.Length -ne [double]$F.Size) { return (& $no 'The file changed after the scan. Scan again first.') }
+        $to = Join-Path (Get-SafeFolder 'quarantine') ($entry.Id + '.bin')
+        $entry.Hash = Save-ToVault $held.Stream $to
+        $z = Open-Vault $to
+        try { $same = ((Get-StreamHash $z) -eq $entry.Hash) } finally { $z.Dispose() }
+        if (-not $same) { throw 'the copy is not the same' }
+        # Written down before the file goes, so it can always be put back
+        $entry.How = 'vault'
+        Write-SafeList 'removed.json' (@($entry) + @(Read-SafeList 'removed.json' -Strict))
+        $i.Refresh()
+        if ($i.Attributes -band [IO.FileAttributes]::ReadOnly) { $i.Attributes = [IO.FileAttributes]::Normal }
+        # The file that is held goes, not whatever has its name now
+        $yes = [byte]1
+        if (-not [RigCare.Held]::SetFileInformationByHandle($held.Stream.SafeFileHandle, 4, [ref]$yes, 1)) { throw 'Windows does not let go of it' }
+        $held.Stream.Dispose()
+        # From here on the copy stays, also when another program holds the old file open for a while
+        if (-not (Wait-Gone $file 3)) { return (& $no 'It is in quarantine, but the old file goes only when the program that uses it is closed. Restart the PC and scan again.') }
+        return [pscustomobject]@{ Ok = $true; Why = ''; Entry = $entry }
+    } catch {
+        $why = $_.Exception.GetBaseException()
+        if ($held) { $held.Stream.Dispose() }
+        if ($to) { try { [IO.File]::Delete($to) } catch {}; try { Write-SafeList 'removed.json' @(Read-SafeList 'removed.json' -Strict | Where-Object { $_.Id -ne $entry.Id }) } catch {} }
+        # The protection of Windows can take it in this moment
+        if (Wait-Gone $file 2) { $entry.How = 'defender'; return [pscustomobject]@{ Ok = $true; Why = ''; Entry = $entry } }
+        if ($why.HResult -in -2147024784, -2147024857) { return (& $no ('Drive {0} has no room for the copy in quarantine. Make some room and try again.' -f $env:ProgramData.Substring(0, 2))) }
+        return (& $no 'A program is using it, or Windows does not let go of it. Restart the PC and try again, or run the scan before Windows starts.')
+    } finally { if ($held) { $held.Stream.Dispose() } }
+}
+
+# The button Remove, for one or several finds. What was done is written down after each one.
+function Remove-Found($Finds) {
+    $n = 0; $all = @($Finds)
+    foreach ($f in $all) {
+        if (Test-JobStop) { [pscustomobject]@{ Key = $f.Key; Name = $f.Name; Ok = $false; Why = 'Not started, because you stopped it.' }; continue }
+        Show-Progress $n $all.Count ('Removing ' + $f.Name); $n++
+        try {
+            if ($f.Source -eq 'place') {
+                $r = Repair-HidingPlace $f.Fix
+                $r = [pscustomobject]@{ Ok = [bool]$r.Ok; Why = [string]$r.Why; Entry = [pscustomobject]@{ Id = [guid]::NewGuid().ToString('N'); How = 'place'; Name = $f.Name; Kind = $f.Kind; Threat = ''; Where = $f.Where; Day = (Get-Date).ToString('yyyy-MM-dd'); Hash = ''; Size = 0; Written = ''; Undo = $r.Undo } }
+            } else { $r = Remove-FoundFile $f }
+            if ($r.Ok -and $r.Entry -and $r.Entry.How -ne 'vault') { Write-SafeList 'removed.json' (@($r.Entry) + @(Read-SafeList 'removed.json' -Strict)) }
+            Write-JobLog ($f.Where + $(if ($r.Ok) { '   removed' } else { '   not removed: ' + $r.Why }))
+            [pscustomobject]@{ Key = $f.Key; Name = $f.Name; Ok = [bool]$r.Ok; Why = [string]$r.Why }
+        } catch { [pscustomobject]@{ Key = $f.Key; Name = $f.Name; Ok = $false; Why = (Get-Sentence $_.Exception.Message) } }
+    }
+}
+
+# The button Put back. The answer is empty when it worked, or it says why not.
+function Restore-Removed([string]$Id) {
+    $all = @(Read-SafeList 'removed.json'); $e = @($all | Where-Object { $_.Id -eq $Id })[0]
+    if (-not $e) { return 'It is not on the list any more.' }
+    $file = [string]$e.Where
+    if ($e.How -eq 'place') { if (-not (Undo-HidingPlace $e.Undo)) { return 'Windows did not let RigCare change it back.' } }
+    else {
+        if ([IO.File]::Exists($file)) { return 'There is a file with this name again, so nothing was put back.' }
+        if (-not (Test-PlainPath $file)) { return 'The folder is a link to another place now, so nothing was put back.' }
+        if ($e.How -eq 'vault') {
+            $from = Join-Path (Join-Path $script:SafeRoot 'quarantine') ($e.Id + '.bin'); $tmp = '{0}.{1}.rigcare' -f $file, [guid]::NewGuid().ToString('N')
+            try {
+                [void][IO.Directory]::CreateDirectory((Split-Path -Parent $file))
+                $z = Open-Vault $from
+                try { $o = New-Object IO.FileStream $tmp, ([IO.FileMode]::CreateNew), ([IO.FileAccess]::ReadWrite), ([IO.FileShare]::None); try { if (-not (Test-PlainPath $tmp)) { throw 'the folder is a link to another place now' }; $z.CopyTo($o); $o.Position = 0; $h = Get-StreamHash $o } finally { $o.Dispose() } } finally { $z.Dispose() }
+                if ($h -ne $e.Hash) { throw 'the saved copy is damaged' }
+                if ($e.Written) { [IO.File]::SetLastWriteTimeUtc($tmp, (New-Object DateTime ([long]$e.Written), ([DateTimeKind]::Utc))) }
+                [IO.File]::Move($tmp, $file); [IO.File]::Delete($from)
+            } catch { try { [IO.File]::Delete($tmp) } catch {}; return ('It was not put back: ' + (Get-Sentence $_.Exception.Message)) }
+        } else {
+            $q = Start-Quiet (Get-ScanTool) ('-Restore -FilePath "{0}"' -f $file)
+            if (-not $q.Proc.WaitForExit(60000)) { try { $q.Proc.Kill() } catch {} }
+            Start-Sleep -Milliseconds 1500
+            if (-not [IO.File]::Exists($file)) { return 'Defender did not give it back. Look in Windows Security, under Protection history: there you can allow it.' }
+        }
+    }
+    Write-SafeList 'removed.json' @($all | Where-Object { $_.Id -ne $Id })
+    return ''
+}
+
+# Gone for good: only RigCare's own packed copy. Defender empties its quarantine by itself.
+function Clear-Removed([string]$Id) {
+    $all = @(Read-SafeList 'removed.json'); $e = @($all | Where-Object { $_.Id -eq $Id })[0]
+    if ($e -and $e.How -eq 'vault') { [IO.File]::Delete((Join-Path (Join-Path $script:SafeRoot 'quarantine') ($e.Id + '.bin'))) }
+    if ($e -and $e.How -eq 'place' -and $e.Undo.Kind -eq 'file' -and ([string]$e.Undo.From).StartsWith((Join-Path $script:SafeRoot 'startup') + '\', [StringComparison]::OrdinalIgnoreCase)) { [IO.File]::Delete([string]$e.Undo.From) }
+    Write-SafeList 'removed.json' @($all | Where-Object { $_.Id -ne $Id })
+}
+
+function Get-ScanLists {
+    $drives = @(foreach ($d in [IO.DriveInfo]::GetDrives()) { try { if ($d.DriveType -in 'Fixed', 'Removable' -and $d.IsReady) { [pscustomobject]@{ Id = $d.Name.Substring(0, 2); Label = [string]$d.VolumeLabel; Usb = ($d.DriveType -eq 'Removable'); Used = [double]($d.TotalSize - $d.TotalFreeSpace) } } } catch {} })
+    [pscustomobject]@{ Shield = (Get-ScanShield); Drives = $drives; Kept = @(Read-SafeList 'kept.json'); Removed = @(Read-SafeList 'removed.json') }
+}
+
+# Windows restarts at once and scans before anything else has started
+function Start-OfflineScan { Start-MpWDOScan -ErrorAction Stop }
+
+# ------------------------------------------------------------- hiding places --
+
+# Where malware hides and how it switches the protection off. These are RigCare's own rules:
+# the engine of Defender looks at files, this looks at the places that start them. Few false
+# alarms matter more than many rules, so a program with a valid signature is left alone nearly
+# everywhere. bad = almost surely harmful, maybe = some normal programs do it too, info = good to know.
+
+# Only the functions of this first part read or change Windows, so a test can swap them.
+
+# Not with Get-Item: for a key with thousands of others beside it, that takes half a second each time
+function Open-HideKey([string]$Path) {
+    $m = [regex]::Match($Path, '^(HKLM:|HKCU:|Registry::HKEY_USERS)\\(.+)$', 'IgnoreCase')
+    if (-not $m.Success) { return $null }
+    $root = switch ($m.Groups[1].Value) { 'HKLM:' { [Microsoft.Win32.Registry]::LocalMachine } 'HKCU:' { [Microsoft.Win32.Registry]::CurrentUser } default { [Microsoft.Win32.Registry]::Users } }
+    try { return $root.OpenSubKey($m.Groups[2].Value) } catch { return $null }
+}
+
+function Read-HideKey([string]$Path) {
+    $k = Open-HideKey $Path
+    if (-not $k) { return }
+    try {
+        foreach ($n in $k.GetValueNames()) {
+            [pscustomobject]@{ Name = $(if ($n) { $n } else { '(default)' }); Value = $k.GetValue($n, $null, 'DoNotExpandEnvironmentNames'); Type = [string]$k.GetValueKind($n) }
+        }
+    } finally { $k.Close() }
+}
+
+function Read-HideSubs([string]$Path) {
+    $k = Open-HideKey $Path
+    if ($k) { try { $k.GetSubKeyNames() } finally { $k.Close() } }
+}
+
+function Write-HideValue([string]$Path, [string]$Name, $Value, [string]$Type) {
+    if ($Type -eq 'Binary') { $Value = [byte[]]@($Value) } elseif ($Type -eq 'MultiString') { $Value = [string[]]@($Value) }
+    if ($Name -ne '(default)') { Write-Reg $Path $Name $Value $Type; return }
+    if (-not (Test-Path -LiteralPath $Path)) { [void](New-Item -Path $Path -Force -ErrorAction Stop) }
+    $k = (Get-Item -LiteralPath $Path -ErrorAction Stop).OpenSubKey('', $true)
+    try { $k.SetValue('', $Value, $Type) } finally { $k.Close() }
+}
+
+function Remove-HideValue([string]$Path, [string]$Name) { Remove-Reg $Path $Name }
+
+# Is there such a file on a drive of this PC? A folder in the network can take very long to
+# answer, so it is not asked.
+function Test-HideFile([string]$Path) {
+    if ($Path -notmatch '^[A-Za-z]:\\') { return $false }
+    $d = $Path.Substring(0, 2)
+    if (-not $script:HideDrives.ContainsKey($d)) { $script:HideDrives[$d] = ((New-Object IO.DriveInfo $d).DriveType -notin 'Network', 'NoRootDirectory') }
+    return ($script:HideDrives[$d] -and [IO.File]::Exists($Path))
+}
+
+function Test-HideSigned([string]$Path) {
+    try {
+        # A file that is only in the cloud would be downloaded for this
+        if ([int][IO.File]::GetAttributes($Path) -band 0x401000) { return $false }
+        return ((Get-AuthenticodeSignature -LiteralPath $Path -ErrorAction Stop).Status -eq 'Valid')
+    } catch { return $false }
+}
+
+# The files of a folder. $Sub: also those one folder deeper.
+function Read-HideFolder([string]$Dir, [string]$Filter = '*', [string]$Sub = '') {
+    if ($Dir -notmatch '^[A-Za-z]:\\') { return }
+    try { $d = New-Object IO.DirectoryInfo $Dir; if (-not $d.Exists) { return }; $d.GetFiles($Filter) | ForEach-Object { $_.FullName } } catch { return }
+    if (-not $Sub) { return }
+    try { $kids = $d.GetDirectories() } catch { return }
+    foreach ($k in $kids) {
+        if ($k.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        if ($Sub -eq 'all') { Read-HideFolder $k.FullName $Filter 'all' } else { try { $k.GetFiles($Filter) | ForEach-Object { $_.FullName } } catch {} }
+    }
+}
+
+# The usual way makes ? out of letters that are not in the letters of this Windows. This one does not.
+function Get-HideShellLink([string]$Path) { $i = $Path.LastIndexOf('\'); return (New-Object -ComObject Shell.Application).NameSpace($Path.Substring(0, $i)).ParseName($Path.Substring($i + 1)).GetLink }
+
+function Read-HideLink([string]$Path) {
+    if (-not $script:HideShell) { $script:HideShell = New-Object -ComObject WScript.Shell }
+    $l = $script:HideShell.CreateShortcut($Path)
+    try {
+        $r = [pscustomobject]@{ Target = [string]$l.TargetPath; Line = [string]$l.Arguments }
+        if (-not $r.Target -or ($r.Target + $r.Line).Contains('?')) { try { $g = Get-HideShellLink $Path; if ($g -and $g.Path) { $r.Target = [string]$g.Path; $r.Line = [string]$g.Arguments } } catch {} }
+        return $r
+    } finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($l) }
+}
+
+function Write-HideLink([string]$Path, [string]$Line) {
+    $all = $Path + (Read-HideLink $Path).Target + $Line; $own = [Text.Encoding]::Default
+    if ($own.GetString($own.GetBytes($all)) -cne $all) {
+        $g = Get-HideShellLink $Path; if (-not $g) { throw 'The shortcut cannot be read.' }
+        $g.Arguments = $Line; $g.Save(); return
+    }
+    if (-not $script:HideShell) { $script:HideShell = New-Object -ComObject WScript.Shell }
+    $l = $script:HideShell.CreateShortcut($Path)
+    try { $l.Arguments = $Line; $l.Save() } finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($l) }
+}
+
+function Move-HideFile([string]$From, [string]$To) { [IO.File]::Move($From, $To) }
+
+function Read-HideTasks {
+    foreach ($t in @(Get-ScheduledTask -ErrorAction Stop)) {
+        if ([string]$t.State -eq 'Disabled') { continue }
+        foreach ($a in @($t.Actions)) { if ($a.Execute) { [pscustomobject]@{ Path = [string]$t.TaskPath; Name = [string]$t.TaskName; Run = [string]$a.Execute; Line = [string]$a.Arguments } } }
+    }
+}
+
+function Test-HideTaskOn([string]$Path, [string]$Name) { return ([string](Get-ScheduledTask -TaskPath $Path -TaskName $Name -ErrorAction Stop).State -ne 'Disabled') }
+
+function Set-HideTask([string]$Path, [string]$Name, [bool]$On) {
+    if ($On) { [void](Enable-ScheduledTask -TaskPath $Path -TaskName $Name -ErrorAction Stop) } else { [void](Disable-ScheduledTask -TaskPath $Path -TaskName $Name -ErrorAction Stop) }
+}
+
+# Services and drivers that are not switched off, read from the registry: faster, and it also shows the drivers
+function Read-HideServices {
+    $root = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Services')
+    try {
+        foreach ($n in $root.GetSubKeyNames()) {
+            $k = $null; $p = $null
+            try {
+                $k = $root.OpenSubKey($n)
+                $run = [string]$k.GetValue('ImagePath')
+                if (-not $run -or [int]$k.GetValue('Start', 4) -ge 4) { continue }
+                $dll = ''
+                if ($run -match 'svchost') { try { $p = $k.OpenSubKey('Parameters'); if ($p) { $dll = [string]$p.GetValue('ServiceDll') } } catch {} }
+                [pscustomobject]@{ Name = $n; Title = [string]$k.GetValue('DisplayName'); Run = $run; Dll = $dll }
+            } catch {} finally { if ($p) { $p.Close() }; if ($k) { $k.Close() } }
+        }
+    } finally { $root.Close() }
+}
+
+function Read-HideService([string]$Name) {
+    $s = Get-CimInstance Win32_BaseService -Filter ("Name='{0}'" -f $Name.Replace('\', '\\').Replace("'", "\'")) -ErrorAction Stop
+    if (-not $s) { return $null }
+    return [pscustomobject]@{ Start = [string]$s.StartMode; On = ($s.State -eq 'Running'); Driver = ([string]$s.ServiceType -match 'Driver'); Cim = $s }
+}
+
+function Set-HideService([string]$Name, [string]$Start, [bool]$On) {
+    $s = Read-HideService $Name
+    if (-not $s) { throw 'The service is not there any more.' }
+    $mode = switch ($Start) { 'Auto' { 'Automatic' } default { $Start } }
+    $r = Invoke-CimMethod -InputObject $s.Cim -MethodName ChangeStartMode -Arguments @{ StartMode = $mode } -OperationTimeoutSec 20 -ErrorAction Stop
+    if ([int]$r.ReturnValue -ne 0) { throw ('Windows did not change the service (code {0}).' -f $r.ReturnValue) }
+    # A driver stays until the next restart: taking it away from a running Windows is not safe
+    if ($s.Driver -or $On -eq $s.On) { return }
+    try { [void](Invoke-CimMethod -InputObject $s.Cim -MethodName $(if ($On) { 'StartService' } else { 'StopService' }) -OperationTimeoutSec 20 -ErrorAction Stop) } catch {}
+}
+
+function Read-HideProcesses {
+    Get-CimInstance Win32_Process -Property Name, ExecutablePath -ErrorAction Stop | ForEach-Object { [string]$_.ExecutablePath } | Where-Object { $_ } | Sort-Object -Unique
+}
+
+# Orders that Windows itself starts when something happens (WMI). Nearly no PC at home has one.
+function Read-HideEvents {
+    $a = @{ Namespace = 'root/subscription'; ErrorAction = 'Stop' }
+    foreach ($x in @(Get-CimInstance @a -ClassName CommandLineEventConsumer)) { [pscustomobject]@{ Class = 'CommandLineEventConsumer'; Name = [string]$x.Name; Run = [string]$x.ExecutablePath; Text = [string]$x.CommandLineTemplate } }
+    foreach ($x in @(Get-CimInstance @a -ClassName ActiveScriptEventConsumer)) { [pscustomobject]@{ Class = 'ActiveScriptEventConsumer'; Name = [string]$x.Name; Run = [string]$x.ScriptFileName; Text = [string]$x.ScriptText } }
+}
+
+function Remove-HideEvent([string]$Class, [string]$Name) {
+    $a = @{ Namespace = 'root/subscription'; ErrorAction = 'Stop' }
+    $all = @(Get-CimInstance @a -ClassName __FilterToConsumerBinding)
+    $mine = @($all | Where-Object { $_.Consumer.Name -eq $Name -and $_.Consumer.CimSystemProperties.ClassName -eq $Class })
+    # What it waits for goes too, but only when nothing else uses it
+    $wait = @($mine | ForEach-Object { [string]$_.Filter.Name })
+    $used = @($all | Where-Object { $mine -notcontains $_ } | ForEach-Object { [string]$_.Filter.Name })
+    foreach ($b in $mine) { Remove-CimInstance -InputObject $b -ErrorAction Stop }
+    foreach ($c in @(Get-CimInstance @a -ClassName $Class | Where-Object { $_.Name -eq $Name })) { Remove-CimInstance -InputObject $c -ErrorAction Stop }
+    foreach ($f in @(Get-CimInstance @a -ClassName __EventFilter | Where-Object { $wait -contains $_.Name -and $used -notcontains $_.Name })) { Remove-CimInstance -InputObject $f -ErrorAction Stop }
+}
+
+# Who protects this PC. Other: another antivirus or firewall is active ($null: Windows does not tell).
+function Read-HideShield {
+    if ($script:HideShield) { return $script:HideShield }
+    $r = [pscustomobject]@{ Other = $null; Wall = $false; Live = $null }
+    $on = { param($c) @(Get-CimInstance -Namespace 'root/SecurityCenter2' -ClassName $c -ErrorAction Stop | Where-Object { $_.displayName -notmatch '^(Windows|Microsoft) Defender' -and (([int]$_.productState -shr 12) -band 0xF) -eq 1 }).Count -gt 0 }
+    try { $r.Other = & $on 'AntiVirusProduct' } catch {}
+    try { $r.Wall = & $on 'FirewallProduct' } catch {}
+    try { $r.Live = [bool](Get-MpComputerStatus -ErrorAction Stop).RealTimeProtectionEnabled } catch { $r.Live = $false }
+    $script:HideShield = $r
+    return $r
+}
+
+# Without admin rights Windows gives a sentence here instead of the list
+function Read-HideExclusions {
+    $p = Get-MpPreference -ErrorAction Stop
+    foreach ($k in 'Path', 'Extension', 'Process', 'IpAddress') {
+        foreach ($v in @($p.('Exclusion' + $k))) { if ($v -and $v -notmatch '^N/A') { [pscustomobject]@{ Kind = $k; Value = [string]$v } } }
+    }
+}
+
+function Remove-HideExclusion([string]$Kind, [string]$Value) {
+    $a = @{ ErrorAction = 'Stop' }; $a['Exclusion' + $Kind] = $Value
+    Remove-MpPreference @a
+}
+
+# The networks this PC is in now for which the firewall of Windows is off
+function Read-HideWall {
+    if ([string](Get-Service -Name MpsSvc -ErrorAction Stop).Status -ne 'Running') { return 'all networks' }
+    $now = @(Get-NetConnectionProfile -ErrorAction Stop | ForEach-Object { if ([string]$_.NetworkCategory -like 'Domain*') { 'Domain' } else { [string]$_.NetworkCategory } } | Select-Object -Unique)
+    if (-not $now.Count) { return }
+    Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop | Where-Object { $now -contains $_.Name -and [string]$_.Enabled -eq 'False' } | ForEach-Object { [string]$_.Name }
+}
+
+function Get-HideHostsPath {
+    $d = [string](Get-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters' 'DataBasePath')
+    if (-not $d) { $d = '%SystemRoot%\System32\drivers\etc' }
+    return (Join-Path ([Environment]::ExpandEnvironmentVariables($d)) 'hosts')
+}
+
+# Letter for letter as the bytes are (28591), so every other line stays exactly as it was
+function Read-HideHosts { return [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes((Get-HideHostsPath))) }
+
+function Write-HideHosts([string]$Text) {
+    $f = Get-HideHostsPath
+    $was = [IO.File]::GetAttributes($f)
+    if ($was -band [IO.FileAttributes]::ReadOnly) { [IO.File]::SetAttributes($f, [IO.FileAttributes]::Normal) }
+    try { [IO.File]::WriteAllBytes($f, [Text.Encoding]::GetEncoding(28591).GetBytes($Text)) } finally { if ($was -band [IO.FileAttributes]::ReadOnly) { [IO.File]::SetAttributes($f, $was) } }
+}
+
+# Which of these accounts can be used and are admins
+function Read-HideAdmins([string[]]$Names) {
+    $admins = @()
+    try { $admins = @(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop | ForEach-Object { [string]$_.SID }) }
+    catch { $admins = @(([ADSI]('WinNT://./' + (New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544').Translate([Security.Principal.NTAccount]).Value.Split('\')[-1])).Invoke('Members') | ForEach-Object { (New-Object Security.Principal.SecurityIdentifier ([byte[]]([ADSI]$_).InvokeGet('objectSid')), 0).Value }) }
+    foreach ($n in $Names) { $u = Get-LocalUser -Name $n -ErrorAction SilentlyContinue; if ($u -and $u.Enabled -and $admins -contains $u.SID.Value) { $n } }
+}
+
+# A PC of a company or school: there, rules made by its admins are normal
+function Test-HideCompany {
+    try { if ((Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).PartOfDomain) { return $true } } catch {}
+    return (@(Read-HideSubs 'HKLM:\SYSTEM\CurrentControlSet\Control\CloudDomainJoin\JoinInfo').Count -gt 0)
+}
+
+# ------------------------------------------------------------ small helpers --
+
+# Programs of Windows that run what other files or orders tell them
+$script:HideTools = '^(powershell|powershell_ise|pwsh|mshta|wscript|cscript|rundll32|regsvr32|cmd|conhost|forfiles)$'
+$script:HideScripts = 'ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|bat|cmd|sct'
+# Names of Windows files that only belong in the Windows folder
+$script:HideNames = @('svchost', 'csrss', 'lsass', 'winlogon', 'services', 'explorer', 'dwm', 'conhost', 'dllhost', 'taskhostw', 'taskhost', 'runtimebroker', 'spoolsv', 'smss', 'wininit', 'sihost', 'fontdrvhost', 'ctfmon', 'userinit', 'logonui', 'rundll32', 'regsvr32')
+
+function Start-Hide {
+    $script:HideDrives = @{}; $script:HideShell = $null; $script:HideShield = $null
+    $u = $script:U; $win = $env:SystemRoot.TrimEnd('\')
+    $sf = $u.Reg + '\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders'
+    $load = [string](Read-HideValue $sf '{374DE290-123F-4565-9164-39C4925E467B}').Value; if (-not $load) { $load = Join-Path $u.Profile 'Downloads' }
+    $docs = [string](Read-HideValue $sf 'Personal').Value; if (-not $docs) { $docs = Join-Path $u.Profile 'Documents' }
+    $public = if ($env:PUBLIC) { $env:PUBLIC } else { Join-Path $env:SystemDrive 'Users\Public' }
+    $script:HideAt = [pscustomobject]@{
+        Win = $win; Downloads = $load; Documents = $docs; Public = $public
+        Programs = @($env:ProgramFiles, ${env:ProgramFiles(x86)} | Where-Object { $_ })
+        # A program that starts by itself from here is unusual
+        Drop = @($u.Temp, (Join-Path $u.Local 'Temp'), $load, $public, "$win\Temp", "$env:SystemDrive\PerfLogs")
+        # In these, only what lies there directly: programs make themselves a folder
+        Root = @($u.Local, $u.Roaming, (Join-Path $u.Profile 'AppData\LocalLow'), $env:ProgramData)
+        Startup = @("$($u.Roaming)\Microsoft\Windows\Start Menu\Programs\Startup", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp")
+    }
+}
+
+function Read-HideValue([string]$Path, [string]$Name) {
+    foreach ($v in @(Read-HideKey $Path)) { if ($v.Name -eq $Name) { return $v } }
+    return $null
+}
+
+# The same place in the same words, whoever looks: it is also part of the key
+function Get-HidePlace([string]$Path) {
+    if ($Path.StartsWith($script:U.Reg + '\', 'OrdinalIgnoreCase')) { return ('HKEY_CURRENT_USER' + $Path.Substring($script:U.Reg.Length)) }
+    return ($Path -replace '^HKLM:', 'HKEY_LOCAL_MACHINE')
+}
+
+function Test-HideIn([string]$Path, $Dirs) {
+    foreach ($d in $Dirs) { if ($d -and $Path.StartsWith($d.TrimEnd('\') + '\', 'OrdinalIgnoreCase')) { return $true } }
+    return $false
+}
+
+# Places where any program can put a file and few programs live
+function Test-HideDrop([string]$Path) {
+    if ($Path -match '^[A-Za-z]:\\\$Recycle\.Bin\\' -or (Test-HideIn $Path $script:HideAt.Drop)) { return $true }
+    $i = $Path.LastIndexOf('\')
+    return ($i -gt 0 -and $script:HideAt.Root -contains $Path.Substring(0, $i))
+}
+
+function Test-HideLoose([string]$Path) { return ((Test-HideDrop $Path) -or (Test-HideIn $Path (@((Join-Path $script:U.Profile 'AppData')) + $script:HideAt.Root))) }
+
+# The full path of a program, from all the ways Windows writes it
+function Get-HideFull([string]$Path) {
+    $p = $Path.Trim().Trim('"').Replace('/', '\') -replace '^\\\?\?\\|^\\\\\?\\', ''
+    $p = $p -replace '^\\?SystemRoot\\', ($script:HideAt.Win + '\') -replace '^(system32|syswow64)\\', ($script:HideAt.Win + '\$1\')
+    if ($p -and -not $p.Contains('\')) {
+        foreach ($d in 'System32', '', 'System32\WindowsPowerShell\v1.0', 'SysWOW64') {
+            foreach ($e in '', '.exe') { $f = (Join-Path $script:HideAt.Win $d).TrimEnd('\') + '\' + $p + $e; if (Test-HideFile $f) { return $f } }
+        }
+        return $p
+    }
+    if ($p -match '~|\\\.') { try { $p = [IO.Path]::GetFullPath($p) } catch {} }
+    return $p
+}
+
+function Expand-HideText([string]$Text) {
+    $u = $script:U
+    foreach ($x in @(@('%LOCALAPPDATA%', $u.Local), @('%APPDATA%', $u.Roaming), @('%USERPROFILE%', $u.Profile), @('%TEMP%', $u.Temp), @('%TMP%', $u.Temp))) {
+        if ($Text.IndexOf($x[0], [StringComparison]::OrdinalIgnoreCase) -ge 0) { $Text = [regex]::Replace($Text, [regex]::Escape($x[0]), ([string]$x[1]).Replace('$', '$$'), 'IgnoreCase') }
+    }
+    return [Environment]::ExpandEnvironmentVariables($Text)
+}
+
+# Takes a command apart: the program, its name without .exe, and what it is told to do
+function Split-HideCommand([string]$Text) {
+    $t = (Expand-HideText $Text).Trim(); $exe = $t; $line = ''
+    $m = [regex]::Match($t, '^"([^"]+)"(.*)$', 'Singleline')
+    if (-not $m.Success) { $m = [regex]::Match($t, '^([^\s\\/:"]+)(\s.*|)$', 'Singleline') }
+    if (-not $m.Success) { $m = [regex]::Match($t, '^(\S+\\(?:powershell|pwsh|cmd|mshta|wscript|cscript|rundll32|regsvr32|conhost))(\s.*|)$', 'Singleline, IgnoreCase') }
+    if (-not $m.Success) { $m = [regex]::Match($t, ('^(.+?\.(?:exe|com|scr|pif|sys|dll|{0}))(?=[\s,"]|$)(.*)$' -f $script:HideScripts), 'Singleline, IgnoreCase') }
+    if ($m.Success) { $exe = $m.Groups[1].Value; $line = $m.Groups[2].Value.Trim() }
+    $exe = Get-HideFull $exe
+    return [pscustomobject]@{ Exe = $exe; Base = (($exe -replace '^.*\\', '') -replace '\.(exe|com)$', '').ToLowerInvariant(); Line = $line }
+}
+
+# What a tool of Windows is told to do: bad, maybe or nothing. The words are put together from
+# pieces, so that this file does not look like the thing it looks for.
+function Test-HideOrder([string]$Base, [string]$Line) {
+    $t = $Line -replace '[\^`]', ''
+    if ($Base -match '^(mshta|rundll32|regsvr32)$') {
+        if ($t -match ('(?i)(java|vb)' + 'script:') -or ($Base -ne 'rundll32' -and $t -match '(?i)https?:/')) { return 'bad' }
+        # With these three files it only opens a website
+        return $(if ($t -match '(?i)https?:/' -and $t -notmatch '(?i)\b(url|ieframe|shell32)(\.dll)?["\s,]') { 'maybe' } else { '' })
+    }
+    $quiet = $t -match '(?i)([-/]w(i[a-z]*)?\s+["'']?(h(id[a-z]*)?|1)\b|--headless\b)'
+    $coded = $t -match ('(?i)(\s|^)[-/]e(c|n[a-z]*)?\s+["'']?[a-z0-9+/=]{60,}|From' + 'Base64')
+    $net = $t -match ('(?i)(\bDown' + 'load(String|File|Data)|\b(iwr|irm|curl|wget)\b|Invoke-(Web|Rest)|Bits' + 'Transfer|\bbits' + 'admin|\burl' + 'cache|Net\.WebClient|\bXML' + 'HTTP)')
+    $kept = $t -match '(?i)(HK(CU|LM):|Registry::|\bgp\b|Get-ItemProperty|\breg(\.exe)?\s+query)'
+    $go = $t -match ('(?i)(\bi' + 'ex\b|Invoke-Ex' + 'pression|Invoke-Item|(^|[\s;|&("''{])(saps|start|start-process)\s|script' + 'block|Assembly\]|(^|[\s;|({])&&?\s*["'']?[$%a-z(])')
+    if ($coded) { return $(if ($quiet) { 'bad' } else { 'maybe' }) }
+    # Only asking a website for something (a changing home address, the weather) is normal. Running what comes back is not.
+    if ($net -and $go) { return $(if ($quiet) { 'bad' } else { 'maybe' }) }
+    if ($kept -and $quiet -and $t -match ('(?i)(\bi' + 'ex\b|Invoke-Ex' + 'pression)')) { return 'bad' }
+    return ''
+}
+
+# Files that a command line names, with one of these endings
+function Get-HideNamed([string]$Line, [string]$Ends) {
+    foreach ($m in [regex]::Matches($Line, ('"([A-Za-z]:\\[^"]+\.(?:{0}))"|([A-Za-z]:\\[^"|<>*?:]+?\.(?:{0}))(?=[\s,;''")]|$)' -f $Ends), 'IgnoreCase')) { Get-HideFull ($m.Groups[1].Value + $m.Groups[2].Value) }
+}
+
+# A program with the name of a Windows file in a folder where Windows does not have it
+function Test-HideFake([string]$Path) {
+    $i = $Path.LastIndexOf('\')
+    if ($i -lt 3 -or $script:HideNames -notcontains ($Path.Substring($i + 1) -replace '\.exe$', '')) { return $false }
+    if (-not (Test-HideIn $Path @($script:HideAt.Win))) { return ($Path -notmatch '^[A-Za-z]:\\(Windows\.old|\$WINDOWS)') }
+    $in = $Path.Substring($script:HideAt.Win.Length + 1)
+    if (-not $in.Contains('\')) { return ($in -ne 'explorer.exe') }
+    return ($in -match '^(Temp|Fonts|Debug|Help|Media|Tasks|Tracing|Web|Cursors|Logs|Prefetch)\\')
+}
+
+# The same rules for everything that starts by itself. $null: nothing wrong with it.
+function Get-HideVerdict([string]$Command) {
+    $c = Split-HideCommand $Command
+    $new = { param($l, $n, $d, $f) [pscustomobject]@{ Level = $l; Name = $n; Does = $d; File = $f } }
+    if ((Test-HideFake $c.Exe) -and (Test-HideFile $c.Exe)) {
+        $n = [IO.Path]::GetFileName($c.Exe)
+        $d = 'Malware takes the name of a Windows file so that nobody wonders about it in Task Manager. The real one is only in the Windows folder.'
+        if (Test-HideSigned $c.Exe) { return (& $new 'maybe' ('A copy of ' + $n + ' starts by itself') ($d + ' This copy has a valid signature, so it can also be part of a normal program.') $c.Exe) }
+        return (& $new 'bad' ($n + ' is not the real one') $d $c.Exe)
+    }
+    $tool = $c.Base -match $script:HideTools
+    $isScript = $c.Exe -match ('\.({0})$' -f $script:HideScripts)
+    if ($tool -or $isScript) {
+        $how = if ($tool) { Test-HideOrder $c.Base $c.Line } else { '' }
+        $ends = $script:HideScripts + $(if ($c.Base -match '^(rundll32|regsvr32)$') { '|dll|ocx|cpl|dat|tmp' } else { '' })
+        $file = ''
+        # Tidying up after itself (del, rmdir) is not starting something
+        if ($c.Line -notmatch '(?i)(^|[\s&"])(del|erase|rd|rmdir)\s') {
+            foreach ($f in @($(if ($isScript) { $c.Exe }) + @(Get-HideNamed $c.Line $ends) | Where-Object { $_ })) { if ((Test-HideLoose $f) -and (Test-HideFile $f)) { $file = $f; break } }
+            if (-not $file -and $tool) { foreach ($f in @(Get-HideNamed $c.Line 'exe|scr|com|pif')) { if ((Test-HideDrop $f) -and (Test-HideFile $f)) { $file = $f; break } } }
+        }
+        if ($how -eq 'bad') { return (& $new 'bad' 'A hidden command starts by itself' 'It gives a tool of Windows hidden or downloaded orders. Malware does this to come back after every start of the PC. Normal programs almost never do it.' $file) }
+        if ($how) { return (& $new 'maybe' 'A command with hidden orders starts by itself' 'It gives a tool of Windows orders that are coded or come from the internet. Malware often does this. Some tools for companies and scripts made by hand do it too.' $file) }
+        if ($file -and -not (Test-HideSigned $file)) { return (& $new 'maybe' ('The script ' + [IO.Path]::GetFileName($file) + ' starts by itself') 'A script can do everything on this PC that you can do, and malware often puts one in this folder. Some tools and scripts made by hand are there too.' $file) }
+        return $null
+    }
+    if (((Test-HideDrop $c.Exe) -or ($c.Exe -match '\.(exe|com|scr|pif|jar)$' -and (Test-HideIn $c.Exe $script:HideAt.Startup))) -and (Test-HideFile $c.Exe) -and -not (Test-HideSigned $c.Exe)) {
+        return (& $new 'maybe' ('The unknown program ' + [IO.Path]::GetFileName($c.Exe) + ' starts by itself') 'It has no valid signature that says who made it, and it is in a folder where malware often puts itself. Some small free tools do this too.' $c.Exe)
+    }
+    return $null
+}
+
+function Get-HideShort([string]$Text, [int]$Max = 160) { $t = ($Text -replace '\s+', ' ').Trim(); if ($t.Length -gt $Max) { return ($t.Substring(0, $Max) + '...') }; return $t }
+
+function New-Hide([string]$Key, [string]$Level, [string]$Name, [string]$What, [string]$Does, [string]$Where, [string]$File = '', [string]$FixText = '', [string]$FixSay = '', $Fix = $null) {
+    [pscustomobject]@{ Key = $Key; Level = $Level; Name = $Name; What = $What; Does = $Does; Where = $Where; File = $File; FixText = $FixText; FixSay = $FixSay; Fix = $Fix }
+}
+
+# One change of the registry. Old: what was found, so that a value that changed since is left alone.
+function New-HideSet([string]$Path, [string]$Name, $Old, [bool]$Gone, $Value = '', [string]$Type = 'String') {
+    [pscustomobject]@{ Path = $Path; Name = $Name; Old = [string]$Old; Gone = $Gone; Value = $Value; Type = $Type }
+}
+
+function New-HideReg($Sets) { [pscustomobject]@{ Kind = 'reg'; Sets = @($Sets) } }
+
+# --------------------------------------------------------------- the checks --
+
+function Find-HideDefender {
+    $s = Read-HideShield
+    $pol = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender'; $off = 'Dis' + 'able'
+    if ($s.Other -eq $false) {
+        $sets = @(foreach ($x in @(@($pol, 'AntiSpyware'), @($pol, 'AntiVirus'), @("$pol\Real-Time Protection", 'RealtimeMonitoring'), @("$pol\Real-Time Protection", 'BehaviorMonitoring'), @("$pol\Real-Time Protection", 'OnAccessProtection'), @("$pol\Real-Time Protection", 'IOAVProtection'))) {
+            $v = Read-HideValue $x[0] ($off + $x[1])
+            if ($v -and [string]$v.Value -eq '1') { New-HideSet $x[0] ($off + $x[1]) $v.Value $true }
+        })
+        if ($sets.Count) {
+            $names = (@($sets | ForEach-Object { $_.Name }) -join ', ')
+            New-Hide ('defender|policy|' + $names) $(if ($s.Live) { 'info' } else { 'maybe' }) 'A rule switches the virus protection off' `
+                $(if ($s.Live) { 'There is a rule that switches parts of Microsoft Defender off. Its live protection still runs.' } else { 'Microsoft Defender does not protect this PC live, and a rule keeps it that way.' }) `
+                'Malware does this so that nothing stops it. Some tweak tools do it too, on purpose.' ((Get-HidePlace $pol) + ': ' + $names) '' 'Remove' `
+                'RigCare deletes this rule. The protection comes back by itself or after a restart. You can undo it.' (New-HideReg $sets)
+        } elseif (-not $s.Live) {
+            New-Hide 'defender|off' 'maybe' 'The live virus protection is off' 'Microsoft Defender does not check files while you use them, and no other antivirus is active.' `
+                'Malware switches it off so that nothing stops it. If you did it yourself, switch it on again when you are done.' 'Windows Security > Virus & threat protection > Manage settings'
+        }
+    }
+    $wide = @($env:SystemDrive, $script:HideAt.Win, "$($script:HideAt.Win)\System32", $script:HideAt.Public, (Split-Path -Parent $script:U.Profile), $script:U.Profile, (Join-Path $script:U.Profile 'AppData'), $script:U.Temp, "$($script:HideAt.Win)\Temp") + $script:HideAt.Root
+    $list = @()
+    # With another antivirus Defender does not run and has no answer
+    try { $list = @(Read-HideExclusions) } catch { if ($s.Other -eq $false) { throw } }
+    foreach ($e in $list) {
+        $v = $e.Value; $level = 'info'
+        $p = ((Expand-HideText $v) -replace '[\\*]+$', '') -replace '(?i)^([A-Z]:\\Users)\\\*(?=\\|$)', $script:U.Profile.Replace('$', '$$')
+        if ($e.Kind -eq 'Path') {
+            if ($wide -contains $p -or $p -eq '' -or $p -match '(?i)\\(powershell|pwsh|cmd|mshta|wscript|cscript|rundll32|regsvr32)\.exe$') { $level = 'bad' }
+            elseif ($p -match '^[A-Za-z]:$' -or $script:HideAt.Programs -contains $p) { $level = 'maybe' }
+        } elseif ($e.Kind -eq 'Extension') { if ($v.TrimStart('*', '.') -match '^(exe|dll|scr|com|sys|msi|ps1|bat|cmd|vbs|hta)?$') { $level = 'bad' } }
+        elseif ($e.Kind -eq 'Process') { if (($p -replace '^.*\\', '') -match '^(powershell|pwsh|cmd|mshta|wscript|cscript|rundll32|regsvr32|explorer|svchost)(\.exe)?$|^(\.exe)?$') { $level = 'bad' } }
+        $kind = switch ($e.Kind) { 'Path' { 'this place' } 'Extension' { 'all files with this ending' } 'Process' { 'everything this program opens' } default { 'this internet address' } }
+        New-Hide ('exclusion|{0}|{1}' -f $e.Kind, $v) $level $(if ($level -eq 'info') { 'Defender leaves something out: ' + (Get-HideShort $v 60) } else { 'Defender does not look at ' + (Get-HideShort $v 60) }) `
+            ('Microsoft Defender is told to leave out {0}: {1}' -f $kind, $v) `
+            $(if ($level -eq 'info') { 'Some people set this up for games or work folders. Malware does it too, so that its files are not found.' } else { 'This is so wide that malware can work there without being seen. Malware sets this up right after it gets in.' }) `
+            'Windows Security > Virus & threat protection > Exclusions' '' 'Remove' 'Defender looks there again. If you need it, you can add it again in Windows Security.' ([pscustomobject]@{ Kind = 'exclusion'; What = $e.Kind; Value = $v })
+    }
+}
+
+function Find-HideWall {
+    if ((Read-HideValue 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' 'EnableLUA').Value -eq 0) {
+        New-Hide 'uac|off' 'maybe' 'Windows does not ask before admin changes' 'The question "Do you want to allow this app to make changes" is switched off completely.' `
+            'Every program you start gets full power over this PC without asking. Malware switches it off, and some old guides tell people to do it.' 'Search in the Start menu for: Change User Account Control settings'
+    }
+    if ((Read-HideShield).Wall) { return }
+    $off = @(Read-HideWall)
+    if ($off.Count) {
+        New-Hide ('firewall|' + ($off -join ',')) 'maybe' 'The firewall is off' ('The Windows firewall is off for the network this PC is in now ({0}), and no other firewall is active.' -f ($off -join ', ')) `
+            'Other devices in the same network can reach this PC more easily. Malware switches it off, and some people do it when a game does not connect.' 'Windows Security > Firewall & network protection'
+    }
+}
+
+function Test-HidePublicIp([string]$Text) {
+    $ip = $null
+    if (-not [Net.IPAddress]::TryParse($Text, [ref]$ip)) { return $false }
+    if ($ip.IsIPv4MappedToIPv6) { $ip = $ip.MapToIPv4() }
+    $b = $ip.GetAddressBytes()
+    if ($b.Length -eq 16) { return (($b[0] -band 0xE0) -eq 0x20) }
+    return -not ($b[0] -in 0, 10, 127 -or $b[0] -ge 224 -or ($b[0] -eq 169 -and $b[1] -eq 254) -or ($b[0] -eq 172 -and $b[1] -ge 16 -and $b[1] -le 31) -or ($b[0] -eq 192 -and $b[1] -eq 168) -or ($b[0] -eq 100 -and $b[1] -ge 64 -and $b[1] -le 127))
+}
+
+# Some editors put these three bytes at the start of a file. They are not part of the first line.
+$script:HideBom = [string][char]0xEF + [char]0xBB + [char]0xBF
+
+# Long lists that block ads and telemetry are normal: only these names are looked at
+function Find-HideHosts {
+    $text = Read-HideHosts
+    if ($text.StartsWith($script:HideBom, 'Ordinal')) { $text = $text.Substring(3) }
+    $big = 'google|gmail|youtube|facebook|instagram|paypal|amazon|ebay|netflix|microsoft|live|outlook|hotmail|office|apple|icloud|yahoo|steampowered|steamcommunity|discord|discordapp|epicgames|roblox|twitch|battle|riotgames|whatsapp|coinbase|binance|twitter'
+    $guard = 'malwarebytes|kaspersky|avast|avg|avira|bitdefender|eset|mcafee|norton|symantec|sophos|virustotal|drweb|f-secure|trendmicro|emsisoft|hitmanpro'
+    $isBig = '^((www|mail|accounts?|login|signin|store|m|checkout)\.)?({0})\.(com|net|tv|[a-z]{{2}}|com?\.[a-z]{{2}})$|^login\.microsoftonline\.com$' -f $big
+    $isGuard = '^((www|updates?|downloads?|definitions?|liveupdate)\.)*({0})\.(com|net|org|[a-z]{{2}})$|(^|\.)windowsupdate\.(com|microsoft\.com)$|^([a-z0-9]+\.)*(update|delivery\.mp|definitionupdates)\.microsoft\.com$' -f $guard
+    $sent = @(); $cut = @(); $names = @(); $shut = @(); $end = -1
+    # Finds the names first and then the line around each: some of these files have 100000 lines
+    foreach ($m in [regex]::Matches($text, ('\b(?:{0}|{1}|windowsupdate|microsoftonline)\.' -f $big, $guard), 'IgnoreCase, CultureInvariant')) {
+        if ($m.Index -lt $end) { continue }
+        $from = $text.LastIndexOfAny([char[]]"`r`n", $m.Index) + 1
+        $end = $text.IndexOfAny([char[]]"`r`n", $m.Index); if ($end -lt 0) { $end = $text.Length }
+        $line = $text.Substring($from, $end - $from)
+        $w = @(($line -replace '#.*$', '').Trim() -split '\s+')
+        if ($w.Count -lt 2) { continue }
+        # Two addresses of Google itself: they switch the safe search on for children
+        if ($w[0] -in '216.239.38.119', '216.239.38.120') { continue }
+        $public = Test-HidePublicIp $w[0]
+        $b = @($w[1..($w.Count - 1)] | Where-Object { $_ -match $isBig }); $g = @($w[1..($w.Count - 1)] | Where-Object { $_ -match $isGuard })
+        if ($public -and $b.Count) { $sent += $line; $names += @($b | ForEach-Object { $_ + ' to ' + $w[0] }) }
+        elseif ($g.Count) { $cut += $line; $shut += $g }
+    }
+    $list = { param($x) $x = @($x | Select-Object -Unique); (@($x | Select-Object -First 3) -join ', ') + $(if ($x.Count -gt 3) { ' and {0} more' -f ($x.Count - 3) } else { '' }) }
+    $say = 'RigCare puts a # before {0} of the hosts file, so Windows does not read {1} any more. Every other line stays, and you can undo it.'
+    $lines = { param($n) if ($n -eq 1) { $say -f 'this line', 'it' } else { $say -f ('these {0} lines' -f $n), 'them' } }
+    if ($sent.Count) {
+        New-Hide ('hosts|sent|' + ($sent -join ';')) 'bad' 'Well-known websites are sent to another address' ('A file of Windows (hosts) sends {0}.' -f (& $list $names)) `
+            'You type the right address and land on another server, which can show a copy of the page and take your password. Malware does this. A few people do it by hand to reach a blocked website.' `
+            (Get-HideHostsPath) '' 'Remove' (& $lines $sent.Count) ([pscustomobject]@{ Kind = 'hosts'; Lines = $sent })
+    }
+    if ($cut.Count) {
+        New-Hide ('hosts|cut|' + ($cut -join ';')) 'maybe' 'Update or antivirus websites are blocked' ('A file of Windows (hosts) blocks {0}.' -f (& $list $shut)) `
+            'Then Windows or your antivirus does not get its updates. Malware does this to stay unseen. Some tweak tools do it on purpose to stop Windows Update.' `
+            (Get-HideHostsPath) '' 'Remove' (& $lines $cut.Count) ([pscustomobject]@{ Kind = 'hosts'; Lines = $cut })
+    }
+}
+
+function Find-HideProxy {
+    $k = $script:U.Reg + '\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+    $on = Read-HideValue $k 'ProxyEnable'; $to = Read-HideValue $k 'ProxyServer'; $auto = Read-HideValue $k 'AutoConfigURL'
+    $level = if (Test-HideCompany) { 'info' } else { 'maybe' }
+    $does = 'The one who runs it can see and change where you go. Malware uses this to show ads or read along. VPNs, ad blockers and companies use it too.'
+    if ($on -and [string]$on.Value -eq '1' -and [string]$to.Value) {
+        New-Hide ('proxy|' + $to.Value) $level 'Your internet goes through a proxy' ('Browsers and apps send everything through {0}.' -f (Get-HideShort $to.Value)) $does 'Settings > Network & internet > Proxy' '' 'Switch off' `
+            'RigCare switches the proxy off. Its address stays saved, and you can undo it.' (New-HideReg (New-HideSet $k 'ProxyEnable' $on.Value $false 0 'DWord'))
+    }
+    if ($auto -and [string]$auto.Value) {
+        New-Hide ('proxyscript|' + $auto.Value) $level 'A script decides how you go on the internet' ('Browsers and apps ask {0} which way to take.' -f (Get-HideShort $auto.Value)) $does 'Settings > Network & internet > Proxy' '' 'Switch off' `
+            'RigCare takes the address of this script away. You can undo it.' (New-HideReg (New-HideSet $k 'AutoConfigURL' $auto.Value $true))
+    }
+}
+
+function Find-HideStart {
+    $cv = 'SOFTWARE\Microsoft\Windows\CurrentVersion'; $u = $script:U.Reg
+    $keys = @("HKLM:\$cv\Run", "HKLM:\$cv\RunOnce", "HKLM:\$cv\Policies\Explorer\Run", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce",
+              "$u\$cv\Run", "$u\$cv\RunOnce", "$u\$cv\Policies\Explorer\Run", "$u\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows")
+    # Switched off in Task Manager or on the page Startup apps
+    $off = { param($r, $sub, $n) $a = Read-HideValue "$r\$cv\Explorer\StartupApproved\$sub" $n; $a -and $a.Value -is [byte[]] -and $a.Value.Length -and ($a.Value[0] -band 1) }
+    foreach ($k in $keys) {
+        foreach ($v in @(Read-HideKey $k)) {
+            if ($k -like '*NT\CurrentVersion\Windows' -and $v.Name -notin 'Load', 'Run') { continue }
+            $run = [string]$v.Value
+            if (-not $run) { continue }
+            $h = Get-HideVerdict $run
+            if (-not $h) { continue }
+            if ($h.Level -ne 'bad' -and $k -like '*\CurrentVersion\Run' -and (& $off $(if ($k -like 'HKLM:*') { 'HKLM:' } else { $u }) $(if ($k -like '*\WOW6432Node\*') { 'Run32' } else { 'Run' }) $v.Name)) { continue }
+            $at = Get-HidePlace $k
+            New-Hide ('run|{0}|{1}|{2}' -f $at, $v.Name, $run) $h.Level $h.Name ('It starts with Windows under the name "{0}": {1}' -f $v.Name, (Get-HideShort $run)) $h.Does ($at + ', ' + $v.Name) $h.File 'Remove' `
+                ('RigCare takes "{0}" off the list of programs that start with Windows. You can undo it.' -f $v.Name) (New-HideReg (New-HideSet $k $v.Name $v.Value $true))
+        }
+    }
+    foreach ($d in $script:HideAt.Startup) {
+        foreach ($f in @(Read-HideFolder $d)) {
+            $n = [IO.Path]::GetFileName($f); $run = '"' + $f + '"'
+            if ($n -eq 'desktop.ini') { continue }
+            if ($n -like '*.lnk') { $l = Read-HideLink $f; if (-not $l.Target) { continue }; $run = ('"{0}" {1}' -f $l.Target, $l.Line).Trim() }
+            $h = Get-HideVerdict $run
+            if (-not $h) { continue }
+            if ($h.Level -ne 'bad' -and (& $off $(if (Test-HideIn $f @($script:U.Roaming)) { $u } else { 'HKLM:' }) 'StartupFolder' $n)) { continue }
+            # A small .bat made by hand in this folder is common
+            if ($h.Level -eq 'maybe' -and $n -match '\.(bat|cmd|ps1)$') { $h.Level = 'info' }
+            New-Hide ('startup|{0}|{1}' -f $f, $run) $h.Level $h.Name ('It is in the Startup folder as "{0}"{1}' -f $n, $(if ($n -like '*.lnk') { ' and starts: ' + (Get-HideShort $run) } else { ', so it starts with Windows.' })) $h.Does $f `
+                $(if ($h.File -eq $f) { '' } else { $h.File }) 'Remove' ('RigCare moves "{0}" out of the Startup folder into its own safe folder. You can undo it.' -f $n) ([pscustomobject]@{ Kind = 'file'; From = $f })
+        }
+    }
+}
+
+function Find-HideTasks {
+    foreach ($t in @(Read-HideTasks)) {
+        $run = ('"{0}" {1}' -f $t.Run.Trim('"'), $t.Line).Trim()
+        $h = Get-HideVerdict $run
+        if (-not $h) { continue }
+        New-Hide ('task|{0}{1}|{2}' -f $t.Path, $t.Name, $run) $h.Level $h.Name ('Windows starts it by itself through the scheduled task "{0}": {1}' -f $t.Name, (Get-HideShort $run)) $h.Does ('Task Scheduler, ' + $t.Path + $t.Name) $h.File 'Switch off' `
+            ('RigCare switches the scheduled task "{0}" off. It is not deleted, and you can undo it.' -f $t.Name) ([pscustomobject]@{ Kind = 'task'; Path = $t.Path; Name = $t.Name })
+    }
+}
+
+# Programs to control a PC from far away: service or file name, and what people call it
+$script:HideRemote = [ordered]@{ 'anydesk' = 'AnyDesk'; 'teamviewer' = 'TeamViewer'; 'screenconnect|connectwisecontrol' = 'ScreenConnect'; 'rustdesk' = 'RustDesk'; '^atera' = 'Atera'; 'splashtop|^SRService' = 'Splashtop'
+    'ultraviewer' = 'UltraViewer'; 'logmein(?!.*hamachi)' = 'LogMeIn'; 'gotoassist|gotoresolve' = 'GoTo Resolve'; 'supremo' = 'Supremo'; 'netsupport|^client32' = 'NetSupport'; '^dwag' = 'DWService'; 'mesh ?agent' = 'MeshCentral'
+    '^action1' = 'Action1'; '^rutserv|rmanservice' = 'Remote Utilities'; 'remoting_host|chromoting' = 'Chrome Remote Desktop'; 'tvnserver|winvnc|uvnc|vncserver' = 'VNC'; 'aeroadmin' = 'AeroAdmin'; 'remotepc' = 'RemotePC'; 'ninjarmm' = 'NinjaOne'; 'syncro' = 'Syncro' }
+
+function Find-HideServices {
+    $seen = @{}
+    # Most of them are plain Windows files: those are passed over quickly
+    $plain = '(?i)^"?(\\SystemRoot|%SystemRoot%|system32|{0})\\?[^"]*?\.(sys|exe)("|\s|$)' -f [regex]::Escape($script:HideAt.Win)
+    foreach ($s in @(Read-HideServices)) {
+        $h = $null; $run = $s.Run
+        if ($run -notmatch $plain -or $run -match '(?i)\\(Temp|Fonts|Debug|Tasks)\\|(powershell|pwsh|cmd|mshta|wscript|cscript|rundll32|regsvr32|conhost)(\.exe)?["\s]') { $h = Get-HideVerdict $run }
+        if (-not $h -and $s.Dll -and -not (Test-HideIn (Expand-HideText $s.Dll) @($script:HideAt.Win))) { $h = Get-HideVerdict ('"' + $s.Dll + '"'); if ($h) { $run = $s.Dll } }
+        $title = if ($s.Title -and -not $s.Title.StartsWith('@')) { $s.Title } else { $s.Name }
+        if ($h) {
+            New-Hide ('service|{0}|{1}' -f $s.Name, $run) $h.Level $h.Name ('It runs in the background as the service "{0}": {1}' -f $title, (Get-HideShort $run)) $h.Does ('Services, ' + $s.Name) $h.File 'Switch off' `
+                ('RigCare switches "{0}" off, so it does not start any more. If it is a driver or cannot be stopped now, it runs until you restart the PC. It is not deleted, and you can undo it.' -f $title) ([pscustomobject]@{ Kind = 'service'; Name = $s.Name })
+            continue
+        }
+        if ($run -match $plain) { continue }
+        $exe = (Split-HideCommand $run).Exe; $leaf = $exe -replace '^.*\\', ''
+        foreach ($p in $script:HideRemote.Keys) {
+            if (($s.Name -notmatch $p -and $leaf -notmatch $p) -or $seen[$p]) { continue }
+            $seen[$p] = 1; $n = $script:HideRemote[$p]
+            New-Hide ('remote|{0}|{1}' -f $n, $exe) 'info' ($n + ' can control this PC from far away') ('{0} runs in the background all the time.' -f $n) `
+                'This is fine when you or your company set it up. If somebody on the phone asked you to install it, uninstall it now: with it, that person can use your PC and see your bank pages.' $exe $exe
+            break
+        }
+    }
+}
+
+function Find-HideProcesses {
+    foreach ($p in @(Read-HideProcesses)) {
+        $f = Get-HideFull $p
+        if (-not (Test-HideFake $f) -or -not (Test-HideFile $f) -or (Test-HideSigned $f)) { continue }
+        $n = [IO.Path]::GetFileName($f)
+        New-Hide ('process|' + $f) 'bad' ($n + ' runs now and is not the real one') ('A program with the name of a Windows file runs from another folder: {0}' -f $f) `
+            'Malware takes the name of a Windows file so that nobody wonders about it in Task Manager. The real one is only in the Windows folder.' $f $f
+    }
+}
+
+function Find-HideEvents {
+    foreach ($e in @(Read-HideEvents)) {
+        # An example that old Windows versions brought along
+        if ($e.Name -eq 'BVTConsumer' -and $e.Text -match 'KernCap\.vbs') { continue }
+        $level = 'maybe'; $file = ''
+        if ($e.Class -like 'Command*') {
+            $run = if ($e.Text) { $e.Text } else { '"' + $e.Run + '"' }
+            $c = Split-HideCommand $run; $h = Get-HideVerdict $run
+            if ($h) { $file = $h.File; if ($h.Level -eq 'bad') { $level = 'bad' } }
+            elseif ($c.Base -notmatch $script:HideTools -and (Test-HideIn $c.Exe (@($script:HideAt.Win) + $script:HideAt.Programs))) { continue }
+        } else { $run = $e.Run + ' ' + $e.Text; if ((Test-HideOrder 'powershell' ('-w 1 ' + $e.Text)) -eq 'bad') { $level = 'bad' } }
+        New-Hide ('event|{0}|{1}|{2}' -f $e.Class, $e.Name, $run) $level 'A hidden order waits inside Windows' ('Windows runs this by itself when something happens, under the name "{0}": {1}' -f $e.Name, (Get-HideShort $run)) `
+            'This place is hard to find, so malware uses it to come back. A few tools of PC makers and companies use it too.' ('WMI, root\subscription, ' + $e.Class + ', ' + $e.Name) $file 'Remove' `
+            'RigCare deletes this order and what it waits for. This cannot be undone.' ([pscustomobject]@{ Kind = 'event'; Class = $e.Class; Name = $e.Name; Run = $run })
+    }
+}
+
+function Find-HideDebugger {
+    $nt = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $door = 'sethc', 'utilman', 'osk', 'magnify', 'narrator', 'displayswitch', 'atbroker'
+    $guard = 'MsMpEng|MpCmdRun|NisSrv|SecurityHealth\w*|smartscreen|mbam\w*|avast\w*|avg\w*|avp\w*|bdagent|vsserv|egui|ekrn|mcshield|norton\w*|ns|hitmanpro\w*|autoruns\w*|taskmgr'
+    foreach ($s in @(Read-HideSubs "$nt\Image File Execution Options")) {
+        $n = $s -replace '\.exe$', ''; $isDoor = $door -contains $n
+        if (-not $isDoor -and $n -notmatch ('^({0})$' -f $guard)) { continue }
+        $k = "$nt\Image File Execution Options\$s"; $v = Read-HideValue $k 'Debugger'
+        if (-not $v -or -not [string]$v.Value) { continue }
+        $c = Split-HideCommand ([string]$v.Value)
+        # Process Explorer and programs like it put themselves in the place of Task Manager
+        if ($n -eq 'taskmgr' -and ($c.Base -match '^(procexp|processhacker|systeminformer|taskexplorer)' -or ((Test-HideIn $c.Exe $script:HideAt.Programs) -and (Test-HideFile $c.Exe) -and (Test-HideSigned $c.Exe)))) { continue }
+        $file = if ((Test-HideIn $c.Exe @($script:HideAt.Win)) -or -not (Test-HideFile $c.Exe)) { '' } else { $c.Exe }
+        New-Hide ('debugger|{0}|{1}' -f $s, $v.Value) 'bad' $(if ($isDoor) { 'The sign-in screen has a back door' } else { $s + ' cannot start' }) ('When Windows wants to start {0}, this starts instead: {1}' -f $s, (Get-HideShort $v.Value)) `
+            $(if ($isDoor) { 'This tool can be opened on the sign-in screen, so somebody at this PC or far away gets in without your password.' } else { 'Malware does this so that the program that could find it does not open. Some tools that remove Defender do it too.' }) `
+            ((Get-HidePlace $k) + ', Debugger') $file 'Remove' ('RigCare deletes this setting, so {0} starts normally again. You can undo it.' -f $s) (New-HideReg (New-HideSet $k 'Debugger' $v.Value $true))
+    }
+    foreach ($s in @(Read-HideSubs "$nt\SilentProcessExit")) {
+        $k = "$nt\SilentProcessExit\$s"; $v = Read-HideValue $k 'MonitorProcess'
+        if (-not $v -or -not [string]$v.Value) { continue }
+        $c = Split-HideCommand ([string]$v.Value)
+        if (Test-HideIn $c.Exe (@($script:HideAt.Win) + $script:HideAt.Programs)) { continue }
+        New-Hide ('exit|{0}|{1}' -f $s, $v.Value) 'maybe' ('A program starts each time {0} closes' -f $s) ('When {0} closes, Windows starts: {1}' -f $s, (Get-HideShort $v.Value)) 'Malware uses this rare setting to come back. Programmers use it to look for errors.' `
+            ((Get-HidePlace $k) + ', MonitorProcess') $(if (Test-HideFile $c.Exe) { $c.Exe } else { '' }) 'Remove' 'RigCare deletes this setting. You can undo it.' (New-HideReg (New-HideSet $k 'MonitorProcess' $v.Value $true))
+    }
+}
+
+function Find-HideSignIn {
+    $nt = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion'; $sys = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'; $u = $script:U.Reg; $win = $script:HideAt.Win
+    foreach ($x in @(@("HKLM:\$nt\Winlogon", 'Shell', 'explorer.exe'), @("HKLM:\$nt\Winlogon", 'Userinit', "$win\system32\userinit.exe,"), @("$u\$nt\Winlogon", 'Shell', ''), @("$u\$nt\Winlogon", 'Userinit', ''), @("HKLM:\$sys", 'Shell', ''), @("$u\$sys", 'Shell', ''))) {
+        $v = Read-HideValue $x[0] $x[1]
+        if (-not $v -or -not ([string]$v.Value).Trim(' ', ',')) { continue }
+        $good = if ($x[1] -eq 'Shell') { @('explorer.exe', 'explorer', "$win\explorer.exe") } else { @('userinit.exe', 'userinit', "$win\system32\userinit.exe", "$win\system32\userinit") }
+        $more = @((Expand-HideText ([string]$v.Value)) -split ',' | ForEach-Object { $_.Trim().Trim('"') } | Where-Object { $_ -and $good -notcontains $_ })
+        if (-not $more.Count) { continue }
+        # Some people start a game launcher or another desktop instead: those are in Program Files and signed
+        $exe = @($more | ForEach-Object { (Split-HideCommand $_).Exe })
+        $known = @($exe | Where-Object { -not ((Test-HideIn $_ $script:HideAt.Programs) -and (Test-HideFile $_) -and (Test-HideSigned $_)) }).Count -eq 0
+        $file = @($exe | Where-Object { -not (Test-HideIn $_ @($win)) -and (Test-HideFile $_) })[0]
+        $set = if ($x[2]) { New-HideSet $x[0] $x[1] $v.Value $false $x[2] $v.Type } else { New-HideSet $x[0] $x[1] $v.Value $true }
+        New-Hide ('signin|{0}|{1}|{2}' -f (Get-HidePlace $x[0]), $x[1], $v.Value) $(if ($known) { 'maybe' } else { 'bad' }) 'Something else starts when you sign in' ('Windows should only open the desktop here, but it starts: {0}' -f (Get-HideShort $v.Value)) `
+            'Malware adds itself here because it then starts before everything else, also in safe mode. Only a few people set up another program here on purpose.' ((Get-HidePlace $x[0]) + ', ' + $x[1]) ([string]$file) 'Remove' `
+            'RigCare puts back what Windows normally has here. You can undo it.' (New-HideReg $set)
+    }
+    foreach ($k in "HKLM:\$nt\Windows", 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Windows') {
+        $on = Read-HideValue $k 'LoadAppInit_DLLs'; $v = Read-HideValue $k 'AppInit_DLLs'
+        if (-not $on -or [string]$on.Value -ne '1' -or -not ([string]$v.Value).Trim()) { continue }
+        # Old graphics drivers do this with signed files
+        $dll = @(([string]$v.Value).Trim() -split $(if ($v.Value -match '["~]|\\Program') { '[,;]' } else { '[\s,;]+' }) | ForEach-Object { Get-HideFull (Expand-HideText $_) } | Where-Object { (Test-HideFile $_) -and -not (Test-HideSigned $_) })
+        if (-not $dll.Count) { continue }
+        New-Hide ('appinit|{0}|{1}' -f (Get-HidePlace $k), $v.Value) 'maybe' 'A file is loaded into every program' ('Windows loads this into every program with a window: {0}' -f (Get-HideShort $v.Value)) 'Malware uses this old setting to read along everywhere. A few old drivers and tools use it too.' `
+            ((Get-HidePlace $k) + ', AppInit_DLLs') $dll[0] 'Switch off' 'RigCare switches this old setting off. The list stays, and you can undo it.' (New-HideReg (New-HideSet $k 'LoadAppInit_DLLs' $on.Value $false 0 'DWord'))
+    }
+    $k = "HKLM:\$nt\Winlogon\SpecialAccounts\UserList"
+    $names = @(Read-HideKey $k | Where-Object { [string]$_.Value -eq '0' } | ForEach-Object { $_.Name })
+    if ($names.Count) {
+        foreach ($n in @(Read-HideAdmins $names)) {
+            New-Hide ('account|' + $n) 'maybe' ('A hidden admin account: ' + $n) ('The account "{0}" can change everything on this PC, but the sign-in screen does not show it.' -f $n) `
+                'Malware and callers with bad plans make such an account to come back later. Some programs and companies make one too.' ((Get-HidePlace $k) + ', ' + $n)
+        }
+    }
+}
+
+# What Windows does when a program is opened
+function Find-HideOpen {
+    $u = $script:U.Reg + '\Software\Classes'; $good = '"%1" %*'
+    $does = 'Then another program always runs first, whatever you open. Malware does this so that it cannot be avoided.'
+    foreach ($c in 'exefile', 'comfile', 'batfile', 'cmdfile') {
+        foreach ($r in 'HKLM:\SOFTWARE\Classes', $u) {
+            $k = "$r\$c\shell\open\command"; $v = Read-HideValue $k '(default)'
+            if (-not $v -or (([string]$v.Value).Trim() -replace '\s+', ' ') -in '', $good, '%1 %*') { continue }
+            if ($c -in 'batfile', 'cmdfile') { $s = Split-HideCommand ([string]$v.Value); if ($s.Base -in 'cmd', 'wt' -and $s.Line -match '%1' -and -not (Test-HideOrder 'cmd' $s.Line)) { continue } }
+            $f = (Split-HideCommand ([string]$v.Value)).Exe
+            New-Hide ('open|{0}|{1}' -f (Get-HidePlace $k), $v.Value) 'bad' 'Another program runs first when you open something' ('Every time you open a .{0} file, Windows starts: {1}' -f $c.Substring(0, 3), (Get-HideShort $v.Value)) $does (Get-HidePlace $k) `
+                $(if ((Test-HideFile $f) -and -not (Test-HideIn $f @($script:HideAt.Win))) { $f } else { '' }) 'Remove' 'RigCare puts back what Windows normally has here. You can undo it.' (New-HideReg (New-HideSet $k '(default)' $v.Value $false $good 'String'))
+        }
+    }
+    foreach ($r in 'HKLM:\SOFTWARE\Classes', $u) {
+        $v = Read-HideValue "$r\.exe" '(default)'
+        if ($v -and [string]$v.Value -and $v.Value -ne 'exefile') {
+            New-Hide ('open|{0}|{1}' -f (Get-HidePlace "$r\.exe"), $v.Value) 'bad' 'Windows opens programs in a wrong way' ('Files that end in .exe do not belong to Windows here, but to "{0}".' -f (Get-HideShort $v.Value)) $does (Get-HidePlace "$r\.exe") '' 'Remove' `
+                'RigCare puts back what Windows normally has here. You can undo it.' (New-HideReg (New-HideSet "$r\.exe" '(default)' $v.Value $false 'exefile' 'String'))
+        }
+    }
+    # Two parts of Windows that start with admin rights: normally the user has no settings of his own for them
+    foreach ($c in 'ms-settings', 'mscfile') {
+        $k = "$u\$c\shell\open\command"; $v = Read-HideValue $k '(default)'
+        if (-not $v -or -not [string]$v.Value) { continue }
+        $sets = @(New-HideSet $k '(default)' $v.Value $true); $e = Read-HideValue $k 'DelegateExecute'
+        if ($e) { $sets += New-HideSet $k 'DelegateExecute' $e.Value $true }
+        $f = (Split-HideCommand ([string]$v.Value)).Exe
+        New-Hide ('open|{0}|{1}' -f (Get-HidePlace $k), $v.Value) 'bad' 'A trick to get admin rights without asking' ('A part of Windows that runs as admin starts this instead: {0}' -f (Get-HideShort $v.Value)) 'Malware does this to get full power over the PC without the question from Windows. Normal programs do not do it.' `
+            (Get-HidePlace $k) $(if ((Test-HideFile $f) -and -not (Test-HideIn $f @($script:HideAt.Win))) { $f } else { '' }) 'Remove' 'RigCare deletes this setting, so Windows uses its own again. You can undo it.' (New-HideReg $sets)
+    }
+}
+
+function Find-HidePolicies {
+    $level = $null
+    foreach ($b in @(@('Chrome', 'Google\Chrome'), @('Edge', 'Microsoft\Edge'), @('Brave', 'BraveSoftware\Brave'))) {
+        foreach ($r in 'HKLM:\SOFTWARE\Policies', ($script:U.Reg + '\Software\Policies')) {
+            $k = $r + '\' + $b[1]
+            foreach ($v in @(Read-HideKey "$k\ExtensionInstallForcelist")) {
+                if (-not [string]$v.Value) { continue }
+                if (-not $level) { $level = if (Test-HideCompany) { 'info' } else { 'maybe' } }
+                $id = ([string]$v.Value -split ';')[0]
+                New-Hide ('extension|{0}|{1}' -f (Get-HidePlace $k), $v.Value) $level ('{0} is forced to use an extension' -f $b[0]) ('A rule installs the extension {0} in {1}, and you cannot remove it there.' -f $id, $b[0]) `
+                    'Bad extensions do this to stay, and can read every page you open. Some antivirus programs, companies and schools do it too.' ((Get-HidePlace "$k\ExtensionInstallForcelist") + ', ' + $v.Name) '' 'Remove' `
+                    ('RigCare deletes this rule. {0} takes the extension away after it is opened again. You can undo it.' -f $b[0]) (New-HideReg (New-HideSet "$k\ExtensionInstallForcelist" $v.Name $v.Value $true))
+            }
+            $page = @(foreach ($n in 'HomepageLocation', 'NewTabPageLocation', 'DefaultSearchProviderSearchURL') { $v = Read-HideValue $k $n; if ($v -and [string]$v.Value -match '^\s*(https?:|www\.)') { [pscustomobject]@{ Key = $k; Name = $n; Value = $v.Value } } }) +
+                    @(Read-HideKey "$k\RestoreOnStartupURLs" | Where-Object { [string]$_.Value -match '^\s*(https?:|www\.)' } | ForEach-Object { [pscustomobject]@{ Key = "$k\RestoreOnStartupURLs"; Name = $_.Name; Value = $_.Value } })
+            if (-not $page.Count) { continue }
+            $urls = @($page | ForEach-Object { [string]$_.Value } | Select-Object -Unique) -join ', '
+            New-Hide ('page|{0}|{1}' -f (Get-HidePlace $k), $urls) 'info' ('A rule sets the start page or search of {0}' -f $b[0]) ('{0} has to use {1}, and you cannot change it there.' -f $b[0], (Get-HideShort $urls)) `
+                'Adware does this to earn money with your searches. Companies and schools do it too.' (Get-HidePlace $k) '' 'Remove' ('RigCare deletes this rule, so you can choose again in {0}. You can undo it.' -f $b[0]) `
+                (New-HideReg @($page | ForEach-Object { New-HideSet $_.Key $_.Name $_.Value $true }))
+        }
+    }
+}
+
+# Only shortcuts with the name of the browser itself: one that is called like a website is meant to open it
+function Find-HideShortcuts {
+    $u = $script:U; $menu = 'Microsoft\Windows\Start Menu'; $quick = Join-Path $u.Roaming 'Microsoft\Internet Explorer\Quick Launch'
+    $all = @(Read-HideFolder $u.Desktop '*.lnk') + @(Read-HideFolder (Join-Path $script:HideAt.Public 'Desktop') '*.lnk') + @(Read-HideFolder $quick '*.lnk') + @(Read-HideFolder "$quick\User Pinned\TaskBar" '*.lnk') +
+           @(Read-HideFolder (Join-Path $u.Roaming $menu) '*.lnk' 'all') + @(Read-HideFolder (Join-Path $env:ProgramData $menu) '*.lnk' 'all')
+    foreach ($f in $all) {
+        if ([IO.Path]::GetFileNameWithoutExtension($f) -notmatch '^(.+ - )?(google chrome|chrome|chromium|microsoft edge|edge|brave|brave browser|mozilla firefox|firefox|opera|opera gx|opera browser|opera gx browser|vivaldi|internet explorer)( \(\d+\))?$') { continue }
+        $l = Read-HideLink $f
+        if ($l.Target -notmatch '\\(chrome|msedge|brave|firefox|opera|launcher|vivaldi|iexplore)\.exe$' -or $l.Line -match '(?i)--app(-id)?=') { continue }
+        $parts = @([regex]::Matches($l.Line, '(?:[^\s"]|"[^"]*")+') | ForEach-Object { $_.Value })
+        $site = @($parts | Where-Object { $_.Trim('"') -match '^(https?://|www\.)\S+$|^[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)*\.[a-z]{2,}(/\S*)?$' })
+        if (-not $site.Count) { continue }
+        $n = [IO.Path]::GetFileName($f); $line = @($parts | Where-Object { $site -notcontains $_ }) -join ' '
+        New-Hide ('shortcut|{0}|{1}' -f $f, $l.Line) 'maybe' 'A browser shortcut opens a website by itself' ('The shortcut "{0}" always opens {1}.' -f ($n -replace '\.lnk$', ''), (Get-HideShort ($site -join ' '))) `
+            'Adware adds its page to the shortcut, so it comes back however often you change your start page. Some people add a page there by hand.' $f '' 'Remove' 'RigCare takes only this website out of the shortcut. You can undo it.' `
+            ([pscustomobject]@{ Kind = 'link'; Path = $f; Old = $l.Line; New = $line })
+    }
+}
+
+# Names that make a program look like a picture, a document or a video
+function Find-HideDoubles {
+    $turn = [string][char]0x202E; $n = 0
+    $a = '\.(pdf|docx?|xlsx?|pptx?|rtf|txt|jpe?g|png|gif|bmp|webp|mp4|mkv|avi|mov|wmv|mp3|wav)[\s_]*\.'
+    foreach ($d in @($script:HideAt.Downloads, $script:U.Desktop, $script:HideAt.Documents | Select-Object -Unique)) {
+        foreach ($f in @(Read-HideFolder $d '*' 'one')) {
+            $name = $f.Substring($f.LastIndexOf('\') + 1); $flip = $name.Contains($turn)
+            if (-not $flip -and $name -notmatch $a) { continue }
+            if ($name -notmatch '\.(exe|scr|com|pif|bat|cmd|js|jse|vbs|vbe|wsf|hta|cpl|msi|lnk)$') { continue }
+            if (-not $flip -and $name -notmatch ($a + '(exe|scr|com|pif|bat|cmd|js|jse|vbs|vbe|wsf|hta|cpl|msi|lnk)$')) { continue }
+            # Code of websites has names like viewer.pdf.js, and Windows itself makes report.pdf.lnk
+            if ($name -match '\.js$' -and -not $flip -and [IO.Path]::GetDirectoryName($f) -ne $d.TrimEnd('\')) { continue }
+            if ($name -like '*.lnk') { $c = Split-HideCommand ('"' + (Read-HideLink $f).Target + '"'); if ($c.Base -notmatch $script:HideTools) { continue } }
+            elseif (-not $flip -and (Test-HideSigned $f)) { continue }
+            $show = $name.Replace($turn, ''); $end = $name.Substring($name.LastIndexOf('.'))
+            # These small text files can also be somebody's own work
+            $level = if (-not $flip -and $end -in '.bat', '.cmd', '.js') { 'maybe' } else { 'bad' }
+            New-Hide ('name|' + $f) $level ('A program that looks like a normal file: ' + (Get-HideShort $show 60)) ('The name of this file makes it look like a picture, document or video, but it ends in {0}, so opening it runs a program.' -f $end) `
+                'This is a trick to make people open malware. Do not open it.' $f $f
+            if ((++$n) -ge 40) { return }
+        }
+    }
+}
+
+# Looks everywhere and gives back what it found. Changes nothing. A check that fails does not stop the others.
+function Get-HidingPlaces([scriptblock]$Tell) {
+    $checks = @(@('Looking at the virus protection', 'Find-HideDefender'), @('Looking at the firewall', 'Find-HideWall'), @('Looking for websites that are sent elsewhere', 'Find-HideHosts'), @('Looking at the way to the internet', 'Find-HideProxy'),
+                @('Looking at what starts with Windows', 'Find-HideStart'), @('Looking at the scheduled tasks', 'Find-HideTasks'), @('Looking at services and drivers', 'Find-HideServices'), @('Looking at what runs now', 'Find-HideProcesses'),
+                @('Looking for hidden orders', 'Find-HideEvents'), @('Looking for blocked programs', 'Find-HideDebugger'), @('Looking at the sign-in', 'Find-HideSignIn'), @('Looking at how programs are opened', 'Find-HideOpen'),
+                @('Looking at the rules of your browsers', 'Find-HidePolicies'), @('Looking at the browser shortcuts', 'Find-HideShortcuts'), @('Looking for misleading file names', 'Find-HideDoubles'))
+    $seen = New-Object System.Collections.Generic.HashSet[string]
+    Start-Hide
+    try {
+        foreach ($c in $checks) {
+            if (Test-JobStop) { break }
+            if ($Tell) { try { $null = & $Tell $c[0] } catch {} }
+            # One after the other, so what was found stays when the rest of a check fails
+            try { & $c[1] | ForEach-Object { if ($_ -and $_.Key -and $seen.Add($_.Key)) { $_ } } }
+            catch { if ($script:Sum) { $script:Sum.Failed += ($c[0] -replace '^Looking (at|for) ', '') } }
+        }
+    } finally { Stop-Hide }
+}
+
+function Stop-Hide { if ($script:HideShell) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($script:HideShell); $script:HideShell = $null } }
+
+# ------------------------------------------------------- one change and back --
+
+# Only these places in the registry are changed or put back, whatever a saved list says
+function Test-HideRegPlace([string]$Path) {
+    $root = @('HKLM:', $script:U.Reg | Where-Object { $Path.StartsWith($_ + '\', 'OrdinalIgnoreCase') })[0]
+    if (-not $root) { return $false }
+    return ($Path.Substring($root.Length + 1) -match ('^SOFTWARE\\((WOW6432Node\\)?Microsoft\\(Windows\\CurrentVersion\\(Run|RunOnce|Internet Settings|Policies\\(System|Explorer\\Run))|Windows NT\\CurrentVersion\\(Windows|Winlogon|(Image File Execution Options|SilentProcessExit)\\[^\\]+))' +
+        '|Policies\\(Microsoft\\Windows Defender(\\Real-Time Protection)?|(Google\\Chrome|Microsoft\\Edge|BraveSoftware\\Brave)(\\(ExtensionInstallForcelist|RestoreOnStartupURLs))?)|Classes\\(\.exe|(exefile|comfile|batfile|cmdfile|ms-settings|mscfile)\\shell\\open\\command))$'))
+}
+
+# Makes the changes one after the other and reads each one back. If one does not work, the ones
+# before it are put back. Gives back what is needed to undo all of them.
+function Set-HideReg($Sets) {
+    $back = @()
+    $one = {
+        param($s)
+        if ($s.Gone) { Remove-HideValue $s.Path $s.Name } else { Write-HideValue $s.Path $s.Name $s.Value $s.Type }
+        $v = Read-HideValue $s.Path $s.Name
+        if ($(if ($s.Gone) { $null -ne $v } else { -not $v -or [string]$v.Value -cne [string]$s.Value })) { throw 'Windows did not keep the change. Something on this PC may put it back.' }
+    }
+    try {
+        foreach ($s in @($Sets)) {
+            if (-not (Test-HideRegPlace $s.Path)) { throw 'This is not a place that RigCare changes.' }
+            $v = Read-HideValue $s.Path $s.Name
+            if (-not $v -and $s.Gone) { continue }
+            if ([string]$v.Value -cne [string]$s.Old) { throw 'It changed since it was found. Scan again.' }
+            $now = if ($s.Gone) { '' } else { [string]$s.Value }
+            $back = @($(if ($v) { New-HideSet $s.Path $s.Name $now $false $v.Value $v.Type } else { New-HideSet $s.Path $s.Name $now $true })) + $back
+            & $one $s
+        }
+    } catch { $e = $_; foreach ($b in $back) { try { & $one $b } catch {} }; throw $e }
+    return $back
+}
+
+# Puts a # before these lines of the hosts file, or takes it away again
+function Set-HideHosts([string[]]$Lines, [bool]$Mark) {
+    $want = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($l in $Lines) { [void]$want.Add($(if ($Mark) { $l } else { '# ' + $l })) }
+    $n = 0
+    $text = Read-HideHosts; $first = ''
+    if ($text.StartsWith($script:HideBom, 'Ordinal')) { $first = $script:HideBom; $text = $text.Substring(3) }
+    $parts = [regex]::Split($text, '(\r\n|\n|\r)')
+    for ($i = 0; $i -lt $parts.Length; $i += 2) { if ($want.Contains($parts[$i])) { $parts[$i] = if ($Mark) { '# ' + $parts[$i] } else { $parts[$i].Substring(2) }; $n++ } }
+    if (-not $n) { throw 'The lines are not there any more. Scan again.' }
+    $text = $first + [string]::Concat($parts)
+    Write-HideHosts $text
+    if ((Read-HideHosts) -cne $text) { throw 'Windows did not keep the change. Something on this PC may put it back.' }
+}
+
+function Get-HideWhy($Record) {
+    $e = $Record.Exception
+    while ($e.InnerException) { $e = $e.InnerException }
+    if ($e -is [UnauthorizedAccessException] -or $e -is [Security.SecurityException] -or ([string]$e.HResult) -in '-2147024891', '-2147217405') { return 'Windows did not allow it.' }
+    if ($Record.FullyQualifiedErrorId -eq $Record.Exception.Message) { return $Record.Exception.Message }    # one of the sentences from here
+    return ('Windows could not do it: ' + ([string]$e.Message).Trim())
+}
+
+# Does exactly the one change of a finding, looks if it worked, and says how to put it back
+function Repair-HidingPlace($Fix) {
+    Start-Hide
+    try {
+        $undo = $null
+        switch ([string]$Fix.Kind) {
+            'reg' {
+                $b = @(Set-HideReg $Fix.Sets)
+                if ($b.Count) { $undo = New-HideReg $b; $undo | Add-Member NoteProperty Sid ([string]$script:U.Sid) }
+            }
+            'exclusion' {
+                Remove-HideExclusion $Fix.What $Fix.Value
+                if (@(Read-HideExclusions | Where-Object { $_.Kind -eq $Fix.What -and $_.Value -eq $Fix.Value }).Count) { throw 'A rule on this PC keeps it, so Windows did not take it away.' }
+            }
+            'hosts' { Set-HideHosts @($Fix.Lines) $true; $undo = [pscustomobject]@{ Kind = 'hosts'; Lines = @($Fix.Lines) } }
+            'file' {
+                $from = [string]$Fix.From
+                if ($script:HideAt.Startup -notcontains [IO.Path]::GetDirectoryName($from)) { throw 'This is not a place that RigCare changes.' }
+                if (-not (Test-HideFile $from)) { throw 'It is not there any more.' }
+                if (-not (Test-PlainPath $from)) { throw 'The folder is a link to another place, so RigCare leaves it alone.' }
+                $to = Join-Path (Get-SafeFolder 'startup') ([guid]::NewGuid().ToString('N').Substring(0, 8) + ' ' + [IO.Path]::GetFileName($from))
+                Move-HideFile $from $to
+                if ((Test-HideFile $from) -or -not (Test-HideFile $to)) { throw 'Windows did not move it.' }
+                $undo = [pscustomobject]@{ Kind = 'file'; From = $to; To = $from }
+            }
+            'task' {
+                if (Test-HideTaskOn $Fix.Path $Fix.Name) {
+                    Set-HideTask $Fix.Path $Fix.Name $false
+                    if (Test-HideTaskOn $Fix.Path $Fix.Name) { throw 'Windows did not switch the task off.' }
+                    $undo = [pscustomobject]@{ Kind = 'task'; Path = [string]$Fix.Path; Name = [string]$Fix.Name }
+                }
+            }
+            'service' {
+                $s = Read-HideService $Fix.Name
+                if (-not $s) { throw 'The service is not there any more.' }
+                Set-HideService $Fix.Name 'Disabled' $false
+                if ([string](Read-HideService $Fix.Name).Start -ne 'Disabled') { throw 'Windows did not switch the service off.' }
+                $undo = [pscustomobject]@{ Kind = 'service'; Name = [string]$Fix.Name; Start = [string]$s.Start; On = [bool]$s.On }
+            }
+            'event' {
+                Remove-HideEvent $Fix.Class $Fix.Name
+                if (@(Read-HideEvents | Where-Object { $_.Class -eq $Fix.Class -and $_.Name -eq $Fix.Name }).Count) { throw 'Windows did not delete it.' }
+            }
+            'link' {
+                if ((Read-HideLink $Fix.Path).Line -cne [string]$Fix.Old) { throw 'It changed since it was found. Scan again.' }
+                Write-HideLink $Fix.Path $Fix.New
+                if ((Read-HideLink $Fix.Path).Line -cne [string]$Fix.New) { throw 'Windows did not change the shortcut.' }
+                $undo = [pscustomobject]@{ Kind = 'link'; Path = [string]$Fix.Path; Old = [string]$Fix.New; New = [string]$Fix.Old }
+            }
+            default { throw 'RigCare does not know this change.' }
+        }
+        return [pscustomobject]@{ Ok = $true; Why = ''; Undo = $undo }
+    } catch { return [pscustomobject]@{ Ok = $false; Why = (Get-HideWhy $_); Undo = $null } }
+    finally { Stop-Hide }
+}
+
+function Undo-HidingPlace($Undo) {
+    Start-Hide
+    try {
+        switch ([string]$Undo.Kind) {
+            'reg' {
+                # A setting of a person goes back to the same person, not to whoever is here now
+                foreach ($s in @($Undo.Sets)) {
+                    $m = [regex]::Match([string]$s.Path, '^(HKCU:|Registry::HKEY_USERS\\S-1-[\d-]+)(?=\\)')
+                    if (-not $m.Success) { continue }
+                    if ([string]$Undo.Sid -ne [string]$script:U.Sid) { return $false }
+                    $s.Path = $script:U.Reg + ([string]$s.Path).Substring($m.Length)
+                }
+                [void](Set-HideReg $Undo.Sets)
+            }
+            'hosts' { Set-HideHosts @($Undo.Lines) $false }
+            'file' {
+                # Only from the safe folder back into a Startup folder, and never over another file
+                if (-not (Test-HideIn ([string]$Undo.From) @((Join-Path $script:SafeRoot 'startup'))) -or $script:HideAt.Startup -notcontains [IO.Path]::GetDirectoryName([string]$Undo.To) -or (Test-HideFile $Undo.To) -or -not (Test-PlainPath ([string]$Undo.To))) { return $false }
+                Move-HideFile $Undo.From $Undo.To
+                return [bool](Test-HideFile $Undo.To)
+            }
+            'task' { Set-HideTask $Undo.Path $Undo.Name $true; return [bool](Test-HideTaskOn $Undo.Path $Undo.Name) }
+            'service' { Set-HideService $Undo.Name $Undo.Start ([bool]$Undo.On); return ([string](Read-HideService $Undo.Name).Start -eq [string]$Undo.Start) }
+            'link' {
+                if ((Read-HideLink $Undo.Path).Line -cne [string]$Undo.Old) { return $false }
+                Write-HideLink $Undo.Path $Undo.New
+                return ((Read-HideLink $Undo.Path).Line -ceq [string]$Undo.New)
+            }
+            default { return $false }
+        }
+        return $true
+    } catch { return $false }
+    finally { Stop-Hide }
+}
+
 # ---- a background worker of the window only needs the parts above
 if ($global:RigCareJob) { return }
 
@@ -7530,6 +9350,7 @@ $script:PageColors = @{
     apps    = @{ Tile = '#9657E8'; light = @('#8444D3', '#7030BC', '#EFE9FE'); dark = @('#C9ACFF', '#D9C6FF', '#3B2C55') }
     tweaks  = @{ Tile = '#D05A00'; light = @('#B04A00', '#963E00', '#FEE8DD'); dark = @('#F6A982', '#FEC1A4', '#4E2B19') }
     clean   = @{ Tile = '#059486'; light = @('#03766A', '#006357', '#DEF2EE'); dark = @('#86CEC2', '#A5DED5', '#193C37') }
+    scan    = @{ Tile = '#6A8A00'; light = @('#536C00', '#425700', '#EDF3D6'); dark = @('#BACD7C', '#CDDD9A', '#303919') }
     startup = @{ Tile = '#229944'; light = @('#017A2E', '#036525', '#E1F3E2'); dark = @('#91D09A', '#AEE0B4', '#203D25') }
     bloat   = @{ Tile = '#DE3C37'; light = @('#C62525', '#AE0A14', '#FFE9E6'); dark = @('#FFA196', '#FEBFB7', '#542521') }
     games   = @{ Tile = '#D83486'; light = @('#C01C74', '#A80063', '#FEE7F0'); dark = @('#FE9AC2', '#FFBAD4', '#522337') }
@@ -7555,6 +9376,7 @@ $script:Xaml = @'
     <Geometry x:Key="iApps">M5.8,4 H8.6 A1.8,1.8 0 0 1 10.4,5.8 V8.6 A1.8,1.8 0 0 1 8.6,10.4 H5.8 A1.8,1.8 0 0 1 4,8.6 V5.8 A1.8,1.8 0 0 1 5.8,4 Z M5.8,13.6 H8.6 A1.8,1.8 0 0 1 10.4,15.4 V18.2 A1.8,1.8 0 0 1 8.6,20.0 H5.8 A1.8,1.8 0 0 1 4,18.2 V15.4 A1.8,1.8 0 0 1 5.8,13.6 Z M15.4,13.6 H18.2 A1.8,1.8 0 0 1 20.0,15.4 V18.2 A1.8,1.8 0 0 1 18.2,20.0 H15.4 A1.8,1.8 0 0 1 13.6,18.2 V15.4 A1.8,1.8 0 0 1 15.4,13.6 Z M16.8,4 V10.4 M13.6,7.2 H20</Geometry>
     <Geometry x:Key="iTweaks">M4,8 H7.3 M12.7,8 H20 M7.3,8 A2.7,2.7 0 1 1 12.7,8 A2.7,2.7 0 1 1 7.3,8 Z M4,16 H11.3 M16.7,16 H20 M11.3,16 A2.7,2.7 0 1 1 16.7,16 A2.7,2.7 0 1 1 11.3,16 Z</Geometry>
     <Geometry x:Key="iClean">M19.8,4.2 L13.4,10.6 M9.9,9.2 L14.8,14.1 C14.6,17.2 12,19.7 8.4,20.2 L3.8,15.6 C4.3,12 6.8,9.4 9.9,9.2 Z M6.7,18.3 L9.2,15.6</Geometry>
+    <Geometry x:Key="iScan">M12,3.6 L18.9,6.1 V11.5 C18.9,15.9 16.1,18.9 12,20.5 C7.9,18.9 5.1,15.9 5.1,11.5 V6.1 Z M8.9,11.9 L11.1,14.1 L15.2,9.9</Geometry>
     <Geometry x:Key="iStartup">M12,3.6 V11.4 M7.4,6.2 A8.1,8.1 0 1 0 16.6,6.2</Geometry>
     <Geometry x:Key="iBloat">M4.4,7 H19.6 M9.2,7 V5.6 A1.6,1.6 0 0 1 10.8,4 H13.2 A1.6,1.6 0 0 1 14.8,5.6 V7 M6.4,7 L7.1,18.3 A2,2 0 0 0 9.1,20.2 H14.9 A2,2 0 0 0 16.9,18.3 L17.6,7 M10.2,11 V16 M13.8,11 V16</Geometry>
     <Geometry x:Key="iGames">M8,6.8 H16 A5.4,5.4 0 0 1 21.3,11.2 L22,15.2 A2.5,2.5 0 0 1 17.6,17.2 L16,15.2 H8 L6.4,17.2 A2.5,2.5 0 0 1 2,15.2 L2.7,11.2 A5.4,5.4 0 0 1 8,6.8 Z M8.2,9.6 V12.4 M6.8,11 H9.6 M15.4,11.8 H15.5 M17.4,10.2 H17.5</Geometry>
@@ -7833,6 +9655,24 @@ $script:Xaml = @'
       <StackPanel VerticalAlignment="Center"><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="Medium" LineHeight="20" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
         <TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}" MaxWidth="660" HorizontalAlignment="Left"/></StackPanel></DockPanel></Border></DataTemplate>
 
+    <!-- something the virus scan found: what it is, and Keep or Remove -->
+    <DataTemplate x:Key="FindRow"><Border Style="{StaticResource Row}"><StackPanel><DockPanel>
+      <Border Style="{StaticResource MarkBox}" Margin="0,-1,12,0"><TextBlock Style="{StaticResource Mark}"/></Border>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="14,-3,0,-3">
+        <Button Style="{StaticResource Link}" Tag="row:more" Content="{Binding [MoreText]}" AutomationProperties.HelpText="{Binding [Name]}"/>
+        <Button Style="{StaticResource Soft}" Tag="scan:keep" Content="Keep" IsEnabled="{Binding [Can]}" Margin="6,0,0,0" MinWidth="70" AutomationProperties.HelpText="{Binding [Name]}"/>
+        <Button Style="{StaticResource Soft}" Tag="scan:remove" Content="{Binding [CmdText]}" IsEnabled="{Binding [Can]}" Visibility="{Binding [CmdVis]}" Margin="6,0,0,0" MinWidth="86" AutomationProperties.HelpText="{Binding [Name]}"/></StackPanel>
+      <StackPanel><WrapPanel><TextBlock Text="{Binding [Name]}" FontWeight="Medium" LineHeight="20" TextWrapping="Wrap" Margin="0,0,10,0"/><Border Style="{StaticResource BadgeBox}"><TextBlock Style="{StaticResource Badge}" Text="{Binding [Badge]}"/></Border></WrapPanel>
+        <TextBlock Style="{StaticResource Muted}" Text="{Binding [Text]}" Visibility="{Binding [TextVis]}" MaxWidth="660" HorizontalAlignment="Left"/></StackPanel></DockPanel>
+      <Border x:Name="more" Visibility="{Binding [MoreVis]}" Margin="34,12,0,4" Padding="16,13" CornerRadius="6" Background="{DynamicResource cSide}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="112"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <TextBlock Style="{StaticResource Muted}" Text="What it can do"/><TextBlock Grid.Column="1" Text="{Binding [Does]}" FontSize="13" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
+        <TextBlock Grid.Row="1" Style="{StaticResource Muted}" Text="What to do" Margin="0,8,0,0"/><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding [Advice]}" FontSize="13" Margin="0,8,0,0" MaxWidth="620" HorizontalAlignment="Left" TextWrapping="Wrap"/>
+        <TextBlock Grid.Row="2" Style="{StaticResource Muted}" Text="Where" Margin="0,8,0,0"/><TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding [Where]}" FontSize="13" Margin="0,8,0,0" TextWrapping="Wrap"/>
+        <TextBlock Grid.Row="3" Style="{StaticResource Muted}" Text="{Binding [SeenAs]}" Margin="0,8,0,0"/><TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding [SeenText]}" Margin="0,8,0,0" FontSize="13" Foreground="{DynamicResource cMuted}" TextWrapping="Wrap"/>
+        <WrapPanel Grid.Row="4" Grid.Column="1" Margin="-9,8,0,-4"><Button Style="{StaticResource Link}" Tag="scan:folder" Content="Open its folder" Visibility="{Binding [FolderVis]}" Padding="9,4" AutomationProperties.HelpText="{Binding [Name]}"/><Button Style="{StaticResource Link}" Tag="scan:about" Content="{Binding [AboutText]}" Visibility="{Binding [AboutVis]}" Padding="9,4" AutomationProperties.HelpText="{Binding [Name]}"/></WrapPanel></Grid></Border>
+      </StackPanel></Border></DataTemplate>
+
     <!-- one place on the way to Europe, and how long the trip takes -->
     <DataTemplate x:Key="PlaceRow"><Grid Margin="2,7"><Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
       <TextBlock x:Name="n" Text="{Binding [Name]}" VerticalAlignment="Center"/><ProgressBar x:Name="p" Grid.Column="1" Value="{Binding [Pct], Mode=OneWay}" Maximum="100" Background="Transparent" VerticalAlignment="Center"/>
@@ -7867,6 +9707,8 @@ $script:Xaml = @'
       <Border Style="{StaticResource List}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource PickRow}"/></Border></StackPanel></DataTemplate>
     <DataTemplate x:Key="GroupAct"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}"/>
       <Border Style="{StaticResource List}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource ActRow}"/></Border></StackPanel></DataTemplate>
+    <DataTemplate x:Key="GroupFind"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}"/>
+      <Border Style="{StaticResource List}" BorderThickness="{Binding [Edge]}"><ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource FindRow}"/></Border></StackPanel></DataTemplate>
     <!-- one line of app cards, the first one of a group with its heading -->
     <DataTemplate x:Key="GroupApp"><StackPanel Margin="{Binding [Gap]}"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GroupHead}" Visibility="{Binding [NameVis]}" Margin="10,0,12,0"/>
       <ItemsControl Focusable="False" ItemsSource="{Binding [Rows]}" ItemTemplate="{StaticResource AppRow}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" Columns="{DynamicResource nApps}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></StackPanel></DataTemplate>
@@ -7879,7 +9721,7 @@ $script:Xaml = @'
       <TextBlock DockPanel.Dock="Top" Style="{StaticResource Muted}" Text="made by Temp" Margin="20,4,0,12" FontSize="13"/>
       <StackPanel DockPanel.Dock="Bottom" Margin="0,4,0,12">
         <Border x:Name="UpdateBox" Visibility="Collapsed" Margin="12,0,12,6" Padding="12,7,8,7" CornerRadius="6" Background="{DynamicResource cPanel}"><DockPanel>
-          <Button x:Name="UpdateBtn" DockPanel.Dock="Right" Style="{StaticResource Soft}" Tag="about:update" Content="Get it" Padding="12,6" Margin="8,0,0,0"/><TextBlock x:Name="UpdateText" FontSize="13" VerticalAlignment="Center"/></DockPanel></Border>
+          <Button x:Name="UpdateBtn" DockPanel.Dock="Right" Style="{StaticResource Soft}" Tag="about:update" Content="Update" Padding="10,6" Margin="8,0,0,0"/><TextBlock x:Name="UpdateText" FontSize="13" VerticalAlignment="Center"/></DockPanel></Border>
         <Border Margin="10,0,10,8" Padding="3" CornerRadius="7" Background="{DynamicResource cHover}"><UniformGrid Rows="1">
           <RadioButton x:Name="ThemeLight" Style="{StaticResource Half}" DataContext="{StaticResource iSun}" Tag="theme:light" Content="Light" IsChecked="True" AutomationProperties.Name="Light mode"/>
           <RadioButton x:Name="ThemeDark" Style="{StaticResource Half}" DataContext="{StaticResource iMoon}" Tag="theme:dark" Content="Dark" AutomationProperties.Name="Dark mode"/></UniformGrid></Border>
@@ -7889,6 +9731,7 @@ $script:Xaml = @'
         <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pApps}" DataContext="{StaticResource iApps}" Tag="go:apps" Content="Apps"/>
         <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pTweaks}" DataContext="{StaticResource iTweaks}" Tag="go:tweaks" Content="Tweaks"/>
         <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pClean}" DataContext="{StaticResource iClean}" Tag="go:clean" Content="Clean up"/>
+        <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pScan}" DataContext="{StaticResource iScan}" Tag="go:scan" Content="Virus scan"/>
         <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pStartup}" DataContext="{StaticResource iStartup}" Tag="go:startup" Content="Startup apps"/>
         <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pBloat}" DataContext="{StaticResource iBloat}" Tag="go:bloat" Content="Bloatware"/>
         <RadioButton Style="{StaticResource Nav}" Background="{DynamicResource pGames}" DataContext="{StaticResource iGames}" Tag="go:games" Content="Games"/>
@@ -7953,6 +9796,33 @@ $script:Xaml = @'
           <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource cLine}" BorderThickness="0,1,0,0" Padding="0,12" Margin="0,0,12,0"><DockPanel><Button x:Name="CleanGo" DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="clean:go" Content="Clean" IsEnabled="False"/><Button x:Name="CleanLast" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="clean:last" Content="What the last cleanup deleted" Visibility="Collapsed" Margin="0,0,8,0"/>
             <TextBlock x:Name="CleanSum" Style="{StaticResource Muted}" VerticalAlignment="Center"/></DockPanel></Border>
           <TextBlock x:Name="CleanNote" DockPanel.Dock="Top" Style="{StaticResource Muted}" Margin="0,0,12,14"/><ItemsControl x:Name="CleanGroups" Style="{StaticResource Long}" ItemTemplate="{StaticResource GroupPick}"/></DockPanel>
+
+        <!-- virus scan -->
+        <DockPanel x:Name="P_scan" Visibility="Collapsed">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,12,18"><Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="open:windowsdefender://threat" Content="Open Windows Security" VerticalAlignment="Center" Margin="18,10,0,0"/>
+            <StackPanel VerticalAlignment="Top"><TextBlock Style="{StaticResource H1}" Text="Virus scan"/><TextBlock Style="{StaticResource Lead}" Text="Microsoft's virus engine looks at the files, and RigCare at the places where viruses hide. Nothing goes before you say so."/></StackPanel></DockPanel>
+          <ScrollViewer x:Name="ScanScroll" Style="{StaticResource Page}"><StackPanel Margin="0,0,12,16">
+            <Border Style="{StaticResource List}" Margin="0,0,0,24"><ItemsControl x:Name="ScanShield" Focusable="False" ItemTemplate="{StaticResource CheckRow}"/></Border>
+            <StackPanel x:Name="ScanRun" Visibility="Collapsed" Margin="0,0,0,30">
+              <DockPanel><Button x:Name="ScanStop" DockPanel.Dock="Right" Tag="scan:stop" Content="Stop" Margin="20,0,0,0" VerticalAlignment="Center"/>
+                <StackPanel><DockPanel><TextBlock x:Name="ScanPct" DockPanel.Dock="Right" Style="{StaticResource H2}"/><TextBlock x:Name="ScanHead" Style="{StaticResource H2}"/></DockPanel>
+                  <ProgressBar x:Name="ScanBar" Maximum="100" Margin="0,8,0,8"/>
+                  <TextBlock x:Name="ScanNow" Style="{StaticResource Muted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="ScanTime" Style="{StaticResource Muted}"/></StackPanel></DockPanel></StackPanel>
+            <StackPanel x:Name="ScanEnd" Visibility="Collapsed" Margin="0,0,0,26">
+              <DockPanel><Button x:Name="ScanAll" DockPanel.Dock="Right" Style="{StaticResource PrimaryPlain}" Tag="scan:all" Content="Remove all dangerous ones" Visibility="Collapsed" Margin="20,0,0,0" VerticalAlignment="Center"/>
+                <StackPanel><TextBlock x:Name="ScanTitle" Style="{StaticResource H2}"/><TextBlock x:Name="ScanSum" Style="{StaticResource Muted}"/></StackPanel></DockPanel></StackPanel>
+            <ItemsControl x:Name="ScanFinds" Focusable="False" ItemTemplate="{StaticResource GroupFind}"/>
+            <StackPanel x:Name="ScanPick">
+              <WrapPanel x:Name="ScanTabs" Margin="0,0,0,8"/>
+              <TextBlock x:Name="ScanSay" Style="{StaticResource Muted}" MaxWidth="680" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+              <Border x:Name="ScanPartsBox" Style="{StaticResource List}" Margin="0,4,0,0" Visibility="Collapsed"><ItemsControl x:Name="ScanParts" Focusable="False" ItemTemplate="{StaticResource PickRow}"/></Border>
+              <WrapPanel x:Name="ScanAdd" Margin="0,10,0,0" Visibility="Collapsed"><Button Style="{StaticResource Soft}" Tag="scan:folderadd" Content="Add a folder"/><Button Style="{StaticResource Soft}" Tag="scan:fileadd" Content="Add a file" Margin="6,0,0,0"/></WrapPanel>
+              <DockPanel Margin="0,14,0,30"><Button x:Name="ScanGo" DockPanel.Dock="Left" Style="{StaticResource PrimaryPlain}" Tag="scan:go" Content="Start the quick scan"/>
+                <CheckBox x:Name="ScanEasy" Content="Go easy on the PC. Slower, but it leaves power for a game." Margin="20,0,0,0" VerticalAlignment="Center"/></DockPanel></StackPanel>
+            <ItemsControl x:Name="ScanLists" Focusable="False" ItemTemplate="{StaticResource GroupAct}"/>
+            <DockPanel Margin="0,0,0,6"><Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Tag="scan:offline" Content="Scan before Windows starts" VerticalAlignment="Center" Margin="18,0,0,0"/>
+              <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center" Text="No scanner finds everything. For a virus that comes back or cannot be removed, there is a scan that runs before Windows starts."/></DockPanel>
+          </StackPanel></ScrollViewer></DockPanel>
 
         <!-- startup -->
         <DockPanel x:Name="P_startup" Visibility="Collapsed">
@@ -8090,7 +9960,7 @@ try {
 
 # Con: the hidden console this window runs in, winget shows its progress there
 $script:Shared = [hashtable]::Synchronized(@{ U = $null; StateFile = ''; Con = $(if ($Host.Name -eq 'ConsoleHost') { $Host.UI.RawUI } else { $null }) })
-$script:Lanes = [ordered]@{ first = $null; main = $null; look = $null; apps = $null; icons = $null }
+$script:Lanes = [ordered]@{ first = $null; main = $null; look = $null; apps = $null; icons = $null; scan = $null }
 $script:Waiting = New-Object System.Collections.Generic.List[object]
 
 function New-LaneRunspace {
@@ -8104,7 +9974,8 @@ function New-LaneRunspace {
 
 # Starts a job. $Code runs in the background and gets $Data as its argument;
 # $Done runs in the window with the result. Lanes: main (changes things, shown
-# in the job bar), look (only reads), apps (asks winget), icons (gets the app logos).
+# in the job bar), look (only reads), apps (asks winget), icons (gets the app logos),
+# scan (the virus scan, which can take hours).
 function Start-Work([string]$Name, [string]$Code, $Data, [scriptblock]$Done, [string]$Lane = 'main', [scriptblock]$Failed = $null, $Tag = $null) {
     $job = [hashtable]::Synchronized(@{ Name = $Name; Code = $Code; Data = $Data; Pct = -1; Label = $Name; Stop = 0; Result = $null; Error = ''
                                         Log = (New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]') })
@@ -8294,15 +10165,6 @@ function Get-RowArray($Rows) {
     foreach ($r in @($Rows)) { if ($null -ne $r) { $list.Add($r.PSObject.BaseObject) } }
     for ($i = 0; $i -lt $list.Count; $i++) { if ($list[$i] -is $script:RowType) { $z = ($i -eq $list.Count - 1); if ($list[$i]['Last'] -ne $z) { $list[$i]['Last'] = $z } } }
     return , $list.ToArray()
-}
-
-# The text version writes short notes in small letters; here they are sentences
-function Get-Sentence([string]$Text) {
-    $t = $Text.Trim()
-    if (-not $t) { return '' }
-    $t = $t.Substring(0, 1).ToUpper() + $t.Substring(1)
-    if ($t -notmatch '[.!?)"]$') { $t += '.' }
-    return $t
 }
 
 # Search: every word that was typed is in one of the texts
@@ -8605,12 +10467,16 @@ function Test-CanChange {
     return $false
 }
 
-# The same start as in the first lines of this file, with exactly the text that runs now
-function Restart-AsAdmin {
+# The same start as in the first lines of this file, with exactly the text that runs now, or with
+# the text of a new version that was just checked. It never reads it from the drive again.
+function Restart-AsAdmin([string]$Text = $script:OwnText) {
     if (Test-Working) { Show-Toast 'Wait until RigCare is finished with what it is doing now.'; return }
-    $code = [regex]::Match($script:OwnText, '(?m)^"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "(if \(.+)"\r?$').Groups[1].Value
-    $b = [Text.Encoding]::ASCII.GetBytes($script:OwnText.Replace("`r`n", "`n").Replace("`n", "`r`n"))
-    $only = $true
+    if (Test-Working 'scan') { Show-Toast 'The virus scan is still running. Wait until it is done, or press Stop first.'; return }
+    # After an update the new version opens, whichever button it was
+    if ($script:NewReady) { $Text = $script:NewReady.Text }
+    $code = [regex]::Match($Text, '(?m)^"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "(if \(.+)"\r?$').Groups[1].Value
+    $b = [Text.Encoding]::ASCII.GetBytes($Text.Replace("`r`n", "`n").Replace("`n", "`r`n"))
+    $only = $true; $w = [string]$script:FromPath
     Exit-Single
     try { & ([ScriptBlock]::Create($code)) }
     catch {
@@ -8761,7 +10627,7 @@ function New-Chip([string]$Text, [string]$Tag, [string]$Group, [bool]$On) {
 function Update-Home {
     $s = Get-State
     # Say and Say2 are what the line shows. Later: it is on the list, but nothing is waiting for it.
-    $pic = @{ 'Clean up' = 'iClean'; 'Old shader files' = 'iShader'; 'Tweaks' = 'iTweaks'; 'App updates' = 'iUpdate'; 'Windows health scan' = 'iHealth'; 'Restart' = 'iRestart' }
+    $pic = @{ 'Clean up' = 'iClean'; 'Virus scan' = 'iScan'; 'Old shader files' = 'iShader'; 'Tweaks' = 'iTweaks'; 'App updates' = 'iUpdate'; 'Windows health scan' = 'iHealth'; 'Restart' = 'iRestart' }
     $box = {
         param([string]$Name, [string]$When, [string]$Cmd, [string]$CmdText, [string]$State, [string]$Stamp, [string]$Stamp2, [string]$Say = $Stamp, [string]$Say2 = $Stamp2, [bool]$Later = $false)
         New-UiRow @{ Name = $Name; When = $When; Cmd = $Cmd; CmdText = $CmdText; State = $State; Stamp = $Stamp; Stamp2 = $Stamp2; Say = $(if ($State -eq 'wait') { 'Checking' } else { $Say }); Say2 = $Say2; Later = $Later; Shape = $script:Win.FindResource($pic[$Name]) }
@@ -8776,6 +10642,7 @@ function Update-Home {
     $b = @()
     $b += & $done 'Clean up' 'Once a month' $s.LastPc 30 'go:clean' 'Clean up'
     $b += & $done 'Old shader files' 'Every 3 months' $s.LastShader 90 'go:clean' 'Clean up'
+    $b += & $done 'Virus scan' 'Once a month' $s.LastScan 30 'go:scan' 'Scan'
     if ($script:TweakRows) {
         $rec = @($script:TweakRows | Where-Object { $_.Rec }); $left = @($rec | Where-Object { -not $_.On -and -not $_.Lock }).Count; $on = @($rec | Where-Object { $_.On }).Count
         if ($left -eq 0) { $b += & $box 'Tweaks' 'Once, and after a big Windows update' 'go:tweaks' 'Open tweaks' 'done' 'ALL SET' ('{0} OF {1} ON' -f $on, $rec.Count) 'All set' ('{0} of {1} on' -f $on, $rec.Count) }
@@ -9835,6 +11702,10 @@ function Start-RestartSoon([bool]$Anyway = $false) {
         Show-Ask -Title 'RigCare is still busy' -Text ('"{0}" is not finished. A restart now can leave it half done.' -f (Get-WorkName)) -Yes 'Wait' -Alt 'Restart anyway' -OnAlt { Start-RestartSoon $true }
         return
     }
+    if (-not $Anyway -and (Test-Working 'scan')) {
+        Show-Ask -Title 'The virus scan is still running' -Text 'A restart stops it, and what it found until now is not saved.' -Yes 'Wait' -Alt 'Restart anyway' -OnAlt { Start-RestartSoon $true }
+        return
+    }
     if ((Invoke-Shutdown @('/r', '/t', '30', '/c', 'RigCare: restarting. Save your work.')) -ne 0) { Show-Toast 'Windows did not start the restart. Use Start > Power > Restart.' 10; return }
     Show-Countdown 'Save your work now.' ''
 }
@@ -9954,14 +11825,11 @@ function Start-FeatureFlip($Row) {
 function Update-About {
     $UI.AboutVer.Text = 'RigCare v' + $script:Version + ', made by Temp.'
     $kept = Test-Kept
-    $new = Get-NewerVersion
-    $g = @()
+    $g = @(New-UiGroup 'Version and updates' @((Get-UpdateRow), (New-UiRow @{ Name = 'What is new'; Text = 'What changed in the newest version, on the GitHub page.'; Cmd = 'open:' + $script:RepoPage; CmdText = 'Open'; Glyph = [string][char]0xE8A1 })))
     $rows = @()
     if ($kept) {
         $rows += New-UiRow @{ Name = 'RigCare is kept on this PC'; Text = 'It is in the Start menu. Right-click it there to pin it to the taskbar.'; Cmd = 'about:unkeep'; CmdText = 'Remove it'; Badge = 'Kept'; BadgeKind = 'good'; Glyph = [string][char]0xE718 }
     } else { $rows += New-UiRow @{ Name = 'Keep RigCare on this PC'; Text = 'Puts it in Program Files with a Start menu shortcut, so you do not need the download or the command again. Nothing runs in the background.'; Cmd = 'about:keep'; CmdText = 'Keep it'; Glyph = [string][char]0xE718 } }
-    if ($new) { $rows += New-UiRow @{ Name = ('RigCare v{0} is out' -f $new); Text = $(if ($kept) { 'Update the kept copy now, or read what is new first.' } else { 'You have v' + $script:Version + '.' }); Cmd = 'about:update'; CmdText = $(if ($kept) { 'Update' } else { 'Open the download page' }); Badge = 'New'; BadgeKind = 'warn'; Glyph = [string][char]0xE896 } }
-    else { $rows += New-UiRow @{ Name = 'RigCare updates'; Text = 'It asks GitHub for the newest version number once a day. This is the newest it knows about.'; Cmd = 'open:' + $script:RepoPage; CmdText = 'What is new'; Glyph = [string][char]0xE895 } }
     $g += New-UiGroup 'This app' $rows
     $th = if ($script:ThemePicked) { $script:ThemePicked } else { [string](Get-State).Theme }
     if (-not $th) { $th = 'light' }
@@ -9981,9 +11849,9 @@ function Update-About {
         $x
     })
     $g += New-UiGroup 'How it keeps your PC safe' @(
-        (New-UiRow @{ Glyph = [string][char]0xE8B7; Name = 'Your files are never touched'; Text = 'Desktop, Documents, Downloads, Pictures, Videos, game saves, passwords, logins, history and bookmarks are not on any list in RigCare.' }),
+        (New-UiRow @{ Glyph = [string][char]0xE8B7; Name = 'Your files are never touched'; Text = 'Desktop, Documents, Downloads, Pictures, Videos, game saves, passwords, logins, history and bookmarks are not on any list in RigCare. The virus scan only looks: a file goes when you click Remove on it.' }),
         (New-UiRow @{ Glyph = [string][char]0xE7A7; Name = 'Every setting can go back'; Text = 'The old value of a setting is saved before it is changed. Tweaks > Put everything back uses that. Deleted files cannot come back, so the Clean up page shows them first.'; Cmd = 'about:data'; CmdText = 'Open the saved data' }),
-        (New-UiRow @{ Glyph = [string][char]0xE72E; Name = 'Nothing about you is sent'; Text = 'RigCare asks GitHub for a version number, and once for its font and the picture with the app logos. It asks winget for apps, Windows Update for repairs and features, and the servers it tests on the Internet page.' }),
+        (New-UiRow @{ Glyph = [string][char]0xE72E; Name = 'Nothing about you is sent'; Text = 'RigCare asks GitHub for its newest version number when it opens, for the new version when you click Update, and once for its font and the picture with the app logos. It asks winget for apps, Windows Update for repairs and features, Microsoft for the newest virus list, and the servers it tests on the Internet page.' }),
         (New-UiRow @{ Glyph = [string][char]0xE8A5; Name = 'You can read all of it'; Text = 'RigCare is one text file. Open it in Notepad to see exactly what it does.'; Cmd = 'about:read'; CmdText = 'Open in Notepad' }))
     $g += New-UiGroup 'Tips' @(
         (New-UiRow @{ Glyph = [string][char]0xEA99; Name = 'Clean once a month, not every day'; Text = 'Caches help apps open faster. Emptying them daily makes the PC slower.' }),
@@ -9992,11 +11860,76 @@ function Update-About {
     Set-Rows $UI.AboutGroups $g
 }
 
+# Which version this is, and what is known about a newer one
+function Get-UpdateRow {
+    $x = @{ Name = 'RigCare v' + $script:Version; Glyph = [string][char]0xE895; Cmd = 'about:check'; CmdText = 'Check for updates' }
+    $new = Get-NewerVersion
+    if ($script:NewReady) {
+        $x.Name = 'RigCare v{0} is ready' -f $script:NewReady.Version; $x.Text = 'This window is still v{0}. The new one opens the next time you start RigCare, or now.' -f $script:Version
+        $x.Badge = 'Ready'; $x.BadgeKind = 'good'; $x.Cmd = 'about:update'; $x.CmdText = 'Open it now'
+    } elseif ($script:Updating) { $x.Text = 'Getting the new version.'; $x.CmdText = '' }
+    elseif (-not (Test-CanUpdate)) { $x.Text = 'You started it with the command, which gets the newest version every time. There is nothing to update.'; $x.CmdText = '' }
+    elseif ($script:UpdJob) { $x.Text = 'Asking GitHub for the newest version.'; $x.CmdText = '' }
+    elseif ($new) {
+        $x.Name = "RigCare v$new is out"; $x.Badge = 'New'; $x.BadgeKind = 'warn'; $x.Glyph = [string][char]0xE896; $x.Cmd = 'about:update'; $x.CmdText = 'Update'
+        $x.Text = $(if ((Get-StartKind $script:FromPath) -eq 'temp' -and -not (Test-Kept)) { 'You have v{0}. Click Update to see how to get the new one.' } else { 'You have v{0}. RigCare downloads the new one, checks it and puts it in place of the old one. Your settings stay.' }) -f $script:Version
+    } elseif ($script:UpdFailed) { $x.Text = 'GitHub did not answer, so it is not known if there is a newer version. Check your internet.'; $x.CmdText = 'Try again' }
+    else {
+        $at = (Get-State).LastUpdateCheck; $day = Get-DaysSince $at
+        $x.Text = 'It looks for an update each time it opens.'
+        if ($null -ne $day) {
+            $x.Badge = 'Newest version'; $x.BadgeKind = 'good'
+            $x.Text += ' Last answer from GitHub: ' + $(if ($day -le 0) { 'today at ' + ([datetime]$at).ToString('HH:mm') } else { Get-DateText ([datetime]$at) }) + '.'
+        }
+    }
+    return (New-UiRow $x)
+}
+
+# With the one-line command there is no file to update, unless RigCare is kept on this PC too
+function Test-CanUpdate { return ((Get-StartKind $script:FromPath) -ne 'command' -or (Test-Kept)) }
+
+# "Check for updates". The clock of the window takes the answer.
+function Start-UpdateLook {
+    Start-UpdateCheck
+    Update-About
+}
+
+function Start-OwnUpdate {
+    if ($script:NewReady) { Restart-AsAdmin $script:NewReady.Text; return }
+    if ($script:Updating) { return }
+    $new = Get-NewerVersion
+    if (-not $new) { Start-UpdateLook; return }
+    $kind = Get-StartKind $script:FromPath
+    if ($kind -ne 'file' -and -not (Test-Kept)) {
+        Show-Ask -Title "Get RigCare v$new" -Text $(if ($kind -eq 'temp') { 'You opened RigCare from inside the zip or from a temp folder, so there is no file to update. Get the new zip, right-click it, pick "Extract All", and open RigCare.bat from there. The next update is then one click.' } elseif ($kind -eq 'kept') { 'You removed RigCare from this PC, so there is no file to update. Get the new zip, right-click it, pick "Extract All", and open RigCare.bat from there.' } else { 'Close RigCare and run the command again. It gets the new version by itself.' }) `
+            -Yes $(if ($kind -ne 'command') { 'Open the download page' } else { 'OK' }) -No $(if ($kind -ne 'command') { 'Close' } else { '' }) -Data $kind -OnYes { param($kind) if ($kind -ne 'command') { Open-ForUser $script:RepoPage } }
+        return
+    }
+    # Only an admin can change the copy in Program Files
+    if ($kind -ne 'file' -and -not (Test-CanChange)) { return }
+    $script:Updating = $true
+    [void](Start-Work 'Updating RigCare' 'param($d) Update-RigCare $d' ([pscustomobject]@{ Version = $new; From = $script:FromPath }) {
+        param($r)
+        $script:Updating = $false
+        if ($r.Files.Count) {
+            $script:NewReady = $r; $rows = @()
+            if ($r.Why) { $rows += , @('warn', 'One copy is still the old version', $r.Why) }
+            Show-Ask -Title ('RigCare v{0} is ready' -f $r.Version) -Text ('The new version is in place of the old one: {0}. Open it now, or just start RigCare again later.' -f ($r.Files -join ' and ')) -Rows $rows -Yes 'Open it now' -No 'Later' -OnYes { Restart-AsAdmin $script:NewReady.Text }
+        } else { Show-UpdateFail $r.Why }
+        Update-NewBox; if ($script:PageNow -eq 'about') { Update-About }
+    } 'main' { param($e) $script:Updating = $false; Show-UpdateFail (Get-Sentence $e); Update-NewBox; if ($script:PageNow -eq 'about') { Update-About } })
+    Update-NewBox; if ($script:PageNow -eq 'about') { Update-About }
+}
+
+function Show-UpdateFail([string]$Why) {
+    Show-Ask -Title 'RigCare was not updated' -Text ($Why + ' The version you have still works. You can also get the new one by hand.') -Yes 'Open the download page' -No 'Close' -Safe -OnYes { Open-ForUser $script:RepoPage }
+}
+
 function Start-Keep {
     if (-not (Test-CanChange)) { return }
     Show-Ask -Title 'Keep RigCare on this PC?' -Text ('It is saved in {0} with a shortcut in the Start menu. Only an admin can change a file there, so nothing can swap it for something else.' -f (Get-KeepPaths).Dir) -Yes 'Keep it' -No 'Cancel' -Option 'Put a shortcut on the desktop too' -OnYes {
         param($d, $desk)
-        [void](Start-Work 'Saving RigCare on this PC' 'param($d) Invoke-Keep $d.Text $d.Icon $d.Desk' ([pscustomobject]@{ Text = $script:OwnText; Icon = (Get-IconBytes); Desk = $desk }) { Show-Toast 'RigCare is in your Start menu now.'; Update-About })
+        [void](Start-Work 'Saving RigCare on this PC' 'param($d) Invoke-Keep $d.Text $d.Icon $d.Desk' ([pscustomobject]@{ Text = $(if ($script:NewReady) { $script:NewReady.Text } else { $script:OwnText }); Icon = (Get-IconBytes); Desk = $desk }) { Show-Toast 'RigCare is in your Start menu now.'; Update-About })
     }
 }
 
@@ -10052,7 +11985,7 @@ function Get-IconPng([int]$Size) {
 
 # --------------------------------------------------------- pages and commands --
 
-$script:Pages = @('home', 'apps', 'tweaks', 'clean', 'startup', 'bloat', 'games', 'net', 'repair', 'windows', 'about')
+$script:Pages = @('home', 'apps', 'tweaks', 'clean', 'scan', 'startup', 'bloat', 'games', 'net', 'repair', 'windows', 'about')
 $script:Seen = @{}
 
 $script:AllDrawn = $false    # the long lists are drawn completely, not only what is on the screen
@@ -10082,6 +12015,7 @@ function Show-Page([string]$Name) {
         # Settings can have been changed somewhere else since
         'tweaks' { if ($script:Shared.U -and -not (Test-Working 'look') -and (-not $script:TweakRows -or (-not $first -and -not (Test-Working)))) { Start-TweakLoad } }
         'clean' { if ($first) { Start-CleanScan; Start-LogoLoad } }
+        'scan' { Open-ScanPage }
         'startup' { Start-StartupLoad; Start-LogoLoad }
         'bloat' { if ($first) { Start-BloatLoad } }
         'games' { if ($first) { Start-FilesLoad; if (-not $script:GuideTier) { Show-Guide 'rtx4050' } } }
@@ -10117,6 +12051,7 @@ function Invoke-Command2([string]$Cmd, $Row) {
         'panel' { $x = @($script:PanelList | Where-Object { $_[0] -eq $arg })[0]; if ($x) { Open-Panel $x[1] }; return }
         'guide' { if ($arg -eq 'open') { if ($script:GuideApp) { Open-ForUser $script:GuideApp.Path } } else { Show-Guide $arg }; return }
     }
+    if ($Cmd -like 'scan:kind:*') { $script:ScanKind = $Cmd.Substring(10); Show-ScanKind; return }
     if ($Cmd -like 'apps:cat:*') { $script:AppCat = $Cmd.Substring(9); $UI.AppSearch.Text = ''; Show-AppList -Top; Start-Move $UI.AppGroups 140 -Y 6 -Fade 0; return }
     if ($Cmd -like 'tweak:cat:*') { $script:TweakCat = $Cmd.Substring(10); $UI.TweakSearch.Text = ''; Show-TweakPage -Top; Start-Move $UI.TweakGroups 140 -Y 6 -Fade 0; return }
     if ($Cmd -like 'apps:set:*') {
@@ -10169,6 +12104,21 @@ function Invoke-Command2([string]$Cmd, $Row) {
         'clean:last' { if ($script:CleanLog) { Show-CleanList } elseif (Test-Path -LiteralPath (Get-LastCleanFile)) { Open-ForUser (Get-LastCleanFile) } }
         'files:scan' { $UI.FilesNote.Text = 'Checking Visual C++ and DirectX'; Start-FilesLoad }
         'clean:close' { Start-CloseApp $Row.App @($Row.Target.Procs) { Start-CleanScan } $true }
+        'scan:pick' { Update-ScanGo }
+        'scan:folderadd' { Add-ScanFolder }
+        'scan:fileadd' { Add-ScanFile }
+        'scan:unadd' { $script:ScanOwn = @($script:ScanOwn | Where-Object { $_.Path -ne $Row.Path }); Show-ScanKind }
+        'scan:go' { Start-VirusScan }
+        'scan:stop' { Stop-VirusScan }
+        'scan:keep' { Start-ScanKeep $Row }
+        'scan:remove' { Show-ScanRemove @($Row) }
+        'scan:all' { Show-ScanRemove @($script:ScanRows | Where-Object { $_.Kind -eq 'bad' -and $_.CmdText -and $_.Can }) }
+        'scan:folder' { Open-ScanFolder $Row }
+        'scan:about' { Open-ScanAbout $Row }
+        'scan:unkeep' { Start-ScanUnkeep $Row }
+        'scan:back' { Show-ScanBack $Row }
+        'scan:forget' { Show-ScanForget $Row }
+        'scan:offline' { Show-OfflineScan }
         'start:flip' { Start-StartupFlip $Row }
         'bloat:pick' { Update-BloatBar }
         'bloat:remove' { Start-BloatRemove }
@@ -10192,10 +12142,8 @@ function Invoke-Command2([string]$Cmd, $Row) {
         'theme:dark' { if ($script:ThemePicked -ne 'dark') { Set-ThemeChoice 'dark' } }
         'about:data' { Open-ForUser (Split-Path -Parent $script:StateFile) }
         'about:read' { Open-OwnText }
-        'about:update' {
-            if ((Test-Kept) -and $script:IsAdmin) { [void](Start-Work 'Updating RigCare' 'Update-Kept' $null { param($v) Show-Ask -Title ('RigCare v{0} is ready' -f $v) -Text 'Close this window and open RigCare from the Start menu to use it.'; Update-About }) }
-            else { Open-ForUser $script:RepoPage }
-        }
+        'about:check' { Start-UpdateLook }
+        'about:update' { Start-OwnUpdate }
     }
 }
 
@@ -10314,15 +12262,20 @@ function New-RigWindow {
             $e.Cancel = $true
             Show-Ask -Now -Title 'Something is still running' -Text ('"{0}" is not finished. Press Stop and wait for it, or close anyway.' -f (Get-WorkName)) -Yes 'Keep it open' -Alt 'Close anyway' -OnAlt { $script:CloseAnyway = $true; $script:Win.Close() }
         }
+        elseif ((Test-Working 'scan') -and -not $script:CloseAnyway) {
+            $e.Cancel = $true
+            Show-Ask -Now -Title 'The virus scan is still running' -Text 'It stops when you close RigCare, and what it found until now is not saved.' -Yes 'Keep it open' -Alt 'Close anyway' -OnAlt { $script:CloseAnyway = $true; $script:Win.Close() }
+        }
     })
     $script:Clock = New-Object Windows.Threading.DispatcherTimer
     $script:Clock.Interval = [TimeSpan]::FromMilliseconds(100)
     $script:Clock.Add_Tick({
         try {
             Step-Work
+            Step-Scan
             Step-Early
             if ($script:ToastUntil -and (Get-Date) -gt $script:ToastUntil) { $UI.Toast.Visibility = 'Collapsed'; $script:ToastUntil = $null }
-            if ($script:UpdJob) { Receive-UpdateCheck; if (-not $script:UpdJob) { Update-NewBox } }
+            if ($script:UpdJob) { Receive-UpdateCheck; if (-not $script:UpdJob) { Update-NewBox; if ($script:PageNow -eq 'about') { Update-About } } }
         } catch {}
     })
 }
@@ -10334,11 +12287,13 @@ function Get-NavButtons($Node) {
     }
 }
 
+# The box above the Light and Dark switch: there is a new version, or it is ready
 function Update-NewBox {
     $v = Get-NewerVersion
-    if (-not $v) { return }
-    $UI.UpdateText.Text = "RigCare v$v is out"
-    $UI.UpdateBox.Visibility = 'Visible'
+    $UI.UpdateBox.Visibility = Get-Vis ($script:NewReady -or ($v -and (Test-CanUpdate)))
+    $UI.UpdateText.Text = if ($script:NewReady) { 'v{0} is ready' -f $script:NewReady.Version } else { "v$v is out" }
+    $UI.UpdateBtn.Content = if ($script:NewReady) { 'Open' } else { 'Update' }
+    $UI.UpdateBtn.IsEnabled = -not $script:Updating
 }
 
 # First: whose PC is this? Everything else waits for that answer.
@@ -10354,7 +12309,7 @@ function Start-First {
         if ($script:PageNow -eq 'about') { Update-About }
         Start-FontLoad
         Start-HomeLoad
-        try { Start-UpdateCheck } catch {}
+        if (Test-CanUpdate) { try { Start-UpdateCheck } catch {} }
         Update-NewBox
     } 'first' {
         param($e)
@@ -10364,9 +12319,10 @@ function Start-First {
 }
 
 function Start-Window {
-    $script:SelfPath = [string]$env:RIGCARE_SELF
+    $script:SelfPath = [string]$env:RIGCARE_SELF    # the copy in the temp folder that runs
+    $script:FromPath = [string]$env:RIGCARE_FROM    # the file that was double-clicked
     # Not left behind for apps that are started or installed from here
-    Remove-Item Env:RIGCARE_SELF -ErrorAction SilentlyContinue
+    Remove-Item Env:RIGCARE_SELF, Env:RIGCARE_FROM -ErrorAction SilentlyContinue
     $script:OwnText = $ownAst.Extent.Text
     $script:StateFile = Join-Path $env:LOCALAPPDATA 'RigCare by Temp\state.json'
     New-RigWindow
@@ -10380,6 +12336,326 @@ function Start-Window {
         # Closed in the middle of a cleanup: it stops at the next file and saves the list of what it deleted
         $x = if ($script:Lanes.main) { $script:Lanes.main.Work } else { $null }
         if ($x -and $x.Handle -and $x.Job.Name -in 'Cleaning', 'Quick Boost') { try { [void]$x.Handle.AsyncWaitHandle.WaitOne(8000) } catch {} }
+        # The engine is told to stop too
+        $x = if ($script:Lanes.scan) { $script:Lanes.scan.Work } else { $null }
+        if ($x -and $x.Handle) { try { [void]$x.Handle.AsyncWaitHandle.WaitOne(3000) } catch {} }
+    }
+}
+
+# ------------------------------------------------------------- virus scan page --
+
+$script:ScanKind = 'quick'
+$script:ScanOwn = @()       # folders and files somebody added for a custom scan
+$script:ScanRows = @()      # what was found and is not decided yet
+$script:ScanWork = $null
+$script:ScanInfo = $null    # how the PC is protected, the drives, what is kept and removed
+$script:ScanTicks = @{}     # what was ticked or not, for the next look at the list
+
+function Open-ScanPage {
+    if ($UI.ScanTabs.Children.Count -eq 0) {
+        foreach ($k in @('quick', 'Quick scan'), @('full', 'Full scan'), @('custom', 'Custom scan')) { [void]$UI.ScanTabs.Children.Add((New-Chip $k[1] ('scan:kind:' + $k[0]) 'scankind' ($k[0] -eq $script:ScanKind))) }
+    }
+    Show-ScanKind
+    Start-ScanLists
+}
+
+function Start-ScanLists {
+    [void](Start-Work 'Looking at the protection' 'Get-ScanLists' $null { param($r) $script:ScanInfo = $r; Show-ScanShield; Show-ScanKind; Show-ScanLists } 'look')
+}
+
+function Show-ScanShield {
+    $i = $script:ScanInfo; if (-not $i) { return }
+    $s = $i.Shield; $rows = @()
+    $day = if ($s.Updated) { Get-DateText $s.Updated } else { '' }
+    if ($s.Engine -and $s.Live) { $rows += New-UiRow @{ Kind = 'ok'; Name = 'Microsoft Defender protects this PC'; Text = $(if ($day) { 'Its virus list is from ' + $day + '.' } else { '' }) } }
+    elseif ($s.Other) { $rows += New-UiRow @{ Kind = 'ok'; Name = $s.Other + ' protects this PC'; Text = $(if ($s.Engine) { "Microsoft's engine can still scan when you ask it to." } else { 'While it is on, Windows keeps its own virus engine off. So RigCare looks at the hiding places, and the files are for the scan of ' + $s.Other + '.' }) } }
+    elseif ($s.Engine -and $s.Known) { $rows += New-UiRow @{ Kind = 'bad'; Name = 'Real-time protection is off'; Text = 'Nothing stops a virus in the moment it starts. Switch it on in Windows Security. Scanning works.'; Cmd = 'open:windowsdefender://threatsettings'; CmdText = 'Open' } }
+    elseif ($s.Engine) { $rows += New-UiRow @{ Kind = 'info'; Name = 'Windows did not say how this PC is protected'; Text = 'Scanning works.' } }
+    else { $rows += New-UiRow @{ Kind = 'bad'; Name = 'Microsoft Defender is off, and there is no other antivirus'; Text = 'Files cannot be scanned until it is on again. RigCare can still look at the hiding places, which often shows why it is off.'; Cmd = 'open:windowsdefender://threat'; CmdText = 'Open' } }
+    if ($s.Engine -and $s.Updated -and ((Get-Date) - $s.Updated).TotalDays -gt 7) { $rows += New-UiRow @{ Kind = 'warn'; Name = 'The virus list is old'; Text = 'The scan gets the newest one first. This needs the internet and admin rights.' } }
+    Set-Rows $UI.ScanShield $rows
+}
+
+# What can be ticked for the full and the custom scan
+function Get-ScanChoices {
+    $tick = { param($id, $on) $id = $script:ScanKind + ' ' + $id; if ($script:ScanTicks.ContainsKey($id)) { [bool]$script:ScanTicks[$id] } else { $on } }
+    $row = { param($id, $name, $text, $size, $glyph, $on = $true) New-UiRow @{ Id = $id; Path = ''; Name = $name; Text = $text; Size = $size; Glyph = [string][char]$glyph; Sel = (& $tick $id $on); Cmd = 'scan:pick' } }
+    if ($script:ScanKind -eq 'full') {
+        foreach ($d in @($script:ScanInfo.Drives)) {
+            if (-not $d) { continue }
+            $x = & $row ('drive ' + $d.Id) $(if ($d.Label) { '{0} ({1})' -f $d.Label, $d.Id } else { 'Drive ' + $d.Id }) $(if ($d.Usb) { 'USB drive' } else { '' }) ((Format-Size $d.Used) + ' used') $(if ($d.Usb) { 0xE88E } else { 0xEDA2 })
+            $x.Path = $d.Id; $x
+        }
+        & $row 'games' 'Game folders' 'Steam, Epic, EA, Riot and others on these drives. Often the biggest part. Untick it to be done sooner.' '' 0xE7FC
+        & $row 'windows' 'The Windows folder' 'All files of Windows itself.' '' 0xE770
+    }
+    if ($script:ScanKind -eq 'custom') {
+        foreach ($o in $script:ScanOwn) { New-UiRow @{ Id = $o.Path; Path = $o.Path; Name = $o.Path; Text = ''; Glyph = [string][char]$(if ($o.File) { 0xE8A5 } else { 0xE8B7 }); Sel = (& $tick $o.Path $true); Cmd = 'scan:pick'; Cmd2 = 'scan:unadd'; Cmd2Text = 'Take off' } }
+    }
+    & $row 'hide' 'Hiding places' 'What starts by itself, tasks, services, browser settings, the hosts file, and whether the protection was switched off.' '' 0xE721 ($script:ScanKind -eq 'full')
+    if ($script:IsAdmin) { & $row 'boot' 'The start of the drive' 'The small part that runs before Windows does (boot sector).' '' 0xE7E8 ($script:ScanKind -eq 'full') }
+}
+
+function Show-ScanKind {
+    $k = $script:ScanKind
+    $UI.ScanSay.Text = switch ($k) {
+        'quick' { 'The programs that run now, downloads, the desktop, temp files and small app folders, and all hiding places. Viruses mostly sit there. Takes some minutes.' }
+        'full' { 'Every file on every drive, also inside zip files and installers, and all hiding places. Takes from half an hour to some hours. You can use the PC meanwhile. Untick what you want to skip.' }
+        'custom' { 'Only what you pick: a folder, one file, a USB drive.' }
+    }
+    if (-not $script:IsAdmin) { $UI.ScanSay.Text += ' RigCare has no admin rights now, so it can find things but not keep or remove them. Press "Restart as admin" above before you scan: a restart later empties the list.' }
+    $show = ($k -ne 'quick')
+    if ($show) { $script:ScanChoice = @(Get-ScanChoices); Set-Rows $UI.ScanParts $script:ScanChoice } else { $script:ScanChoice = @() }
+    $UI.ScanPartsBox.Visibility = Get-Vis $show
+    $UI.ScanAdd.Visibility = Get-Vis ($k -eq 'custom')
+    Update-ScanGo
+}
+
+function Update-ScanGo {
+    foreach ($r in $script:ScanChoice) { $script:ScanTicks[$script:ScanKind + ' ' + $r.Id] = [bool]$r.Sel }
+    $UI.ScanGo.Content = 'Start the {0} scan' -f $script:ScanKind
+    $on = @($script:ScanChoice | Where-Object { $_.Sel -and $_.Id -notin 'games', 'windows' })
+    # Not before the drives are known: a full scan without them would look at nothing
+    $UI.ScanGo.IsEnabled = [bool]($script:ScanKind -eq 'quick' -or ($script:ScanInfo -and $on.Count -gt 0))
+}
+
+function Add-ScanOwn([string]$Path, [bool]$File) {
+    if (-not $Path) { return }
+    if ($Path -match '^\\\\') { Show-Toast 'That is on another PC in the network. Pick a folder on this PC.'; return }
+    if (@($script:ScanOwn | Where-Object { $_.Path -eq $Path }).Count -eq 0) { $script:ScanOwn = @($script:ScanOwn) + @([pscustomobject]@{ Path = $Path; File = $File }) }
+    $script:ScanTicks['custom ' + $Path] = $true
+    Show-ScanKind
+}
+
+function Add-ScanFile {
+    $d = New-Object Microsoft.Win32.OpenFileDialog
+    $d.Title = 'Pick a file to scan'; $d.Filter = 'All files (*.*)|*.*'; $d.DereferenceLinks = $false; $d.InitialDirectory = $script:Shared.U.Profile
+    if ($d.ShowDialog($script:Win)) { Add-ScanOwn $d.FileName $true }
+}
+
+function Add-ScanFolder {
+    Add-Type -AssemblyName System.Windows.Forms
+    $d = New-Object Windows.Forms.FolderBrowserDialog
+    $d.Description = 'Pick a folder or a drive to scan'; $d.ShowNewFolderButton = $false
+    # So it opens in front of this window
+    $n = New-Object Windows.Forms.NativeWindow
+    $n.AssignHandle((New-Object Windows.Interop.WindowInteropHelper $script:Win).Handle)
+    try { if ($d.ShowDialog($n) -eq 'OK') { Add-ScanOwn $d.SelectedPath $false } } finally { $n.ReleaseHandle(); $d.Dispose() }
+}
+
+# ------------------------------------------------------------- a scan runs --
+
+function Start-VirusScan {
+    if (Test-Working 'scan') { return }
+    if (-not $script:Shared.U) { Show-Toast 'Still checking the PC. Try again in a moment.'; return }
+    $k = $script:ScanKind
+    $on = @{}; foreach ($r in $script:ScanChoice) { $on[[string]$r.Id] = [bool]$r.Sel }
+    $skip = @(if ($k -eq 'full') { if (-not $on['games']) { $script:GameDirs }; if (-not $on['windows']) { '^[A-Z]:\\Windows$' } }) -join '|'
+    $plan = [pscustomobject]@{ Kind = $k; Paths = @($script:ScanChoice | Where-Object { $_.Sel -and $_.Path } | ForEach-Object { [string]$_.Path }); Skip = $skip
+                               Hide = ($k -eq 'quick' -or [bool]$on['hide']); Boot = [bool]$on['boot']; Easy = [bool]$UI.ScanEasy.IsChecked }
+    if (-not $plan.Hide -and $script:ScanInfo -and -not $script:ScanInfo.Shield.Engine) { Show-Toast 'The virus engine of Windows is off, so files cannot be scanned here. Tick "Hiding places", or scan the files with your antivirus.' 12; return }
+    $script:ScanCounts = ($k -eq 'quick' -or ($k -eq 'full' -and $plan.Paths.Count -gt 0))    # counts as done on Home
+    $script:ScanRows = @(); $script:ScanLine = 0; $script:ScanFrom = $null; Show-ScanFinds
+    $UI.ScanPick.Visibility = 'Collapsed'; $UI.ScanEnd.Visibility = 'Collapsed'; $UI.ScanRun.Visibility = 'Visible'
+    $UI.ScanHead.Text = @{ quick = 'Quick scan'; full = 'Full scan'; custom = 'Custom scan' }[$k]
+    $UI.ScanStop.IsEnabled = $true; $UI.ScanStop.Content = 'Stop'; $UI.ScanPct.Text = ''; $UI.ScanNow.Text = 'Getting ready'; $UI.ScanTime.Text = ''; $UI.ScanBar.Value = 0
+    $UI.ScanScroll.ScrollToTop()
+    $script:ScanWork = Start-Work 'Virus scan' 'param($p) Invoke-VirusScan $p' $plan { param($r) Complete-Scan $r } 'scan' {
+        param($e)
+        Read-ScanLines; $script:ScanWork = $null; Show-ScanFinds
+        $UI.ScanRun.Visibility = 'Collapsed'; $UI.ScanPick.Visibility = 'Visible'
+        Show-Ask -Title 'The virus scan did not finish' -Text (Get-Sentence $e)
+    }
+}
+
+function Stop-VirusScan {
+    if (-not $script:ScanWork) { return }
+    $script:ScanWork.Job.Stop = 2
+    $UI.ScanStop.IsEnabled = $false; $UI.ScanStop.Content = 'Stopping'
+}
+
+function Get-TimeText([double]$Seconds) {
+    if ($Seconds -lt 60) { return 'less than a minute' }
+    $m = [int][math]::Round($Seconds / 60)
+    if ($m -eq 1) { return '1 minute' }
+    if ($m -lt 60) { return "$m minutes" }
+    $h = [math]::Floor($m / 60); $m = $m % 60
+    return ($(if ($h -eq 1) { '1 hour' } else { "$h hours" }) + $(if ($m -gt 0) { " and $m min" } else { '' }))
+}
+
+# Each find is on the page at once, not only at the end
+function Read-ScanLines {
+    $w = $script:ScanWork; if (-not $w) { return }
+    $new = $false
+    while ($script:ScanLine -lt $w.Lines.Count) {
+        $l = [string]$w.Lines[$script:ScanLine]; $script:ScanLine++
+        if (-not $l.StartsWith('FOUND ')) { continue }
+        try { $script:ScanRows = @($script:ScanRows) + @(New-FindRow ($l.Substring(6) | ConvertFrom-Json)); $new = $true } catch {}
+    }
+    if ($new) { $script:ScanDirty = $true }
+    # Drawing a long list again takes time, and it takes the keyboard out of the list
+    if ($script:ScanDirty -and -not $UI.ScanFinds.IsKeyboardFocusWithin -and (-not $script:ScanDrawn -or ((Get-Date) - $script:ScanDrawn).TotalMilliseconds -gt 300 + 20 * $script:ScanRows.Count)) { $script:ScanDirty = $false; Show-ScanFinds; $script:ScanDrawn = Get-Date }
+}
+
+# Called 10 times a second
+function Step-Scan {
+    $w = $script:ScanWork; if (-not $w) { return }
+    Read-ScanLines
+    if ($script:PageNow -ne 'scan') { return }
+    $p = [int]$w.Job.Pct
+    $label = [string]$w.Job.Label
+    if ($UI.ScanNow.Text -ne $label) { $UI.ScanNow.Text = $label }
+    if ($p -gt 0) { if (-not $script:ScanFrom) { $script:ScanFrom = Get-Date }; $UI.ScanPct.Text = "$p%"; if ($UI.ScanBar.Value -ne $p) { $UI.ScanBar.Value = $p } }
+    $t = ''
+    if ($script:ScanFrom) {
+        $s = ((Get-Date) - $script:ScanFrom).TotalSeconds
+        if ($s -gt 20 -and $p -ge 3) { $t = Get-TimeText ($s / $p * (100 - $p)); $t = $(if ($t -like 'less*') { 'Less than a minute left.' } else { "About $t left." }) }
+    }
+    $n = $script:ScanRows.Count
+    if ($n -gt 0) { $t = ($t + ' ' + $(if ($n -eq 1) { '1 thing found so far.' } else { "$n things found so far." })).Trim() }
+    if ($UI.ScanTime.Text -ne $t) { $UI.ScanTime.Text = $t }
+}
+
+function Complete-Scan($R) {
+    Read-ScanLines; $script:ScanWork = $null
+    $UI.ScanRun.Visibility = 'Collapsed'; $UI.ScanPick.Visibility = 'Visible'; $UI.ScanEnd.Visibility = 'Visible'
+    $n = [int]$R.Found
+    $UI.ScanTitle.Text = if ($R.Stopped) { 'You stopped the scan' } elseif ($n -eq 0) { if ($R.Engine -and $R.Files -eq 0 -and @($R.Failed).Count) { 'The files were not scanned' } else { 'Nothing found' } } elseif (-not $script:ScanRows.Count) { 'Everything is decided' } elseif ($n -eq 1) { '1 thing found' } else { "$n things found" }
+    $t = @()
+    if ($R.Engine -and $R.Files -gt 0) { $t += '{0} in {1}{2}.' -f $(if ($R.Files -eq 1) { '1 file' } else { ([double]$R.Files).ToString('N0', [Globalization.CultureInfo]::InvariantCulture) + ' files' }), (Get-TimeText $R.Secs), $(if ($R.Updated) { ", with Microsoft's virus list of " + (Get-DateText $R.Updated) } else { '' }) }
+    elseif (-not $R.Engine) { $t += 'Only the hiding places were looked at, because the virus engine of Windows is off.' }
+    if ($R.Stopped) { $t += 'What was not looked at yet can still hide something.' }
+    if ($R.Kept -gt 0) { $t += $(if ($R.Kept -eq 1) { '1 thing you keep is not shown.' } else { '{0} things you keep are not shown.' -f $R.Kept }) }
+    $bad = @($R.Failed)
+    if ($bad.Count) { $t += 'Not looked at, because it is not there any more or Windows did not allow it: {0} ({1}{2}).' -f $(if ($bad.Count -eq 1) { '1 place' } else { "$($bad.Count) places" }), (@($bad | Select-Object -First 3) -join ', '), $(if ($bad.Count -gt 3) { ' and others' } else { '' }) }
+    $UI.ScanSum.Text = $t -join ' '
+    Show-ScanFinds
+    if (-not $R.Stopped -and $script:ScanCounts -and ($R.Other -or ($R.Engine -and $R.Files -gt 0))) { $s = Get-State; $s.LastScan = (Get-Date).ToString('yyyy-MM-dd'); Save-State $s; Update-Home }
+    if ($script:PageNow -ne 'scan') { Show-Toast ('Virus scan: ' + $UI.ScanTitle.Text.ToLower() + '.') 12 }
+    Start-ScanLists
+}
+
+# --------------------------------------------------------- what was found --
+
+function New-FindRow($F) {
+    $w = @(if ($F.Size -gt 0) { Format-Size ([double]$F.Size) }; if ($F.Date) { 'changed ' + $F.Date }) -join ', '
+    $url = [string]$F.Url
+    New-UiRow @{
+        Key = [string]$F.Key; Find = $F; Name = [string]$F.Name; Text = [string]$F.What; Does = [string]$F.Does; Advice = [string]$F.Advice
+        Kind = $(if ($F.Level -eq 'bad') { 'bad' } elseif ($F.Level -eq 'maybe') { 'warn' } else { 'info' }); Badge = [string]$F.Kind; BadgeKind = $(if ($F.Level -eq 'bad') { 'bad' } elseif ($F.Level -eq 'maybe') { 'warn' } else { '' })
+        Where = ([string]$F.Where + $(if ($w) { "`n" + $w } else { '' })); SeenAs = $(if ($F.Threat) { 'Found as' } elseif ($F.FixSay) { 'The button' } else { '' }); SeenText = $(if ($F.Threat) { [string]$F.Threat } else { [string]$F.FixSay })
+        Cmd = 'scan:remove'; CmdText = [string]$F.FixText; MoreText = 'Details'; MoreVis = 'Collapsed'
+        FolderVis = (Get-Vis ([string]$F.File)); AboutVis = (Get-Vis ($url -or $F.Source -eq 'own')); AboutText = $(if ($url) { 'What Microsoft says about it' } else { 'Look it up on VirusTotal' }) }
+}
+
+function Show-ScanFinds {
+    $g = @()
+    $a = @($script:ScanRows | Where-Object { $_.Kind -eq 'bad' }); $b = @($script:ScanRows | Where-Object { $_.Kind -eq 'warn' }); $c = @($script:ScanRows | Where-Object { $_.Kind -eq 'info' })
+    if ($a.Count) { $g += New-UiGroup 'Dangerous' $a 'Better removed. Keep one only if you are sure what it is.' }
+    if ($b.Count) { $g += New-UiGroup 'For you to decide' $b 'Some people have these on purpose, for example tools and mods for games. Keep what you know.' }
+    if ($c.Count) { $g += New-UiGroup 'Good to know' $c 'Mostly fine. Look if you did this yourself.' }
+    Set-Rows $UI.ScanFinds $g
+    $n = @($a | Where-Object { $_.CmdText -and $_.Can }).Count
+    $UI.ScanAll.Visibility = Get-Vis ($n -gt 1)
+}
+
+function Show-ScanLists {
+    $g = @()
+    $kept = @(foreach ($k in @($script:ScanInfo.Kept)) { if ($k) { New-UiRow @{ Name = $k.Name; Badge = $k.Kind; Text = $k.Where; Entry = $k; Cmd = 'scan:unkeep'; CmdText = 'Ask again' } } })
+    if ($kept.Count) { $g += New-UiGroup 'You keep these' $kept 'The scan does not show them, unless the file changes.' }
+    $gone = @(foreach ($k in @($script:ScanInfo.Removed)) { if ($k) {
+        New-UiRow @{ Name = $k.Name; Badge = $k.Kind; Text = $k.Where; Entry = $k; Cmd = 'scan:back'; CmdText = $(if ($k.How -ne 'place' -or $k.Undo) { 'Put back' } else { '' }); Cmd2 = 'scan:forget'; Cmd2Text = $(if ($k.How -eq 'vault' -or $k.Undo.Kind -eq 'file') { 'Delete for good' } else { 'Take off the list' }) } } })
+    if ($gone.Count) { $g += New-UiGroup 'Removed' $gone 'Files are in quarantine, where nothing can start them. Settings were removed or switched off.' }
+    Set-Rows $UI.ScanLists $g
+}
+
+function Remove-ScanRows([string[]]$Keys) {
+    $script:ScanRows = @($script:ScanRows | Where-Object { $Keys -notcontains $_.Key })
+    Show-ScanFinds
+    if ($script:ScanRows.Count -eq 0 -and $UI.ScanEnd.IsVisible) { $UI.ScanTitle.Text = 'Everything is decided' }
+}
+
+function Start-ScanKeep($Row) {
+    if (-not (Test-CanChange)) { return }
+    $Row.Can = $false
+    [void](Start-Work ('Keeping ' + $Row.Name) 'param($f) Add-KeptFind $f' $Row.Find {
+        param($r, $row)
+        Remove-ScanRows @($row.Key)
+        Show-Toast $(if ($row.Find.Source -eq 'file') { '{0} stays. If Windows itself blocks it later: Windows Security, Protection history, Allow.' -f $row.Name } else { 'It stays as it is: {0}' -f $row.Name }) 10
+        Start-ScanLists
+    } 'main' { param($e, $row) $row.Can = $true; Show-Toast ('That was not saved: ' + $e) } $Row)
+}
+
+function Start-ScanUnkeep($Row) {
+    if (-not (Test-CanChange)) { return }
+    [void](Start-Work 'Changing the list' 'param($k) Remove-KeptFind $k' ([string]$Row.Entry.Key) { Show-Toast 'The next scan shows it again.'; Start-ScanLists })
+}
+
+function Show-ScanRemove($Rows) {
+    $rows = @($Rows | Where-Object { $_ -and $_.Can }); if ($rows.Count -eq 0) { return }
+    if (-not (Test-CanChange)) { return }
+    $one = $rows[0].Find; $files = @($rows | Where-Object { $_.Find.Source -ne 'place' })
+    $go = if ($rows.Count -eq 1) { [string]$rows[0].CmdText } else { 'Remove' }
+    $text = if ($rows.Count -eq 1 -and $one.Source -eq 'place') { [string]$one.FixSay }
+            elseif ($rows.Count -gt 1) { $no = @($rows | Where-Object { $_.Find.Fix -and $_.Find.Fix.Kind -in 'event', 'exclusion' } | ForEach-Object { $_.Name }); 'Files go into quarantine, where nothing can start them, and programs that are running are closed first. Settings are removed or switched off. You can put it back from this page' + $(if ($no.Count) { ', but not this: ' + ($no -join ', ') + '.' } else { '.' }) }
+            else { 'It goes into quarantine, where nothing can start it. A program that is running is closed first. You can put it back from this page.' + $(if (@($files | Where-Object { $_.Find.What -like '*inside this file*' }).Count) { ' The whole file goes, with everything that is in it.' } else { '' }) }
+    Show-Ask -Title $(if ($rows.Count -eq 1) { if ($one.Source -eq 'place') { $go + ': ' + $one.Name } else { 'Remove ' + $one.Name + '?' } } else { "Remove these $($rows.Count)?" }) -Text $text -Rows @(if ($rows.Count -gt 1) { foreach ($r in $rows) { , @($r.Kind, $r.Name, [string]$r.Find.Where) } }) -Yes $go -No 'Cancel' -Data $rows -OnYes {
+        param($rows)
+        $rows = @($rows); foreach ($r in $rows) { $r.Can = $false }
+        [void](Start-Work $(if ($rows.Count -eq 1) { 'Removing ' + $rows[0].Name } else { 'Removing what was found' }) 'param($f) @(Remove-Found $f)' @($rows | ForEach-Object { $_.Find }) {
+            param($r, $rows)
+            $ok = @($r | Where-Object { $_.Ok }); $bad = @($r | Where-Object { -not $_.Ok })
+            foreach ($x in @($rows)) { $x.Can = $true }
+            Remove-ScanRows @($ok | ForEach-Object { [string]$_.Key })
+            $steal = @($rows | Where-Object { $_.Find.Advice -match 'change your passwords' -and $_.Kind -eq 'bad' -and @($ok | ForEach-Object { $_.Key }) -contains $_.Key })
+            if ($bad.Count) { Show-Ask -Title $(if ($ok.Count) { '{0} removed, {1} not' -f $ok.Count, $bad.Count } else { 'It was not removed' }) -Rows @(foreach ($b in $bad) { , @('bad', $b.Name, $b.Why) }) }
+            elseif (-not $steal.Count) { Show-Toast $(if ($ok.Count -eq 1) { 'Done: {0}' -f $ok[0].Name } else { '{0} are taken care of.' -f $ok.Count }) }
+            if ($steal.Count) { Show-Ask -Title 'Removed. Now change your passwords' -Text 'This kind of virus can steal passwords and logins, and removing it does not bring them back. Change the ones for your mail, bank, Steam and Discord, best from your phone or another PC, and sign out all other devices there.' }
+            Start-ScanLists
+        } 'main' { param($e, $rows) foreach ($x in @($rows)) { $x.Can = $true }; Show-Ask -Title 'Removing did not finish' -Text (Get-Sentence $e); Start-ScanLists } $rows)
+    }
+}
+
+function Open-ScanFolder($Row) {
+    $d = Split-Path -Parent ([string]$Row.Find.File)
+    if (Test-Path -LiteralPath $d) { Open-ForUser $d } else { Show-Toast 'That folder is not there any more.' }
+}
+
+# Only the checksum of the file goes to VirusTotal, as a part of the address. Files Defender named are
+# not opened for this: its protection would take them away before anybody decided.
+function Open-ScanAbout($Row) {
+    if ($Row.Find.Url) { Open-Page ([string]$Row.Find.Url); return }
+    [void](Start-Work 'Reading the file' 'param($f) $s = New-Object IO.FileStream $f, ([IO.FileMode]::Open), ([IO.FileAccess]::Read), ([IO.FileShare]::ReadWrite); try { Get-StreamHash $s } finally { $s.Dispose() }' ([string]$Row.Find.File) {
+        param($h) if ($h -match '^[0-9a-f]{64}$') { Open-Page ('https://www.virustotal.com/gui/file/' + $h) } else { Show-Toast 'The file could not be read.' }
+    } 'look' { param($e) Show-Toast ('The file could not be read: ' + $e) })
+}
+
+function Show-ScanBack($Row) {
+    if (-not (Test-CanChange)) { return }
+    $k = $Row.Entry
+    Show-Ask -Title $(if ($k.How -eq 'place') { 'Put this back?' } else { 'Put {0} back?' -f $k.Name }) -Text $(if ($k.How -eq 'place') { $k.Name + '. It is set again the way it was: ' + $k.Where } else { 'Only do this when you know where it came from. It goes back to ' + $k.Where + '. Windows can block it again when it starts.' }) -Yes 'Put back' -No 'Cancel' -Safe -Data $k -OnYes {
+        param($k)
+        [void](Start-Work ('Putting back ' + $k.Name) 'param($id) Restore-Removed $id' ([string]$k.Id) {
+            param($why, $name)
+            if ($why) { Show-Ask -Title 'It was not put back' -Text ([string]$why) } else { Show-Toast ('Put back: {0}' -f $name) }
+            Start-ScanLists
+        } 'main' $null ([string]$k.Name))
+    }
+}
+
+function Show-ScanForget($Row) {
+    if (-not (Test-CanChange)) { return }
+    $k = $Row.Entry; $go = { param($id) [void](Start-Work 'Changing the list' 'param($id) Clear-Removed $id' ([string]$id) { Start-ScanLists }) }
+    if ($k.How -ne 'vault' -and $k.Undo.Kind -ne 'file') { & $go $k.Id; return }
+    Show-Ask -Title ('Delete {0} for good?' -f $k.Name) -Text 'The copy in quarantine is deleted. It cannot be put back after that.' -Yes 'Delete for good' -No 'Cancel' -Safe -Data $k.Id -OnYes $go
+}
+
+function Show-OfflineScan {
+    if (-not (Test-CanChange)) { return }
+    if ($script:ScanInfo -and -not $script:ScanInfo.Shield.Engine) { Show-Toast 'This is a scan of Microsoft Defender, which is off on this PC.'; return }
+    if ((Test-Working) -or (Test-Working 'scan')) { Show-Toast 'Wait until RigCare is finished with what it is doing now.'; return }
+    Show-Ask -Title 'Restart and scan before Windows starts?' -Text 'Save your work first: the PC restarts within a minute. Microsoft Defender then scans for about 15 minutes, while no virus can run, and Windows starts again by itself. In this scan Defender decides by itself what it removes. You see it after in Windows Security, under Protection history.' -Yes 'Restart and scan' -No 'Not now' -Safe -OnYes {
+        [void](Start-Work 'Starting the scan before Windows' 'Start-OfflineScan' $null { Show-Toast 'The PC restarts in a moment.' 60 })
     }
 }
 

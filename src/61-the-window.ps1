@@ -82,15 +82,20 @@ function New-RigWindow {
             $e.Cancel = $true
             Show-Ask -Now -Title 'Something is still running' -Text ('"{0}" is not finished. Press Stop and wait for it, or close anyway.' -f (Get-WorkName)) -Yes 'Keep it open' -Alt 'Close anyway' -OnAlt { $script:CloseAnyway = $true; $script:Win.Close() }
         }
+        elseif ((Test-Working 'scan') -and -not $script:CloseAnyway) {
+            $e.Cancel = $true
+            Show-Ask -Now -Title 'The virus scan is still running' -Text 'It stops when you close RigCare, and what it found until now is not saved.' -Yes 'Keep it open' -Alt 'Close anyway' -OnAlt { $script:CloseAnyway = $true; $script:Win.Close() }
+        }
     })
     $script:Clock = New-Object Windows.Threading.DispatcherTimer
     $script:Clock.Interval = [TimeSpan]::FromMilliseconds(100)
     $script:Clock.Add_Tick({
         try {
             Step-Work
+            Step-Scan
             Step-Early
             if ($script:ToastUntil -and (Get-Date) -gt $script:ToastUntil) { $UI.Toast.Visibility = 'Collapsed'; $script:ToastUntil = $null }
-            if ($script:UpdJob) { Receive-UpdateCheck; if (-not $script:UpdJob) { Update-NewBox } }
+            if ($script:UpdJob) { Receive-UpdateCheck; if (-not $script:UpdJob) { Update-NewBox; if ($script:PageNow -eq 'about') { Update-About } } }
         } catch {}
     })
 }
@@ -102,11 +107,13 @@ function Get-NavButtons($Node) {
     }
 }
 
+# The box above the Light and Dark switch: there is a new version, or it is ready
 function Update-NewBox {
     $v = Get-NewerVersion
-    if (-not $v) { return }
-    $UI.UpdateText.Text = "RigCare v$v is out"
-    $UI.UpdateBox.Visibility = 'Visible'
+    $UI.UpdateBox.Visibility = Get-Vis ($script:NewReady -or ($v -and (Test-CanUpdate)))
+    $UI.UpdateText.Text = if ($script:NewReady) { 'v{0} is ready' -f $script:NewReady.Version } else { "v$v is out" }
+    $UI.UpdateBtn.Content = if ($script:NewReady) { 'Open' } else { 'Update' }
+    $UI.UpdateBtn.IsEnabled = -not $script:Updating
 }
 
 # First: whose PC is this? Everything else waits for that answer.
@@ -122,7 +129,7 @@ function Start-First {
         if ($script:PageNow -eq 'about') { Update-About }
         Start-FontLoad
         Start-HomeLoad
-        try { Start-UpdateCheck } catch {}
+        if (Test-CanUpdate) { try { Start-UpdateCheck } catch {} }
         Update-NewBox
     } 'first' {
         param($e)
@@ -132,9 +139,10 @@ function Start-First {
 }
 
 function Start-Window {
-    $script:SelfPath = [string]$env:RIGCARE_SELF
+    $script:SelfPath = [string]$env:RIGCARE_SELF    # the copy in the temp folder that runs
+    $script:FromPath = [string]$env:RIGCARE_FROM    # the file that was double-clicked
     # Not left behind for apps that are started or installed from here
-    Remove-Item Env:RIGCARE_SELF -ErrorAction SilentlyContinue
+    Remove-Item Env:RIGCARE_SELF, Env:RIGCARE_FROM -ErrorAction SilentlyContinue
     $script:OwnText = $ownAst.Extent.Text
     $script:StateFile = Join-Path $env:LOCALAPPDATA 'RigCare by Temp\state.json'
     New-RigWindow
@@ -148,5 +156,8 @@ function Start-Window {
         # Closed in the middle of a cleanup: it stops at the next file and saves the list of what it deleted
         $x = if ($script:Lanes.main) { $script:Lanes.main.Work } else { $null }
         if ($x -and $x.Handle -and $x.Job.Name -in 'Cleaning', 'Quick Boost') { try { [void]$x.Handle.AsyncWaitHandle.WaitOne(8000) } catch {} }
+        # The engine is told to stop too
+        $x = if ($script:Lanes.scan) { $script:Lanes.scan.Work } else { $null }
+        if ($x -and $x.Handle) { try { [void]$x.Handle.AsyncWaitHandle.WaitOne(3000) } catch {} }
     }
 }

@@ -39,19 +39,34 @@ function Get-OwnFile([string]$Name, [string]$Hash, [string]$Url, [string]$Self, 
     }
     if (-not $Online) { return $null }
     try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $q = [Net.HttpWebRequest]::Create(($Url -f $script:Version))
-        $q.UserAgent = 'RigCare-by-Temp'; $q.Timeout = 15000; $q.ReadWriteTimeout = 15000
-        $a = $q.GetResponse()
-        try {
-            if ($a.ContentLength -gt 5MB) { return $null }
-            $until = (Get-Date).AddMinutes(3); $m = New-Object IO.MemoryStream; $s = $a.GetResponseStream(); $buf = New-Object byte[] 65536
-            while (($n = $s.Read($buf, 0, $buf.Length)) -gt 0) { $m.Write($buf, 0, $n); if ($m.Length -gt 5MB -or (Get-Date) -gt $until) { return $null } }
-            $b = $m.ToArray()
-        } finally { $a.Close() }
+        $b = Get-WebBytes ($Url -f $script:Version) 5MB
         if (& $ok $b) { Save-OwnFile $kept $b; return , $b }
     } catch {}
     return $null
+}
+
+# A small file from the internet, only in memory. With a label it shows how far it is and can be stopped.
+function Get-WebBytes([string]$Url, [double]$Max, [string]$Label = '') {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $q = [Net.HttpWebRequest]::Create($Url)
+    $q.UserAgent = 'RigCare-by-Temp'; $q.Timeout = 15000; $q.ReadWriteTimeout = 15000
+    try { $a = $q.GetResponse() } catch { throw 'GitHub did not answer. Check your internet and try again' }
+    try {
+        if ($a.ResponseUri.Scheme -ne 'https') { throw 'the connection is not safe' }
+        $all = [double]$a.ContentLength
+        if ($all -gt $Max) { throw 'the file is bigger than it can be' }
+        $until = (Get-Date).AddMinutes(3); $m = New-Object IO.MemoryStream; $s = $a.GetResponseStream(); $buf = New-Object byte[] 65536
+        while (($n = $s.Read($buf, 0, $buf.Length)) -gt 0) {
+            $m.Write($buf, 0, $n)
+            if ($m.Length -gt $Max) { throw 'the file is bigger than it can be' }
+            if ((Get-Date) -gt $until) { throw 'the download took too long' }
+            if ($Label) { if (Test-JobStop) { throw 'you stopped it' }; if ($all -gt 0) { Show-Progress ([int]($m.Length / 1KB)) ([int]($all / 1KB)) $Label } }
+        }
+        if ($all -gt 0 -and $m.Length -ne $all) { throw 'the download was cut off' }
+        return , $m.ToArray()
+    }
+    catch [Management.Automation.MethodInvocationException] { throw 'the connection to GitHub broke. Check your internet and try again' }
+    finally { $a.Close() }
 }
 
 function Save-OwnFile([string]$File, [byte[]]$Bytes) {
